@@ -25,7 +25,7 @@ A gamepad works too.
 
 - Five grains make a shot. Burst ghosts drop souls, and souls are worth a grain each.
 - Strange salt loads five special shots: ember explodes, moon flies over the hedges, storm leaps from ghost to ghost. Three grains of it lie about each night, and every tenth burst in one vigil leaves another.
-- Salt you pick up with a full pouch is not wasted. It packs into one great shot that goes through everything in its way, hedges too.
+- Salt you pick up with a full pouch is not wasted. It packs into one great shot that waits until the dead are in front of you, then goes through everything in its way, hedges too.
 - A candle in each corner turns the yard around: for a few seconds you can run the dead down, and each one is worth double the last. A candle you leave unlit is worth points at dawn.
 - Keep bursting things to build a vigil, which multiplies everything up to nine times.
 - Some nights there is fog. You see as far as your lantern, the flash of your gun and a few pairs of eyes. They cannot find you from far off either.

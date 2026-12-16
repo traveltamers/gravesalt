@@ -1,6 +1,6 @@
 // Draws the yard. Reads the game state; never changes it.
 import { W, H, N, NEXT, DX, DY, xOf, yOf, cell } from './maze.js';
-import { at, lanterns, SALTS } from './engine.js';
+import { at, lanterns, unarmed, SALTS } from './engine.js';
 import { drawGhost, drawDread, drawKeeper, HUE } from './sprites.js';
 import { Light } from './light.js';
 import { drawRelic } from './relicart.js';
@@ -304,7 +304,7 @@ export class View {
       return;
     }
     if (p.safe > 0 && s.phase === 'play' && Math.sin(now * 22) > 0.2) g.globalAlpha = 0.35;
-    this.twice(x, 0.6, (sx) => drawKeeper(g, sx - DX[p.dir] * this.kick * u, this.px(y - 0.06) - DY[p.dir] * this.kick * u, u * 1.25, now, { who: s.who, dir: p.dir, walk: p.moving ? this.walk : 0, empty: s.ammo === 0 }));
+    this.twice(x, 0.6, (sx) => drawKeeper(g, sx - DX[p.dir] * this.kick * u, this.px(y - 0.06) - DY[p.dir] * this.kick * u, u * 1.25, now, { who: s.who, dir: p.dir, walk: p.moving ? this.walk : 0, empty: unarmed(s) }));
     g.globalAlpha = 1;
     for (const [lx, ly] of lanterns(s)) {
       this.glow(this.px(lx), this.px(ly), u * 0.8, 'rgba(122,232,170,.6)');

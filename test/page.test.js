@@ -58,6 +58,58 @@ test('winning opens the next darkness, which the title then offers and new runs 
   clean(t);
 });
 
+const SHELF = (...ids) => Object.fromEntries(ids.map((id) => [id, 1]));
+const with_ = (keep) => ({ store: { 'gravesalt.2': JSON.stringify(keep) } });
+
+test('somebody who won before there was a darkness has the first one open, and the fifth opens nothing more', async () => {
+  const t = await new Tab(with_({ wins: 2, best: 9 })).boot();
+  t.run(0.3);
+  assert.match(t.panel, /ordinary night/);
+  const u = await start(with_({ wins: 9, darkest: 5, dark: 5 }));
+  assert.equal(u.game.s.dark, 5);
+  u.game.s.night = 10;
+  pickClean(u);
+  u.run(4);
+  assert.match(u.panel, /The yard is quiet/);
+  assert.doesNotMatch(u.panel, /is open to you/);
+  clean(t, u);
+});
+
+test('the same yard again means the same keeper, whoever is chosen for new runs', async () => {
+  const t = await start(with_({ relics: SHELF('button', 'thimble', 'penny', 'key') }));
+  const walls = t.game.s.wall.join('');
+  t.game.keep.who = 'seamstress';
+  kill(t);
+  t.run(5);
+  t.click('Same yard');
+  t.run(1);
+  assert.equal(t.game.s.who, 'keeper');
+  assert.equal(t.game.s.wall.join(''), walls);
+  t.press('Escape');
+  t.run(1);
+  t.click('Title');
+  assert.match(t.panel, /New runs: The Seamstress/);
+  clean(t);
+});
+
+test('a saved run with odd or missing parts still plays', async () => {
+  const a = await start();
+  a.fire('pagehide');
+  for (const odd of [{ who: 'constructor', dark: 99, wanted: 'no', packed: null }, { who: undefined, dark: undefined, wanted: undefined, packed: undefined, relicDue: 1 }]) {
+    const keep = a.saved;
+    Object.assign(keep.run.state, odd);
+    const t = await start(with_(JSON.parse(JSON.stringify(keep))));
+    const s = t.game.s;
+    assert.deepEqual([s.who, s.dark, s.wanted, s.packed], ['keeper', odd.dark ? 5 : 0, [], 0]);
+    quiet(s);
+    s.relicDue = 1;
+    s.left = 1;
+    t.run(1);
+    assert.ok(s.relic);
+    clean(t);
+  }
+});
+
 test('leaving at any moment, by the title or by closing the tab, keeps the run and counts it once', async () => {
   for (const way of ['title', 'close']) for (const phase of ['ready', 'play', 'dying', 'clear', 'charm', 'won', 'dead']) {
     const t = await start(), s = t.game.s, where = `${way} during ${phase}`;

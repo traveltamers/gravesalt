@@ -1,5 +1,7 @@
 // Small, forgiving persistence. Private windows may refuse storage, and what comes back may be
 // from an older version, so nothing is trusted to have the right shape.
+import { MAX_DARK } from './engine.js';
+
 export const KEY = 'gravesalt.2';
 const blank = () => ({
   best: 0, bestNight: 0, runs: 0, wins: 0, who: 'keeper', dark: 0, darkest: 0, banished: 0, muted: false, learned: [],
@@ -16,6 +18,9 @@ export function load() {
     else if (was !== null && typeof was === typeof v && Array.isArray(was) === Array.isArray(v)) keep[k] = was;
   }
   if (old.taught === true) keep.learned = ['load', 'burst', 'soul', 'candle']; // saves from before lessons were kept one by one
+  if (keep.wins > 0) keep.darkest = Math.max(1, keep.darkest); // wins from before there was a darkness
+  keep.darkest = Math.min(MAX_DARK, Math.max(0, Math.floor(keep.darkest)));
+  keep.dark = Math.min(keep.darkest, Math.max(0, Math.floor(keep.dark)));
   return keep;
 }
 

@@ -252,15 +252,16 @@ test('ember bursts a crowd, moon crosses hedges, storm leaps between them', () =
 
 test('every tenth burst in a vigil leaves a strange grain, and the count stays honest', () => {
   const s = lane();
-  s.left = 0;
-  s.grain[cell(0, 9)] = 1;
-  s.left = 1;
+  for (let x = 0; x < 15; x++) s.grain[cell(x, 3)] = 1;
+  s.left = 15;
   s.chain = 9;
   s.vigil = 4;
   s.dreads = [mist(901, 12, 9)];
   assert.equal(has(fireOne(s, 0.4), 'crystal').length, 1);
   assert.ok(s.grain.some((g) => g > 2));
   assert.equal(s.left, s.grain.filter(Boolean).length);
+  const last = Object.assign(lane(), { left: 3, chain: 9, vigil: 4, dreads: [mist(901, 12, 9)] });
+  assert.equal(has(fireOne(last, 0.4), 'crystal').length, 0); // or a night could be kept going for ever
 });
 
 test('a charm unlocked tonight is on offer at the next dawn, once', () => {
@@ -371,4 +372,43 @@ test('relics you lack turn up more often than ones you have', () => {
     for (const e of has(tick(s, STILL), 'relicOut')) if (e.id === 'thimble') wanted++;
   }
   assert.ok(wanted > 100, `${wanted} of 200`);
+});
+
+test('the yards, relics and charms of a seed do not depend on how the nights before were played', () => {
+  const tour = (dawdle) => {
+    const s = newRun(77), seen = [];
+    for (let night = 1; night <= 4; night++) {
+      s.hp = 9;
+      s.phase = 'play';
+      seen.push(s.wall.join(''), s.relicDue);
+      for (let i = 0; i < dawdle; i++) rand(s);
+      Object.assign(s, { phase: 'clear', clock: 0 });
+      tick(s, STILL);
+      seen.push(...s.offer);
+      takeCharm(s, s.offer[0]);
+    }
+    return seen;
+  };
+  assert.deepEqual(tour(0), tour(37));
+  assert.equal(new Set(tour(0).filter((x) => x?.length > 99)).size, 4); // and every night is a new yard
+});
+
+test('a great shot waits for somebody to fire it at', () => {
+  const s = lane();
+  s.packed = packSize(s);
+  assert.equal(has(fireOne(s, 0), 'shot')[0].kind, null);
+  assert.equal(s.packed, packSize(s));
+  s.hunters = [hunter('shade', cell(12, 9))];
+  s.player.cool = 0;
+  assert.equal(has(fireOne(s), 'shot')[0].kind, 'great');
+  assert.equal(s.packed, 0);
+});
+
+test('no keeper is offered a charm their gun makes useless', () => {
+  for (const [who, id] of [['seamstress', 'pierce'], ['pale', 'bounce']]) {
+    const s = newRun(3, [id, 'boots'], 0, who);
+    Object.assign(s, { phase: 'clear', clock: 0 });
+    tick(s, STILL);
+    assert.deepEqual(s.offer, ['boots']);
+  }
 });

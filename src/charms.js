@@ -5,7 +5,7 @@ export const CHARMS = {
   pierce:  { name: 'Silver Shot',     max: 1, text: 'Shots pass through what they hit.' },
   bounce:  { name: 'Grave Robber’s Angle', max: 1, text: 'Shots turn corners instead of hitting hedges.' },
   quick:   { name: 'Quick Hands',     max: 2, text: 'You fire half again as fast.' },
-  pouch:   { name: 'Deep Pouch',      max: 2, text: 'Carry six more shots, and pack great shots faster.' },
+  pouch:   { name: 'Deep Pouch',      max: 2, text: 'Carry six more shots. Great shots need less spare salt.' },
   coarse:  { name: 'Coarse Salt',     max: 1, text: 'Three grains make a shot instead of five.' },
   shards:  { name: 'Bone Shards',     max: 1, text: 'Hunters and bigger dreads burst into shots in four directions.' },
   boots:   { name: 'Good Boots',      max: 2, text: 'You run faster.' },

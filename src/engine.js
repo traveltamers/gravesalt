@@ -1,7 +1,7 @@
 // The rules of GRAVESALT. No drawing, no DOM: tick(state, input) advances 1/60 s and returns events.
 // Distances are in tiles, times in seconds. Same seed and same inputs give the same run.
 import { W, H, N, NEXT, DX, DY, START, CANDLES, xOf, yOf, growMaze, flood } from './maze.js';
-import { rand, randInt, pick, shuffle } from './rng.js';
+import { hashSeed, rand, randInt, pick, shuffle } from './rng.js';
 import { GHOSTS, HUNTERS, DREAD, choose, sees, isGate } from './ghosts.js';
 import { CHARMS, count } from './charms.js';
 import { RELICS } from './relics.js';
@@ -40,10 +40,14 @@ export function newRun(seed, deck = Object.keys(CHARMS), dark = 0, who = 'keeper
   return s;
 }
 
+// Yard, relic and charms come from the seed alone, however the nights before were played.
+const reseed = (s, part) => { s.rng = hashSeed(`${s.seed} ${part} ${s.night}`) | 0; };
+
 const isSalt = (g) => g === 1 || g > 2; // everything but the corner candles has to be gathered
 
 function startNight(s) {
   s.night++;
+  reseed(s, 'night');
   s.wall = growMaze(s);
   s.grain = s.wall.map((w) => (w ? 0 : 1));
   for (const c of CANDLES) s.grain[c] = 2;
@@ -57,7 +61,7 @@ function startNight(s) {
   s.shots = [];
   s.souls = [];
   s.relic = null;
-  s.relicDue = 1;
+  s.relicDue = chooseRelic(s);
   s.boss = null;
   s.time = 0;
   s.hurtTonight = false;
@@ -157,7 +161,7 @@ function take(s, c, ev) {
   s.grain[c] = 0;
   if (what !== 2) s.left--;
   if (what === 2) {
-    s.score += 50;
+    s.score += worth(s, 50);
     s.fear = fearMax(s);
     s.eaten = 0;
     for (const g of s.hunters) if (g.p > 0) { g.c = NEXT[g.c][g.dir]; g.p = 1 - g.p; g.dir = (g.dir + 2) % 4; } // they turn and run
@@ -166,12 +170,12 @@ function take(s, c, ev) {
   }
   if (what > 2) {
     const kind = SALT_OF[what], n = strangeShots(s);
-    s.score += 50;
+    s.score += worth(s, 50);
     s.strange = { kind, n: s.strange?.kind === kind ? s.strange.n + n : n };
     ev.push({ type: 'strange', c, kind });
     return;
   }
-  s.score += 10;
+  s.score += worth(s, 10);
   ev.push({ type: 'grain', c, n: s.total - s.left });
   pinch(s, ev);
 }
@@ -202,18 +206,30 @@ function scrape(s, ev) {
 
 // ---------------------------------------------------------------- shooting
 
+export const greatReady = (s) => s.packed >= packSize(s);
+export const unarmed = (s) => s.ammo === 0 && !s.strange && !greatReady(s);
+
+// The great shot is kept until there is somebody in front of the gun.
+function facing(s) {
+  const [x, y] = at(s.player), d = s.player.dir;
+  return everyone(s).some((g) => {
+    const [gx, gy] = placeOf(g), ahead = (gx - x) * DX[d] + (gy - y) * DY[d], aside = Math.abs((gx - x) * DY[d]) + Math.abs((gy - y) * DX[d]);
+    return g.hp > 0 && ahead > 0 && ahead < 13 && aside < (g.r || 0.42) + 0.8;
+  });
+}
+
 function fire(s, input, ev) {
   const p = s.player;
   p.cool -= DT;
   if (!input.fire || p.cool > 0) return;
-  const kind = s.strange?.kind || (s.packed >= packSize(s) ? 'great' : null);
+  const kind = s.strange?.kind || (greatReady(s) && facing(s) ? 'great' : null);
   if (!kind && s.ammo <= 0) { p.cool = 0.3; ev.push({ type: 'dry' }); return; }
   if (!kind) s.ammo--;
   else if (kind === 'great') s.packed = 0;
   else if (--s.strange.n <= 0) s.strange = null;
   s.shotsFired++;
   p.cool = 0.24 / (1 + 0.5 * count(s, 'quick'));
-  if (s.who === 'seamstress') p.cool *= 0.6;
+  if (s.who === 'seamstress') p.cool *= 0.85;
   if (count(s, 'iron')) s.slow = 0.9;
   const round = kind || (s.who === 'pale' ? 'pale' : s.who === 'gambler' && rand(s) < 0.2 ? pick(s, Object.keys(SALTS)) : null);
   const [x, y] = at(p), dirs = [p.dir];
@@ -272,7 +288,7 @@ function strike(s, b, ev) {
     if (g.hp <= 0 || b.hit.includes(g.id) || !near(b.x, b.y, x, y, r + (b.kind === 'great' ? 0.8 : 0.18))) continue;
     b.hit.push(g.id);
     if (b.counts && b.hit.length === 1) s.shotsHit++;
-    if (b.kind === 'great') g.hp = Math.max(1, g.hp - 3); // four shots' worth, and it does not stop
+    if (b.kind === 'great') g.hp = Math.max(1, g.hp - (g.boss && !b.counts ? 0 : 3)); // four shots' worth, and it does not stop
     else if (!count(s, 'pierce') && s.who !== 'seamstress' && b.kind !== 'moon') b.t = 0;
     wound(s, g, ev, b.dir);
     if (b.kind === 'ember') blast(s, b, b.x, b.y, ev);
@@ -326,8 +342,10 @@ function reward(s, base, x, y, ev, extra) {
   if (s.chain % 10 === 0) crystallise(s, x, y, ev);
 }
 
-// Every tenth burst in one vigil leaves a strange grain on the nearest bit of path.
+// Every tenth burst in one vigil leaves a strange grain on the nearest bit of path. Not when the
+// night is nearly over, or the last few grains would never run out.
 function crystallise(s, x, y, ev) {
+  if (s.left < 10 && !s.boss) return;
   let best = -1, least = 99;
   for (let c = 0; c < N; c++) {
     const d = Math.hypot(xOf(c) - x, yOf(c) - y);
@@ -525,15 +543,20 @@ function gatherSouls(s, ev) {
   s.souls = s.souls.filter((o) => o.t > 0);
 }
 
+function chooseRelic(s) {
+  const known = Object.keys(RELICS).filter((id) => RELICS[id].from <= s.night + 1);
+  const missing = known.filter((id) => s.wanted?.includes(id));
+  return pick(s, missing.length && rand(s) < 0.65 ? missing : known);
+}
+
 function tendRelic(s, ev) {
   if (!s.relic) {
     if (!s.relicDue || s.left > s.total * 0.6) return;
+    const id = RELICS[s.relicDue] ? s.relicDue : chooseRelic(s); // older saves only say that one is due
     s.relicDue = 0;
     const gates = [];
     for (let y = 0; y < H; y++) if (!s.wall[y * W]) gates.push(y * W);
-    const known = Object.keys(RELICS).filter((id) => RELICS[id].from <= s.night + 1);
-    const missing = known.filter((id) => s.wanted?.includes(id)), kinds = missing.length && rand(s) < 0.65 ? missing : known;
-    s.relic = { id: pick(s, kinds), c: pick(s, gates), dir: 1, p: 0, t: 15 };
+    s.relic = { id, c: pick(s, gates), dir: 1, p: 0, t: 15 };
     ev.push({ type: 'relicOut', c: s.relic.c, id: s.relic.id });
     return;
   }
@@ -544,7 +567,7 @@ function tendRelic(s, ev) {
   });
   const [x, y] = at(r), [px, py] = at(s.player);
   if (near(x, y, px, py, 0.75)) {
-    const points = 600 * s.night;
+    const points = worth(s, 600 * s.night);
     s.score += points;
     s.relics.push(r.id);
     s.relic = null;
@@ -648,7 +671,7 @@ export function tick(s, input) {
 // A corner candle left unlit is worth something at dawn, so lighting one is a choice.
 function endNight(s, ev) {
   const unlit = s.grain.filter((g) => g === 2).length;
-  const bonus = 200 * s.night + (s.hurtTonight ? 0 : 500) + 10 * s.ammo + 250 * unlit;
+  const bonus = worth(s, 200 * s.night + (s.hurtTonight ? 0 : 500) + 10 * s.ammo + 250 * unlit);
   s.grain = s.grain.map(() => 0);
   s.score += bonus;
   s.phase = 'clear';
@@ -670,29 +693,34 @@ function passOn(s, ev) {
     if (s.boss) { s.boss.x = 8; s.boss.y = 3; s.boss.vx = s.boss.vy = 0; }
     return;
   }
+  reseed(s, 'dawn');
   s.offer = dealCharms(s);
   s.phase = s.night === LAST_NIGHT && !s.endless ? 'won' : 'charm';
   ev.push({ type: s.phase }); // the page opens its panels on events, so every change of phase has one
 }
 
+const useless = (s, id) => Boolean(keeperOf(s).skips?.includes(id)); // this keeper's gun does it already
+
 // Three to choose from. A charm unlocked tonight is always among them.
 function dealCharms(s) {
-  const fresh = s.fresh || [], rest = shuffle(s, s.deck.filter((id) => count(s, id) < CHARMS[id].max && !fresh.includes(id)));
+  const able = (id) => count(s, id) < CHARMS[id].max && !useless(s, id);
+  const fresh = (s.fresh || []).filter(able), rest = shuffle(s, s.deck).filter((id) => able(id) && !fresh.includes(id));
   return [...fresh, ...rest].slice(0, 3);
 }
 
 export function unlock(s, id) {
   if (s.deck.includes(id)) return;
   s.deck.push(id);
-  s.fresh = [...(s.fresh || []), id];
+  if (!useless(s, id)) s.fresh = [...(s.fresh || []), id];
 }
 
 export function takeCharm(s, id) {
   if (s.phase !== 'charm' || (id && !s.offer.includes(id))) return false;
+  const great = greatReady(s);
   if (id) s.charms[id] = count(s, id) + 1;
   s.fresh = (s.fresh || []).filter((f) => !s.offer.includes(f));
   if (id === 'wax') s.hp++;
-  if (id === 'pouch') s.ammo += 6;
+  if (id === 'pouch') { s.ammo += 6; s.packed = great ? packSize(s) : Math.min(s.packed || 0, packSize(s) - 1); }
   startNight(s);
   return true;
 }
