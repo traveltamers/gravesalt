@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newRun, tick, takeCharm, keepVigil, at, ammoMax, grainsPerShot, DT } from '../src/engine.js';
+import { newRun, tick, takeCharm, unlock, keepVigil, at, ammoMax, grainsPerShot, DT } from '../src/engine.js';
 import { N, W, NEXT, START, UP, RIGHT, LEFT, cell, flood } from '../src/maze.js';
 import { CHARMS } from '../src/charms.js';
 import { rand } from '../src/rng.js';
@@ -13,7 +13,7 @@ function lane(charms = {}) {
   s.wall = s.wall.map((_, c) => (Math.floor(c / W) === 9 ? 0 : 1));
   s.grain = s.wall.map(() => 0);
   s.left = 1e6;
-  Object.assign(s, { hunters: [], dreads: [], graves: [], souls: [], relicDue: 0, charms, phase: 'play', ammo: 5, loose: 0 });
+  Object.assign(s, { hunters: [], dreads: [], graves: [], souls: [], relicDue: 0, charms, phase: 'play', ammo: 5, loose: 0, nextId: 5000 });
   s.player = { c: cell(8, 9), dir: RIGHT, want: RIGHT, p: 0, moving: false, safe: 0, cool: 0 };
   return s;
 }
@@ -213,4 +213,63 @@ test('no phase ever changes in silence, or the page would never know to open a p
     }
     assert.deepEqual(passed, ['clear', night === 10 ? 'won' : 'charm']);
   }
+});
+
+const mist = (id, x, y) => ({ id, size: 1, r: 0.42, x, y, vx: 0, vy: 0, hp: 1, flash: 0 });
+const fireOne = (s, secs = 1) => { const ev = tick(s, { dir: RIGHT, fire: true }); return ev.concat(run(s, secs)); };
+
+test('strange salt loads special shots that cost no salt, and stacks with its own kind', () => {
+  const s = lane();
+  s.grain[cell(9, 9)] = 3;
+  s.grain[cell(10, 9)] = 3;
+  s.grain[cell(11, 9)] = 4;
+  assert.equal(has(run(s, 0.3, { dir: RIGHT, fire: false }), 'strange').length, 2);
+  assert.deepEqual(s.strange, { kind: 'ember', n: 10 });
+  run(s, 0.2, { dir: RIGHT, fire: false });
+  assert.deepEqual(s.strange, { kind: 'moon', n: 5 });
+  const ammo = s.ammo;
+  run(s, 3, { dir: RIGHT, fire: true });
+  assert.equal(s.strange, null);
+  assert.ok(s.ammo < ammo);
+});
+
+test('ember bursts a crowd, moon crosses hedges, storm leaps between them', () => {
+  const crowd = [mist(901, 13, 9), mist(902, 13, 7.6), mist(903, 14.4, 9)];
+  const ember = Object.assign(lane(), { strange: { kind: 'ember', n: 1 }, dreads: structuredClone(crowd) });
+  assert.equal(has(fireOne(ember), 'burst').length, 3);
+
+  const walled = { dreads: [mist(901, 14, 9)] }, shut = (s) => { s.wall[cell(11, 9)] = 1; return s; };
+  const plain = shut(Object.assign(lane(), structuredClone(walled)));
+  assert.equal(has(fireOne(plain), 'burst').length, 0);
+  const moon = shut(Object.assign(lane(), structuredClone(walled), { strange: { kind: 'moon', n: 1 } }));
+  assert.equal(has(fireOne(moon), 'burst').length, 1);
+
+  const far = [mist(901, 11, 9), mist(902, 12, 5), mist(903, 13, 1.5), mist(904, 2, 17)];
+  const storm = Object.assign(lane(), { strange: { kind: 'storm', n: 1 }, dreads: far });
+  assert.equal(has(fireOne(storm), 'burst').length, 3);
+});
+
+test('every tenth burst in a vigil leaves a strange grain, and the count stays honest', () => {
+  const s = lane();
+  s.left = 0;
+  s.grain[cell(0, 9)] = 1;
+  s.left = 1;
+  s.chain = 9;
+  s.vigil = 4;
+  s.dreads = [mist(901, 12, 9)];
+  assert.equal(has(fireOne(s, 0.4), 'crystal').length, 1);
+  assert.ok(s.grain.some((g) => g > 2));
+  assert.equal(s.left, s.grain.filter(Boolean).length);
+});
+
+test('a charm unlocked tonight is on offer at the next dawn, once', () => {
+  const s = newRun(4, ['quick', 'boots', 'wax', 'pouch', 'rear']);
+  unlock(s, 'toll');
+  Object.assign(s, { phase: 'clear', clock: 0 });
+  tick(s, STILL);
+  assert.equal(s.offer[0], 'toll');
+  assert.equal(new Set(s.offer).size, 3);
+  takeCharm(s, s.offer[1]);
+  assert.deepEqual(s.fresh, []);
+  assert.ok(s.deck.includes('toll'));
 });

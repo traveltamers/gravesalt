@@ -1,4 +1,4 @@
-// Deeds put new charms into the deck. Each is something a player will nearly do by accident.
+// Each deed unlocks a charm. Each is something a player will nearly do by accident.
 import { CHARMS } from './charms.js';
 import { RELICS } from './relics.js';
 import { multOf } from './engine.js';

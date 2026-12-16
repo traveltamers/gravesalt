@@ -1,11 +1,11 @@
-import { newRun, tick, takeCharm, keepVigil, bossFor, multOf, vigilMax, ammoMax, grainsPerShot, DT } from './engine.js';
+import { newRun, tick, takeCharm, unlock, keepVigil, bossFor, multOf, vigilMax, ammoMax, grainsPerShot, SALTS, DT } from './engine.js';
 import { CHARMS, count } from './charms.js';
 import { GHOSTS } from './ghosts.js';
 import { RELICS } from './relics.js';
 import { DEEDS, deckFor, tally, nextDeed } from './deeds.js';
 import { Bot, chooseCharm } from './bot.js';
 import { hashSeed } from './rng.js';
-import { View } from './view.js';
+import { View, STRANGE } from './view.js';
 import { drawGhost, drawDread } from './sprites.js';
 import { drawRelic } from './relicart.js';
 import { listen } from './input.js';
@@ -59,12 +59,17 @@ function answer(ev, now) {
     if (e.type === 'shot' || e.type === 'dry') controls.spent();
     if (e.type === 'rise') meet(e.ghost);
     if (e.type === 'late') whisper('The night grows long. The dead are quickening.', 3500);
+    if (e.type === 'strange') learn(e.kind);
     if (e.type === 'relicOut') whisper(`${RELICS[e.id].name} is loose in the yard.`, 3000);
     if (e.type === 'relic') gain(e.id);
     if (e.type === 'dawn') whisper(`Dawn. ${e.unhurt ? 'Never caught. ' : ''}+${fmt(e.bonus)}`, 1800);
   }
   const won = tally(ev, s, keep);
-  if (won.length) { run.deeds.push(...won); whisper(`${DEEDS[won[0]].text}. ${CHARMS[won[0]].name} joins the deck.`, 4200); }
+  if (won.length) {
+    run.deeds.push(...won);
+    if (!run.daily) won.forEach((id) => unlock(s, id)); // tonight's yard is the same for everyone
+    whisper(`New charm unlocked: ${CHARMS[won[0]].name}.${run.daily ? '' : ' Yours to choose at dawn.'}`, 4200);
+  }
   teach(ev);
   if (['dead', 'won', 'charm'].includes(s.phase)) {
     if (s.phase !== 'charm') record(); // at once: the tab may not be there in a second
@@ -147,6 +152,18 @@ function teach(ev) {
   if (lesson === DONE || s.night > 1) { lesson = DONE; keep.taught = true; save(keep); }
 }
 
+const STRANGE_SALT = {
+  ember: 'Ember salt. Shots that explode.',
+  moon: 'Moon salt. Shots that fly over hedges and through the dead.',
+  storm: 'Storm salt. Shots that leap from one to the next.',
+};
+function learn(kind) {
+  if (keep.seen.includes(kind)) return;
+  keep.seen.push(kind);
+  save(keep);
+  whisper(STRANGE_SALT[kind], 4200);
+}
+
 function meet(type) {
   if (keep.seen.includes(type)) return;
   keep.seen.push(type);
@@ -171,10 +188,11 @@ function hud() {
     n.firstElementChild.style.setProperty('--left', `${(100 * s.vigil) / vigilMax(s)}%`);
     n.lastElementChild.textContent = `vigil ×${mult}`;
   });
-  put('shots', `${s.ammo}/${cap}/${s.loose}`, (n) => {
-    n.classList.toggle('empty', s.ammo === 0);
-    n.innerHTML = Array.from({ length: cap }, (_, i) => `<i style="--full:${i < s.ammo ? 1 : i === s.ammo ? s.loose / grainsPerShot(s) : 0}"></i>`).join('');
-    n.setAttribute('aria-label', `${s.ammo} shots`);
+  const odd = s.strange;
+  put('shots', `${s.ammo}/${cap}/${s.loose}/${odd?.kind}${odd?.n}`, (n) => {
+    n.classList.toggle('empty', s.ammo === 0 && !odd);
+    n.innerHTML = (odd ? `<em style="--c:${STRANGE[SALTS[odd.kind]]}">${'<u></u>'.repeat(Math.min(odd.n, 10))}${odd.n > 10 ? `+${odd.n - 10}` : ''}</em>` : '') + Array.from({ length: cap }, (_, i) => `<i style="--full:${i < s.ammo ? 1 : i === s.ammo ? s.loose / grainsPerShot(s) : 0}"></i>`).join('');
+    n.setAttribute('aria-label', `${s.ammo} shots${odd ? `, ${odd.n} ${odd.kind}` : ''}`);
   });
   put('worn', JSON.stringify(s.charms), (n) => { n.textContent = worn().join(', '); });
   if (shownScore !== s.score) {
@@ -230,12 +248,12 @@ function offer() {
     keys[`Digit${i + 1}`] = () => take(id);
     list.append(el('button', { type: 'button', onclick: () => take(id) },
       el('kbd', {}, i + 1),
-      el('strong', {}, CHARMS[id].name + (have ? ` ${roman(have + 1)}` : '')),
+      el('strong', {}, CHARMS[id].name + (have ? ` ${roman(have + 1)}` : ''), s.fresh?.includes(id) ? el('b', {}, 'new') : ''),
       el('span', {}, CHARMS[id].text)));
   });
   const none = !s.offer.length;
   if (none) keys.Enter = keys.Space = () => take(null);
-  panel(keys, el('h2', {}, 'Dawn'), el('p', {}, none ? 'You already wear every charm there is.' : 'Take one charm into the next night.'), none ? button('Go on', () => take(null), 'go') : list);
+  panel(keys, el('h2', {}, 'Dawn'), el('p', {}, none ? 'You already wear every charm there is.' : 'Choose a charm. You keep it until this run ends.'), none ? button('Go on', () => take(null), 'go') : list);
 }
 
 // Best, tonight's yard, and lifetime counts. Safe to call again for the same run: only the new part is added.
@@ -280,8 +298,8 @@ function spoils() {
   const next = nextDeed(keep);
   return [
     run.finds.length ? relicRow(run.finds) : '',
-    run.deeds.length ? el('p', { className: 'earned' }, `New in the deck: ${run.deeds.map((id) => CHARMS[id].name).join(', ')}.`) : '',
-    next ? el('p', {}, `${DEEDS[next].text} to earn ${CHARMS[next].name}.`) : '',
+    run.deeds.length ? el('p', { className: 'earned' }, `New charm${run.deeds.length > 1 ? 's' : ''} unlocked: ${run.deeds.map((id) => CHARMS[id].name).join(', ')}. From now on you may be offered ${run.deeds.length > 1 ? 'them' : 'it'} at dawn.`) : '',
+    next ? el('p', {}, `Next unlock: ${DEEDS[next].text.toLowerCase()} for the charm ${CHARMS[next].name}.`) : '',
   ];
 }
 
@@ -307,9 +325,10 @@ function paused() {
 
 function deeds(back) {
   panel({ Escape: back, Enter: back }, el('h2', {}, 'Deeds'),
+    el('p', {}, 'Each deed unlocks a charm for good. At every dawn you choose one of three from the charms you have unlocked.'),
     el('dl', {}, ...Object.keys(DEEDS).flatMap((id) => {
       const done = keep.deeds.includes(id);
-      return [el('dt', { className: done ? 'earned' : '' }, DEEDS[id].text), el('dd', {}, done ? `${CHARMS[id].name}. ${CHARMS[id].text}` : `Earns ${CHARMS[id].name}`)];
+      return [el('dt', { className: done ? 'earned' : '' }, DEEDS[id].text), el('dd', {}, `${done ? 'Unlocked' : 'Unlocks'} ${CHARMS[id].name}. ${CHARMS[id].text}`)];
     })), button('Back', back, 'go'));
 }
 

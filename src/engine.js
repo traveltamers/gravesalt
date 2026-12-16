@@ -15,13 +15,19 @@ export const ammoMax = (s) => 10 + 6 * count(s, 'pouch');
 export const grainsPerShot = (s) => 5 - count(s, 'coarse');
 export const vigilMax = (s) => 4 + 1.5 * count(s, 'rosary');
 export const fearMax = (s) => Math.max(3, 7.5 - 0.35 * s.night) + 3 * count(s, 'wick');
+// Strange salt: grains 3 and up. Each loads a handful of shots that cost nothing and do something else.
+export const SALTS = { ember: 3, moon: 4, storm: 5 };
+const SALT_OF = { 3: 'ember', 4: 'moon', 5: 'storm' };
+export const strangeShots = (s) => 5 + 3 * count(s, 'brine');
+const BLAST = 2.3, LEAP = 5.5;
+
 export const bossFor = (night) => (night % 10 === 5 ? 'sexton' : night % 10 === 0 ? 'king' : null);
 export const multOf = (s) => Math.min(MAX_MULT, 1 + Math.floor(s.chain / 4));
 
 export function newRun(seed, deck = Object.keys(CHARMS)) {
   const s = {
     seed, rng: seed | 0, night: 0, phase: 'ready', clock: 0, time: 0, hp: 3, score: 0, extras: 0,
-    chain: 0, vigil: 0, bestMult: 1, banished: 0, shotsFired: 0, shotsHit: 0, ammo: 6, loose: 0, scraped: 0, charms: {}, deck, offer: [],
+    chain: 0, vigil: 0, bestMult: 1, banished: 0, shotsFired: 0, shotsHit: 0, ammo: 6, loose: 0, scraped: 0, strange: null, charms: {}, deck: [...deck], fresh: [], offer: [],
     relics: [], nextId: 1, killer: null, endless: false,
   };
   startNight(s);
@@ -34,6 +40,7 @@ function startNight(s) {
   s.grain = s.wall.map((w) => (w ? 0 : 1));
   for (const c of CANDLES) s.grain[c] = 2;
   s.grain[START] = 0;
+  scatterStrange(s);
   s.left = s.grain.filter(Boolean).length;
   s.total = s.left;
   s.hunters = [];
@@ -54,6 +61,13 @@ function startNight(s) {
   for (let i = 0; i < big; i++) addDread(s, 3, ...farEdge(s));
   if (bossFor(s.night)) raiseBoss(s, bossFor(s.night));
   ready(s, 1.5);
+}
+
+// Three strange grains lie about each night. A new kind turns up on each of the first three nights.
+function scatterStrange(s) {
+  const kinds = Object.values(SALTS).slice(0, s.night), far = flood(s.wall, START);
+  const spots = shuffle(s, s.grain.map((g, c) => (g === 1 && far[c] > 6 ? c : -1)).filter((c) => c >= 0));
+  for (let i = 0; i < 3; i++) s.grain[spots[i]] = i === 0 ? kinds.at(-1) : pick(s, kinds);
 }
 
 // Fresh dreads keep blowing in over the fence, sooner on later nights.
@@ -137,6 +151,13 @@ function take(s, c, ev) {
     ev.push({ type: 'candle', c });
     return;
   }
+  if (what > 2) {
+    const kind = SALT_OF[what], n = strangeShots(s);
+    s.score += 50;
+    s.strange = { kind, n: s.strange?.kind === kind ? s.strange.n + n : n };
+    ev.push({ type: 'strange', c, kind });
+    return;
+  }
   s.score += 10;
   ev.push({ type: 'grain', c, n: s.total - s.left });
   pinch(s, ev);
@@ -163,20 +184,22 @@ function fire(s, input, ev) {
   const p = s.player;
   p.cool -= DT;
   if (!input.fire || p.cool > 0) return;
-  if (s.ammo <= 0) { p.cool = 0.3; ev.push({ type: 'dry' }); return; }
-  s.ammo--;
+  const kind = s.strange?.kind;
+  if (!kind && s.ammo <= 0) { p.cool = 0.3; ev.push({ type: 'dry' }); return; }
+  if (!kind) s.ammo--;
+  else if (--s.strange.n <= 0) s.strange = null;
   s.shotsFired++;
   p.cool = 0.24 / (1 + 0.5 * count(s, 'quick'));
   if (count(s, 'iron')) s.slow = 0.9;
   const [x, y] = at(p), dirs = [p.dir];
   if (count(s, 'rear')) dirs.push((p.dir + 2) % 4);
   if (count(s, 'cross')) dirs.push((p.dir + 1) % 4, (p.dir + 3) % 4);
-  dirs.forEach((dir, i) => shoot(s, x, y, dir, i === 0));
-  ev.push({ type: 'shot', x, y, dir: p.dir });
+  dirs.forEach((dir, i) => shoot(s, x, y, dir, i === 0, kind));
+  ev.push({ type: 'shot', x, y, dir: p.dir, kind });
 }
 
-function shoot(s, x, y, dir, counts = false) {
-  s.shots.push({ id: s.nextId++, x, y, dir, t: 1.1, turns: 2 * count(s, 'bounce'), hit: [], counts });
+function shoot(s, x, y, dir, counts = false, kind = null) {
+  s.shots.push({ kind, id: s.nextId++, x, y, dir, t: 1.1, turns: 2 * count(s, 'bounce'), hit: [], counts });
 }
 
 const tileAt = (x, y) => { const c = Math.round(y) * W + ((Math.round(x) + W) % W); return y < -0.5 || y > H - 0.5 ? -1 : c; };
@@ -186,6 +209,12 @@ function moveShots(s, ev) {
     b.t -= DT;
     for (let i = 0; i < 2 && b.t > 0; i++) { // two half steps, so nothing is skipped over
       const nx = b.x + DX[b.dir] * SHOT_SPEED * DT / 2, ny = b.y + DY[b.dir] * SHOT_SPEED * DT / 2;
+      if (b.kind === 'moon') { // over the hedges and out of the yard
+        b.x = nx;
+        b.y = ny;
+        if (nx < -0.5 || nx > W - 0.5 || ny < -0.5 || ny > H - 0.5) b.t = 0; else strike(s, b, ev);
+        continue;
+      }
       if (!openCell(s, tileAt(nx + DX[b.dir] * 0.2, ny + DY[b.dir] * 0.2))) { glance(s, b, ev); continue; }
       b.x = (nx + W) % W;
       b.y = ny;
@@ -206,7 +235,8 @@ function glance(s, b, ev) {
     return;
   }
   b.t = 0;
-  ev.push({ type: 'spent', x: b.x, y: b.y });
+  if (b.kind === 'ember') blast(s, b, b.x, b.y, ev);
+  else ev.push({ type: 'spent', x: b.x, y: b.y });
 }
 
 function strike(s, b, ev) {
@@ -216,9 +246,44 @@ function strike(s, b, ev) {
     if (g.hp <= 0 || b.hit.includes(g.id) || !near(b.x, b.y, x, y, r + 0.18)) continue;
     b.hit.push(g.id);
     if (b.counts && b.hit.length === 1) s.shotsHit++;
-    if (!count(s, 'pierce')) b.t = 0;
+    if (!count(s, 'pierce') && b.kind !== 'moon') b.t = 0;
+    wound(s, g, ev, b.dir);
+    if (b.kind === 'ember') blast(s, b, b.x, b.y, ev);
+    if (b.kind === 'storm') leap(s, b, x, y, ev);
+  }
+}
+
+const everyone = (s) => [...s.hunters, ...s.dreads, ...(s.boss ? [s.boss] : [])];
+const placeOf = (g) => ('size' in g ? [g.x, g.y] : at(g));
+
+// Ember salt goes off where it lands. What splits out of the blast is not caught in it.
+function blast(s, b, x, y, ev) {
+  const mark = s.nextId;
+  ev.push({ type: 'blast', x, y, r: BLAST });
+  for (const g of everyone(s)) {
+    const [gx, gy] = placeOf(g);
+    if (g.hp <= 0 || g.id >= mark || b.hit.includes(g.id) || !near(x, y, gx, gy, BLAST + (g.r || 0.3))) continue;
+    b.hit.push(g.id);
     wound(s, g, ev, b.dir);
   }
+}
+
+// Storm salt jumps from one to the next, up to four times.
+function leap(s, b, x, y, ev) {
+  const mark = s.nextId, path = [[x, y]];
+  for (let i = 0; i < 4; i++) {
+    let best = null, least = LEAP;
+    for (const g of everyone(s)) {
+      const [gx, gy] = placeOf(g), d = Math.hypot(gx - x, gy - y);
+      if (g.hp > 0 && g.id < mark && !b.hit.includes(g.id) && d < least) { least = d; best = g; }
+    }
+    if (!best) break;
+    [x, y] = placeOf(best);
+    path.push([x, y]);
+    b.hit.push(best.id);
+    wound(s, best, ev, b.dir);
+  }
+  if (path.length > 1) ev.push({ type: 'leap', path });
 }
 
 // ---------------------------------------------------------------- bursting ghosts
@@ -231,6 +296,20 @@ function reward(s, base, x, y, ev, extra) {
   s.score += points;
   s.banished++;
   ev.push({ type: 'burst', x, y, points, mult, ...extra });
+  if (s.chain % 10 === 0) crystallise(s, x, y, ev);
+}
+
+// Every tenth burst in one vigil leaves a strange grain on the nearest bit of path.
+function crystallise(s, x, y, ev) {
+  let best = -1, least = 99;
+  for (let c = 0; c < N; c++) {
+    const d = Math.hypot(xOf(c) - x, yOf(c) - y);
+    if (!s.wall[c] && s.grain[c] < 2 && c !== s.player.c && d < least) { least = d; best = c; }
+  }
+  if (best < 0) return;
+  if (!s.grain[best]) s.left++;
+  s.grain[best] = pick(s, Object.values(SALTS).slice(0, s.night));
+  ev.push({ type: 'crystal', c: best });
 }
 
 function spill(s, x, y, n) {
@@ -556,13 +635,22 @@ function passOn(s, ev) {
   ev.push({ type: s.phase }); // the page opens its panels on events, so every change of phase has one
 }
 
+// Three to choose from. A charm unlocked tonight is always among them.
 function dealCharms(s) {
-  return shuffle(s, s.deck.filter((id) => count(s, id) < CHARMS[id].max)).slice(0, 3);
+  const fresh = s.fresh || [], rest = shuffle(s, s.deck.filter((id) => count(s, id) < CHARMS[id].max && !fresh.includes(id)));
+  return [...fresh, ...rest].slice(0, 3);
+}
+
+export function unlock(s, id) {
+  if (s.deck.includes(id)) return;
+  s.deck.push(id);
+  s.fresh = [...(s.fresh || []), id];
 }
 
 export function takeCharm(s, id) {
   if (s.phase !== 'charm' || (id && !s.offer.includes(id))) return false;
   if (id) s.charms[id] = count(s, id) + 1;
+  s.fresh = (s.fresh || []).filter((f) => !s.offer.includes(f));
   if (id === 'wax') s.hp++;
   if (id === 'pouch') s.ammo += 6;
   startNight(s);

@@ -1,12 +1,14 @@
 // Draws the yard. Reads the game state; never changes it.
 import { W, H, N, NEXT, DX, DY, xOf, yOf, cell } from './maze.js';
-import { at, lanterns, fearMax } from './engine.js';
+import { at, lanterns, fearMax, SALTS } from './engine.js';
 import { drawGhost, drawDread, drawKeeper, HUE } from './sprites.js';
 import { drawRelic } from './relicart.js';
 
 const PAD = 0.3; // tiles of border either side of the maze
 const ease = (p) => 1 - (1 - Math.min(1, Math.max(0, p))) ** 3;
 const speck = (c, i) => { const v = Math.sin(c * 127.1 + i * 311.7) * 43758.5453; return v - Math.floor(v); };
+export const STRANGE = { 3: '#ff7a3c', 4: '#a58bff', 5: '#ffe45e' };
+const hexA = (h) => `rgba(${parseInt(h.slice(1, 3), 16)},${parseInt(h.slice(3, 5), 16)},${parseInt(h.slice(5, 7), 16)},`;
 const HUES = [150, 190, 130, 215, 268, 170, 235, 100, 200, 290];
 
 export class View {
@@ -21,6 +23,7 @@ export class View {
     this.parts = [];
     this.floats = [];
     this.rings = [];
+    this.bolts = [];
     this.shake = 0;
     this.red = 0;
     this.kick = 0;
@@ -175,6 +178,7 @@ export class View {
     for (let c = 0; c < N; c++) {
       if (s.grain[c] === 2) { this.drawCandle(this.px(xOf(c)), this.px(yOf(c)), now + c); continue; }
       if (!s.grain[c]) continue;
+      if (s.grain[c] > 2) { this.drawStrange(s.grain[c], this.px(xOf(c)), this.px(yOf(c)), now + c); continue; }
       const x = this.px(xOf(c)), y = this.px(yOf(c)), glint = Math.sin(now * 3 + c * 1.9) > 0.93;
       g.fillStyle = glint ? '#ffffff' : '#d9d2bd';
       g.fillRect(x - u * 0.08, y - u * 0.05, u * 0.12, u * 0.12);
@@ -182,6 +186,27 @@ export class View {
       g.fillRect(x + u * 0.02, y - u * 0.09, u * 0.08, u * 0.08);
       g.fillRect(x - u * 0.02, y + u * 0.05, u * 0.07, u * 0.06);
     }
+  }
+
+  // Told apart by shape as well as colour: a coal, a crescent, a bolt.
+  drawStrange(kind, x, y, t) {
+    const { g, u } = this, color = STRANGE[kind], k = 1 + 0.12 * Math.sin(t * 6);
+    this.glow(x, y, u * 0.8, `${hexA(color)}0.5)`);
+    g.save();
+    g.translate(x, y);
+    g.scale(u * k, u * k);
+    g.fillStyle = color;
+    g.strokeStyle = '#fff8e6';
+    g.lineWidth = 0.035;
+    g.lineJoin = 'round';
+    g.beginPath();
+    if (kind === SALTS.ember) for (const [a, b] of [[0, -0.26], [0.22, -0.05], [0.15, 0.22], [-0.15, 0.22], [-0.22, -0.05]]) g.lineTo(a, b);
+    if (kind === SALTS.moon) { g.arc(0, 0, 0.25, 0.9, 5.4); g.arc(0.14, 0, 0.2, 4.9, 1.4, true); }
+    if (kind === SALTS.storm) for (const [a, b] of [[0.06, -0.3], [-0.18, 0.05], [-0.02, 0.05], [-0.07, 0.3], [0.19, -0.07], [0.02, -0.07]]) g.lineTo(a, b);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    g.restore();
   }
 
   drawCandle(x, y, t) {
@@ -286,10 +311,11 @@ export class View {
     for (const b of s.shots) {
       const x = this.px(b.x), y = this.px(b.y), tx = x - DX[b.dir] * u * 0.7, ty = y - DY[b.dir] * u * 0.7;
       const trail = g.createLinearGradient(x, y, tx, ty);
-      trail.addColorStop(0, '#fff6dc');
-      trail.addColorStop(1, 'rgba(242,165,65,0)');
+      const tail = b.kind ? STRANGE[SALTS[b.kind]] : '#f2a541';
+      trail.addColorStop(0, b.kind ? tail : '#fff6dc');
+      trail.addColorStop(1, `${hexA(tail)}0)`);
       g.strokeStyle = trail;
-      g.lineWidth = u * 0.2;
+      g.lineWidth = u * (b.kind ? 0.32 : 0.2);
       g.beginPath(); g.moveTo(x, y); g.lineTo(tx, ty); g.stroke();
       g.fillStyle = '#ffffff';
       g.beginPath(); g.arc(x, y, u * 0.11, 0, 7); g.fill();
@@ -341,6 +367,18 @@ export class View {
       g.lineWidth = u * 0.22 * (1 - p) + 1;
       g.beginPath(); g.arc(this.px(r.x), this.px(r.y), r.r * u * ease(p), 0, 7); g.stroke();
     }
+    this.bolts = this.bolts.filter((b) => now - b.t < 0.28);
+    g.lineJoin = g.lineCap = 'round';
+    for (const b of this.bolts) {
+      g.globalAlpha = 1 - (now - b.t) / 0.28;
+      for (const [w, color] of [[0.3, STRANGE[5]], [0.1, '#ffffff']]) {
+        g.lineWidth = u * w;
+        g.strokeStyle = color;
+        g.beginPath();
+        for (const [x, y] of b.points) g.lineTo(this.px(x), this.px(y));
+        g.stroke();
+      }
+    }
     g.globalAlpha = 1;
   }
 
@@ -390,6 +428,18 @@ const REACT = {
     this.kick = 0.2;
     this.jolt(0.09);
     this.burst(e.x + DX[e.dir] * 0.6, e.y + DY[e.dir] * 0.6, 7, '#ffd98a', 4, 0.8);
+  },
+  strange(e) { const c = STRANGE[SALTS[e.kind]]; this.ring(xOf(e.c), yOf(e.c), 2.4, c); this.burst(xOf(e.c), yOf(e.c), 22, c, 5); },
+  crystal(e) { this.ring(xOf(e.c), yOf(e.c), 2, '#fff8e6'); this.burst(xOf(e.c), yOf(e.c), 14, '#fff8e6', 3); },
+  blast(e) { this.ring(e.x, e.y, e.r, STRANGE[3]); this.ring(e.x, e.y, e.r * 0.6, '#fff1c9'); this.burst(e.x, e.y, 46, STRANGE[3], 9, 1.4); this.jolt(0.4); },
+  leap(e) {
+    const points = e.path.flatMap(([x, y], i) => {
+      const n = e.path[i + 1];
+      if (!n) return [[x, y]];
+      return [0, 0.25, 0.5, 0.75].map((k) => [x + (n[0] - x) * k + (k && (Math.random() - 0.5) * 0.7), y + (n[1] - y) * k + (k && (Math.random() - 0.5) * 0.7)]);
+    });
+    this.bolts.push({ points, t: this.now });
+    this.jolt(0.25);
   },
   spent(e) { this.burst(e.x, e.y, 6, '#fbf7ea', 3, 0.7); },
   chip(e) { this.burst(e.x, e.y, 8, '#fbf7ea', 4); },

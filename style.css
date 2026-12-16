@@ -26,6 +26,8 @@ body { font: 18px/1.35 Fell, Georgia, serif; touch-action: none; user-select: no
 #foot { display: grid; gap: 6px; min-height: 84px; }
 #shots { display: flex; gap: 4px; justify-content: center; height: 24px; align-items: end; }
 #shots i { width: 9px; height: 20px; border-radius: 4px 4px 1px 1px; background: linear-gradient(0deg, var(--bone) calc(var(--full) * 100%), #26332f calc(var(--full) * 100%)); }
+#shots em { display: flex; gap: 4px; align-items: end; color: var(--c); font-style: normal; font-size: 15px; line-height: 1; margin-right: 8px; }
+#shots u { width: 9px; height: 20px; border-radius: 4px 4px 1px 1px; background: var(--c); box-shadow: 0 0 7px var(--c); }
 #shots.empty i { outline: 1px solid #d8503f88; }
 #candles b { font-weight: normal; align-self: center; }
 #b-fire { display: none; }
@@ -63,6 +65,7 @@ button:focus-visible { text-decoration: underline; text-underline-offset: 5px; }
 .charms button { display: grid; grid-template-columns: 34px 1fr; column-gap: 12px; text-align: left; padding: 12px 14px; background: #1a2725; border: 1px solid #31433f; border-radius: 3px; }
 .charms button kbd { grid-row: span 2; align-self: center; font: 28px/1 "Fell SC"; color: var(--flame); text-align: center; }
 .charms button strong { font: 400 23px/1.1 "Fell SC"; }
+.charms button b { font: 400 15px/1 Fell; color: var(--ink); background: var(--flame); border-radius: 3px; padding: 1px 7px 2px; margin-left: 9px; vertical-align: 3px; }
 .charms button span { color: var(--dim); font-size: 17px; }
 .charms button:hover, .charms button:focus-visible { border-color: var(--flame); text-decoration: none; }
 .spirits { display: grid; gap: 12px; text-align: left; width: min(440px, 86vw); }

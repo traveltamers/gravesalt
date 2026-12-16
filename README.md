@@ -24,10 +24,11 @@ night is over.
 A gamepad works too.
 
 - Five grains make a shot. Burst ghosts drop souls, and souls are worth a grain each.
+- Strange salt loads five special shots: ember explodes, moon flies over the hedges, storm leaps from ghost to ghost. Three grains of it lie about each night, and every tenth burst in one vigil leaves another.
 - A hallowed candle in each corner turns the yard around: for a few seconds you can run the dead down, and each one is worth double the last.
 - Keep bursting things to build a vigil, which multiplies everything up to nine times.
 - One relic wanders the yard each night. Catch it and it stays in your reliquary for good. There are sixteen.
-- Take one charm between nights: shots that turn corners, a lantern that circles you, and so on. Deeds add new ones to the deck.
+- Take one charm between nights: shots that turn corners, a lantern that circles you, and so on. Deeds unlock new ones to choose from.
 - Ten nights. Something worse leads the fifth and the tenth. Then, if you like, forever.
 
 "Tonight's yard" gives everyone the same graveyard for the day.
