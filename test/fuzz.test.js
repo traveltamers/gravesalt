@@ -1,36 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newRun, step, forecast, takeCharm } from '../src/engine.js';
-import { N } from '../src/grid.js';
+import { newRun, tick, takeCharm, at } from '../src/engine.js';
+import { W, H } from '../src/maze.js';
+import { CHARMS } from '../src/charms.js';
 import { rand } from '../src/rng.js';
-import { has } from './helpers.js';
 
-test('fuzz: 300 random runs keep the board legal', () => {
-  for (let seed = 0; seed < 300; seed++) {
-    const s = newRun(seed), dice = { rng: seed * 31 };
-    s.hp = s.hpMax = 12;
-    for (let i = 0; i < 300 && s.phase !== 'dead'; i++) {
-      if (s.phase === 'charm') { takeCharm(s, s.offer[0]); continue; }
-      step(s, Math.floor(rand(dice) * 5));
-      const cells = s.ghosts.map((g) => g.c);
-      assert.equal(new Set(cells).size, cells.length, `stacked ghosts, seed ${seed}`);
-      assert.ok(cells.every((c) => c >= 0 && c < N && !s.stone[c] && c !== s.pc), `bad ghost cell, seed ${seed}`);
-      assert.equal(s.salt.length, s.saltAt.reduce((a, b) => a + b, 0), `salt ledger, seed ${seed}`);
+// Mash the controls with random charms on random nights, and check the yard never breaks.
+test('fuzz: 60 chaotic runs keep every creature on the board and every count honest', () => {
+  for (let seed = 0; seed < 60; seed++) {
+    const s = newRun(seed), dice = { rng: seed * 31 + 7 };
+    for (const id of Object.keys(CHARMS)) if (rand(dice) < 0.5) s.charms[id] = CHARMS[id].max;
+    s.night = Math.floor(rand(dice) * 21);
+    s.phase = 'charm';
+    s.offer = [];
+    takeCharm(s, null);
+    s.hp = 99;
+    let input = { dir: -1, fire: false };
+    for (let i = 0; i < 2400; i++) {
+      if (s.phase === 'charm' || s.phase === 'won') { s.phase = 'charm'; takeCharm(s, s.offer[0]); }
+      if (i % 9 === 0) input = { dir: Math.floor(rand(dice) * 4), fire: rand(dice) < 0.6 };
+      tick(s, input);
+      if (i % 10) continue;
+      const where = `seed ${seed} night ${s.night} tick ${i}`;
+      assert.equal(s.left, s.grain.filter(Boolean).length, `grain count, ${where}`);
+      assert.ok(!s.wall[s.player.c], `keeper in a hedge, ${where}`);
+      assert.ok(s.hunters.every((g) => !s.wall[g.c] && g.hp > 0), `hunter, ${where}`);
+      assert.ok(s.ammo >= 0 && Number.isFinite(s.score), `sums, ${where}`);
+      for (const [x, y] of [at(s.player), ...s.hunters.map(at), ...[...s.dreads, ...s.souls, ...s.shots, ...(s.boss ? [s.boss] : [])].map((o) => [o.x, o.y])]) {
+        assert.ok(x >= -1 && x <= W && y >= -1 && y <= H, `${x},${y} off the board, ${where}`);
+      }
     }
   }
-});
-
-test('the planner\'s shortcut sees exactly the circles the real rules do', () => {
-  let circles = 0;
-  for (let seed = 0; seed < 1500; seed++) {
-    const s = newRun(seed), dice = { rng: seed };
-    s.hp = s.hpMax = 50;
-    for (let i = 0; i < 80 && s.phase === 'play'; i++) {
-      const a = Math.floor(rand(dice) * 4), guess = step(forecast(s), a), real = step(s, a);
-      const n = (ev) => has(ev, 'circle')?.n || 0;
-      assert.equal(n(guess), n(real), `seed ${seed} turn ${i}`);
-      circles += n(real) > 0;
-    }
-  }
-  assert.ok(circles > 40, `only ${circles} circles seen`);
 });

@@ -1,19 +1,23 @@
 // Deeds put new charms into the deck. Each is something a player will nearly do by accident.
 import { CHARMS } from './charms.js';
+import { RELICS } from './relics.js';
+import { multOf } from './engine.js';
+
+const any = (ev, type, test = () => true) => ev.some((e) => e.type === type && test(e));
 
 export const DEEDS = {
-  brine:  { text: 'Seal three ghosts in one circle', done: ({ ev }) => ev.some((e) => e.type === 'circle' && e.n >= 3) },
-  seal:   { text: 'Seal a corpse candle with a ghost', done: ({ ev }) => ev.some((e) => e.type === 'circle' && e.lure) },
-  lone:   { text: 'Reach a vigil of ×5', done: ({ s }) => s.chain >= 5 },
-  still:  { text: 'Finish night II or later without losing a candle', done: ({ ev, s }) => ev.some((e) => e.type === 'dawn') && s.night >= 2 && !s.hurtTonight },
-  tallow: { text: 'Reach night IV', done: ({ s }) => s.night >= 4 },
-  fence:  { text: 'Lay the Sexton to rest', done: ({ ev }) => ev.some((e) => e.type === 'dawn' && e.night === 5) },
-  echo:   { text: 'Seal five ghosts in one circle', done: ({ ev }) => ev.some((e) => e.type === 'circle' && e.n >= 5) },
-  wound:  { text: 'Lay a hundred ghosts to rest, over any number of runs', done: ({ s, keep }) => keep.banished + s.banished >= 100 },
+  toll:    { text: 'Catch a relic', done: ({ ev }) => any(ev, 'relic') },
+  pierce:  { text: 'Devour three hunters on one candle', done: ({ ev }) => any(ev, 'burst', (e) => e.devoured >= 3) },
+  shards:  { text: 'Reach a vigil of ×3', done: ({ s }) => multOf(s) >= 3 },
+  iron:    { text: 'Reach night III', done: ({ s }) => s.night >= 3 },
+  lantern: { text: 'Finish night II or later without being caught', done: ({ ev }) => any(ev, 'dawn', (e) => e.unhurt && e.night >= 2) },
+  bounce:  { text: 'Own five different relics', done: ({ keep }) => Object.keys(keep.relics).filter((id) => RELICS[id]).length >= 5 },
+  rosary:  { text: 'Reach a vigil of ×5', done: ({ s }) => multOf(s) >= 5 },
+  cross:   { text: 'Lay the Sexton to rest', done: ({ ev }) => any(ev, 'bossDown') },
 };
 
 export const STARTING = Object.keys(CHARMS).filter((id) => !DEEDS[id]);
-export const deckFor = (keep) => [...STARTING, ...keep.deeds];
+export const deckFor = (keep) => [...STARTING, ...keep.deeds.filter((id) => DEEDS[id])];
 
 // Deeds just accomplished, recorded on `keep` and returned so they can be announced.
 export function tally(ev, s, keep) {

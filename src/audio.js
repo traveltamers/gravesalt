@@ -1,11 +1,11 @@
-// All sound is synthesised. Circles climb a minor pentatonic as the vigil grows.
+// All sound is synthesised. The music is a pulse that quickens as the yard empties.
 const SCALE = [0, 3, 5, 7, 10];
 const note = (i) => 196 * 2 ** ((SCALE[i % 5] + 12 * Math.floor(i / 5)) / 12);
 
 let ctx = null, out = null, noise = null, muted = false;
 
 export function wake() {
-  if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+  if (ctx) { if (ctx.state === 'suspended' && !document.hidden) ctx.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   ctx = new AC();
@@ -17,6 +17,7 @@ export function wake() {
   const d = noise.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   drone();
+  setInterval(music, 40);
 }
 
 document.addEventListener('visibilitychange', () => {
@@ -28,53 +29,25 @@ export function setMuted(m) {
   if (out) out.gain.setTargetAtTime(m ? 0 : 0.7, ctx.currentTime, 0.02);
 }
 
-// Music: a low breathing drone and the odd distant bell, livelier while a vigil lasts.
-let nextBell = 0, nextBeat = 0, vigil = 0, last = false;
-export const setMood = (chain, lastCandle) => { vigil = chain; last = lastCandle; };
-function drone() {
-  for (const [f, v] of [[49, 0.05], [49.4, 0.05], [73.5, 0.028], [98.3, 0.012]]) {
-    const o = ctx.createOscillator(), g = ctx.createGain(), lfo = ctx.createOscillator(), depth = ctx.createGain();
-    o.type = 'triangle';
-    o.frequency.value = f;
-    g.gain.value = v;
-    lfo.frequency.value = 0.04 + Math.random() * 0.07;
-    depth.gain.value = v * 0.6;
-    lfo.connect(depth).connect(g.gain);
-    o.connect(g).connect(out);
-    o.start();
-    lfo.start();
-  }
-  setInterval(() => {
-    if (muted || document.hidden) return;
-    if (last && ctx.currentTime > nextBeat) { // one candle left: your own heart
-      tone(58, { len: 0.16, vol: 0.2, to: 40 });
-      tone(52, { at: 0.2, len: 0.2, vol: 0.14, to: 36 });
-      nextBeat = ctx.currentTime + 0.95;
-    }
-    if (ctx.currentTime < nextBell) return;
-    bell(note([0, 2, 3, 5, 7, 8, 10][Math.floor(Math.random() * 7)]) / (Math.random() < 0.5 ? 2 : 1), 0, 0.022, 3.5);
-    nextBell = ctx.currentTime + (1.2 + Math.random() * 4.5) / (1 + Math.min(vigil, 6) * 0.35);
-  }, 250);
-}
-
 function tone(freq, { at = 0, len = 0.3, vol = 0.15, type = 'sine', to = freq } = {}) {
-  const t = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain();
+  const t = Math.max(ctx.currentTime, at > 100 ? at : ctx.currentTime + at), o = ctx.createOscillator(), g = ctx.createGain();
   o.type = type;
   o.frequency.setValueAtTime(freq, t);
   o.frequency.exponentialRampToValueAtTime(to, t + len);
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.006);
   g.gain.exponentialRampToValueAtTime(0.0001, t + len);
   o.connect(g).connect(out);
   o.start(t);
   o.stop(t + len + 0.02);
 }
 
-function hiss({ at = 0, len = 0.08, vol = 0.1, freq = 4000, q = 1 } = {}) {
+function hiss({ at = 0, len = 0.08, vol = 0.1, freq = 4000, q = 1, to = freq } = {}) {
   const t = ctx.currentTime + at, src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
   src.buffer = noise;
   f.type = 'bandpass';
-  f.frequency.value = freq;
+  f.frequency.setValueAtTime(freq, t);
+  f.frequency.exponentialRampToValueAtTime(to, t + len);
   f.Q.value = q;
   g.gain.setValueAtTime(vol, t);
   g.gain.exponentialRampToValueAtTime(0.0001, t + len);
@@ -88,29 +61,83 @@ const bell = (f, at = 0, vol = 0.13, len = 1.3) => {
   tone(f * 5.4, { at, len: len * 0.2, vol: vol * 0.15 });
 };
 
+// ---------------------------------------------------------------- music
+
+function drone() {
+  for (const [f, v] of [[49, 0.04], [49.4, 0.04], [73.5, 0.022], [98.3, 0.01]]) {
+    const o = ctx.createOscillator(), g = ctx.createGain(), lfo = ctx.createOscillator(), depth = ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.value = f;
+    g.gain.value = v;
+    lfo.frequency.value = 0.04 + Math.random() * 0.07;
+    depth.gain.value = v * 0.6;
+    lfo.connect(depth).connect(g.gain);
+    o.connect(g).connect(out);
+    o.start();
+    lfo.start();
+  }
+}
+
+// mood: playing, rush (0 at a full yard, 1 at the last grain), fear, boss, last (one candle), mult
+let mood = { playing: false }, step = 0, nextStep = 0;
+export const setMood = (m) => { mood = m; };
+const BASS = [0, 0, 3, 0, 5, 0, 3, 2], TUNE = [5, 8, 7, 9, 8, 10, 7, 6, 5, 7, 8, 12, 10, 8, 7, 4];
+
+function music() {
+  if (muted || !mood.playing || ctx.state !== 'running') { nextStep = 0; return; }
+  if (nextStep < ctx.currentTime) nextStep = ctx.currentTime + 0.03;
+  while (nextStep < ctx.currentTime + 0.1) {
+    beat(step++, nextStep - ctx.currentTime);
+    nextStep += mood.fear ? 0.105 : mood.boss ? 0.15 : 0.215 - 0.085 * mood.rush;
+  }
+}
+
+function beat(i, at) {
+  if (mood.fear) { // the yard is yours for a moment
+    tone(note([5, 7, 9, 10, 12, 10, 9, 7][i % 8]), { at, len: 0.09, vol: 0.04, type: 'triangle' });
+    if (i % 4 === 0) tone(98, { at, len: 0.14, vol: 0.12, type: 'triangle', to: 70 });
+    return;
+  }
+  if (i % 2 === 0) tone(note(BASS[(i / 2) % 8]) / (mood.boss ? 4 : 2), { at, len: 0.17, vol: 0.11, type: 'triangle' });
+  if (i % 4 === 0) tone(72, { at, len: 0.1, vol: 0.16, to: 38 });
+  if (i % 4 === 2) hiss({ at, len: 0.04, vol: 0.022, freq: 6500 });
+  if (mood.mult >= 2 && i % 2) tone(note(TUNE[i % 16]), { at, len: 0.12, vol: Math.min(0.045, 0.012 * mood.mult), type: 'triangle' });
+  if (mood.last && i % 8 === 0) { tone(58, { at, len: 0.16, vol: 0.2, to: 40 }); tone(52, { at: at + 0.18, len: 0.2, vol: 0.14, to: 36 }); }
+}
+
+// ---------------------------------------------------------------- effects
+
 const VOICE = {
-  walk: () => hiss({ len: 0.07, vol: 0.09, freq: 5200 + Math.random() * 1800 }),
-  circle: (e) => {
-    const n = Math.min(e.n, 8);
-    hiss({ len: 0.35, vol: 0.12, freq: 7000 });
-    for (let i = 0; i <= n; i++) bell(note(Math.min(e.chain, 10) - 1 + i * 2), i * 0.055, 0.13);
-    tone(55, { len: 0.5, vol: 0.1 + 0.05 * n, to: 36 });
+  grain: (e) => { const k = e.n % 2; hiss({ len: 0.035, vol: 0.05, freq: 5200 }); tone(k ? 392 : 330, { len: 0.055, vol: 0.05, type: 'triangle', to: k ? 520 : 262 }); },
+  load: () => { hiss({ len: 0.03, vol: 0.13, freq: 2200, q: 5 }); tone(880, { len: 0.05, vol: 0.035, type: 'square' }); },
+  shot: () => { hiss({ len: 0.2, vol: 0.42, freq: 1900, q: 0.5, to: 300 }); tone(170, { len: 0.14, vol: 0.28, to: 46 }); },
+  dry: () => hiss({ len: 0.025, vol: 0.14, freq: 3100, q: 8 }),
+  spent: () => hiss({ len: 0.05, vol: 0.04, freq: 3800 }),
+  chip: () => tone(210, { len: 0.08, vol: 0.14, type: 'square', to: 120 }),
+  bossHit: () => { tone(120, { len: 0.12, vol: 0.2, type: 'sawtooth', to: 60 }); hiss({ len: 0.08, vol: 0.12, freq: 900 }); },
+  burst: (e) => {
+    const n = Math.min(e.mult, 9) - 1 + (e.devoured ? 2 * e.devoured : 0);
+    hiss({ len: 0.22, vol: 0.2, freq: 900, q: 0.6, to: 3800 });
+    bell(note(n + 3), 0, 0.12, 0.7);
+    bell(note(n + 5), 0.05, 0.1, 0.8);
+    if (e.size === 3 || e.devoured) tone(62, { len: 0.4, vol: 0.28, to: 32 });
   },
-  bump: () => tone(170, { len: 0.09, vol: 0.05, type: 'triangle', to: 110 }),
-  gnaw: () => { hiss({ len: 0.05, vol: 0.12, freq: 1400, q: 3 }); hiss({ at: 0.06, len: 0.05, vol: 0.1, freq: 1100, q: 3 }); },
-  rise: () => tone(92, { len: 0.6, vol: 0.06, type: 'triangle', to: 139 }),
-  hurt: () => { tone(150, { len: 0.5, vol: 0.28, type: 'sawtooth', to: 38 }); hiss({ len: 0.3, vol: 0.2, freq: 500 }); },
-  veil: () => { hiss({ len: 0.4, vol: 0.12, freq: 2400 }); bell(note(8), 0, 0.08); },
-  heal: () => [7, 9, 12].forEach((n, i) => bell(note(n), 0.25 + i * 0.1, 0.09)),
-  lure: () => { bell(note(10), 0, 0.05, 2); bell(note(13), 0.12, 0.04, 2); },
-  snuff: () => hiss({ len: 0.25, vol: 0.05, freq: 2600 }),
-  sealed: () => bell(note(9), 0, 0.09),
-  bell: () => bell(131, 0.1, 0.3, 2.6),
-  bossHit: () => { tone(70, { len: 0.9, vol: 0.3, type: 'sawtooth', to: 30 }); bell(note(3), 0.1, 0.2, 2); },
-  breath: () => hiss({ len: 0.9, vol: 0.2, freq: 900, q: 0.6 }),
-  dig: () => { hiss({ len: 0.12, vol: 0.15, freq: 700 }); hiss({ at: 0.18, len: 0.12, vol: 0.15, freq: 600 }); },
-  dawn: () => [0, 2, 4, 5, 7].forEach((n, i) => bell(note(n + 3), 0.25 + i * 0.11, 0.11, 1.8)),
-  dead: () => [5, 3, 2, 0].forEach((n, i) => bell(note(n) / 2, 0.35 + i * 0.28, 0.2, 2.4)),
+  soul: (e) => bell(note(8 + (Math.floor(e.points / 25) + Math.floor(Math.random() * 3)) % 8), 0, 0.05, 0.4),
+  candle: () => { [0, 2, 4, 5].forEach((n, i) => bell(note(n + 3), i * 0.05, 0.12, 1.2)); tone(49, { len: 0.8, vol: 0.3, to: 98 }); },
+  fearOver: () => tone(330, { len: 0.3, vol: 0.06, type: 'triangle', to: 165 }),
+  rise: () => tone(92, { len: 0.5, vol: 0.07, type: 'triangle', to: 139 }),
+  spot: () => { tone(740, { len: 0.09, vol: 0.09, type: 'square' }); tone(988, { at: 0.08, len: 0.14, vol: 0.09, type: 'square' }); },
+  relicOut: () => [12, 10, 12, 14].forEach((n, i) => bell(note(n), i * 0.09, 0.05, 0.7)),
+  relic: () => [5, 8, 10, 12, 15].forEach((n, i) => bell(note(n), i * 0.07, 0.12, 1.4)),
+  toll: () => bell(98, 0.05, 0.4, 3),
+  late: () => { bell(98, 0, 0.3, 2.5); bell(98, 0.7, 0.3, 2.5); },
+  extra: () => [7, 9, 12].forEach((n, i) => bell(note(n), 0.1 + i * 0.1, 0.1)),
+  dig: () => { hiss({ len: 0.12, vol: 0.2, freq: 700 }); hiss({ at: 0.18, len: 0.12, vol: 0.2, freq: 600 }); },
+  breath: () => hiss({ len: 0.8, vol: 0.25, freq: 600, q: 0.6, to: 1800 }),
+  caught: () => { tone(260, { len: 0.9, vol: 0.28, type: 'sawtooth', to: 40 }); hiss({ len: 0.4, vol: 0.25, freq: 500 }); },
+  bossDown: () => { tone(60, { len: 1.6, vol: 0.4, type: 'sawtooth', to: 24 }); [0, 3, 5, 8, 10, 13].forEach((n, i) => bell(note(n), 0.3 + i * 0.12, 0.14, 2.2)); },
+  dawn: () => [0, 2, 4, 5, 7, 10].forEach((n, i) => bell(note(n + 3), 0.1 + i * 0.09, 0.11, 1.8)),
+  dead: () => [5, 3, 2, 0].forEach((n, i) => bell(note(n) / 2, 0.05 + i * 0.28, 0.2, 2.4)),
 };
 
 export function play(events) {

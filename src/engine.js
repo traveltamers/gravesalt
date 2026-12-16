@@ -1,389 +1,569 @@
-// The rules of GRAVESALT. No drawing, no clock, no DOM: step(state, action) -> events.
-import { NEXT, FENCE, N, W, H, WAIT, cell, dist, around, RING } from './grid.js';
-import { rand, randInt, pick, weighted, shuffle } from './rng.js';
-import { GHOSTS, decide, distanceField } from './ghosts.js';
+// The rules of GRAVESALT. No drawing, no DOM: tick(state, input) advances 1/60 s and returns events.
+// Distances are in tiles, times in seconds. Same seed and same inputs give the same run.
+import { W, H, N, NEXT, DX, DY, START, CANDLES, xOf, yOf, growMaze, flood } from './maze.js';
+import { rand, randInt, pick, shuffle } from './rng.js';
+import { GHOSTS, HUNTERS, DREAD, choose, sees, isGate } from './ghosts.js';
 import { CHARMS, count } from './charms.js';
+import { RELICS } from './relics.js';
 
+export const DT = 1 / 60;
 export const LAST_NIGHT = 10;
-export const VIGIL = 12;
-const RISE_TURNS = 4;
-const LURE_TURNS = 22;
+export const MAX_MULT = 9;
+const SHOT_SPEED = 17, RISE = 1.4, EXTRA = [10000, 30000, 70000, 150000, 300000];
 
-// When each spirit first walks, and how common it is from then on.
-const ROSTER = [['shade', 1, 10], ['wisp', 2, 6], ['gnawer', 3, 4], ['hound', 4, 5], ['twin', 6, 3], ['watcher', 7, 4]];
-
-export const saltMax = (s) => 14 + 4 * count(s, 'pouch');
-export const vigilMax = (s) => VIGIL + 6 * count(s, 'rosary');
-export const quotaFor = (night) => 3 + night;
+export const ammoMax = (s) => 10 + 6 * count(s, 'pouch');
+export const grainsPerShot = (s) => 5 - count(s, 'coarse');
+export const vigilMax = (s) => 4 + 1.5 * count(s, 'rosary');
+export const fearMax = (s) => Math.max(3, 7.5 - 0.35 * s.night) + 3 * count(s, 'wick');
 export const bossFor = (night) => (night % 10 === 5 ? 'sexton' : night % 10 === 0 ? 'king' : null);
+export const multOf = (s) => Math.min(MAX_MULT, 1 + Math.floor(s.chain / 4));
 
 export function newRun(seed, deck = Object.keys(CHARMS)) {
   const s = {
-    seed, rng: seed | 0, night: 0, turn: 0, nightTurn: 0, phase: 'play',
-    pc: cell(5, 5), hp: 3, hpMax: 3, score: 0, chain: 0, vigil: 0,
-    circles: 0, banished: 0, best: 0, quota: 0, veil: 0,
-    stone: new Uint8Array(N), saltAt: new Uint8Array(N), salt: [],
-    ghosts: [], graves: [], unsure: true, cooldown: 0, nextId: 1, charms: {}, deck, offer: [], killer: null,
-    lure: null, lureWait: 0, hurtTonight: false,
+    seed, rng: seed | 0, night: 0, phase: 'ready', clock: 0, time: 0, hp: 3, score: 0, extras: 0,
+    chain: 0, vigil: 0, bestMult: 1, banished: 0, shotsFired: 0, shotsHit: 0, ammo: 6, loose: 0, scraped: 0, charms: {}, deck, offer: [],
+    relics: [], nextId: 1, killer: null, endless: false,
   };
   startNight(s);
   return s;
 }
 
-// A copy for planning ahead. It spawns nothing new, so a planner cannot peek at the dice.
-export function forecast(s) {
-  return {
-    ...s, forecast: true, stone: s.stone, saltAt: s.saltAt.slice(), salt: s.salt.slice(),
-    lure: s.lure && { ...s.lure },
-    ghosts: s.ghosts.map((g) => ({ ...g, path: g.path.slice() })), graves: s.graves.map((g) => ({ ...g })),
-  };
-}
-
 function startNight(s) {
   s.night++;
-  s.nightTurn = 0;
-  s.quota = bossFor(s.night) ? GHOSTS[bossFor(s.night)].boss : quotaFor(s.night);
-  s.phase = 'play';
-  s.vigil = 0;
-  s.chain = 0;
-  s.veil = count(s, 'veil');
-  s.salt = [];
-  s.saltAt.fill(0);
-  s.stone = new Uint8Array(N);
-  s.ghosts = [];
+  s.wall = growMaze(s);
+  s.grain = s.wall.map((w) => (w ? 0 : 1));
+  for (const c of CANDLES) s.grain[c] = 2;
+  s.grain[START] = 0;
+  s.left = s.grain.filter(Boolean).length;
+  s.total = s.left;
+  s.hunters = [];
+  s.dreads = [];
   s.graves = [];
-  s.cooldown = 1;
-  s.lure = null;
-  s.lureWait = 8;
+  s.shots = [];
+  s.souls = [];
+  s.relic = null;
+  s.relicDue = 1;
+  s.boss = null;
+  s.time = 0;
   s.hurtTonight = false;
-  s.pc = cell(5, 5);
-  placeStones(s, 5 + randInt(s, 4));
-  const boss = bossFor(s.night);
-  if (boss) addGhost(s, boss, cell(5, 1));
-  for (let i = 0; i < 2; i++) bury(s, 1 + i);
-  think(s);
+  s.late = false;
+  s.ammo = Math.max(s.ammo, 6);
+  cast(s).forEach((type, i) => bury(s, type, i * (s.night === 1 ? 14 : 1.5) + rand(s))); // the first night begins gently
+  const big = bossFor(s.night) ? 1 : Math.min(1 + Math.floor(s.night / 2), 5);
+  s.drift = driftWait(s);
+  for (let i = 0; i < big; i++) addDread(s, 3, ...farEdge(s));
+  if (bossFor(s.night)) raiseBoss(s, bossFor(s.night));
+  ready(s, 1.5);
 }
 
-function placeStones(s, n) {
-  for (let tries = 0; n > 0 && tries < 300; tries++) {
-    const c = cell(1 + randInt(s, W - 2), 1 + randInt(s, H - 2));
-    if (dist(c, s.pc) < 3 || c === cell(5, 1) || around(c).some((a) => s.stone[a])) continue;
-    s.stone[c] = 1;
-    n--;
-  }
+// Fresh dreads keep blowing in over the fence, sooner on later nights.
+const driftWait = (s) => (s.night === 1 ? 45 : Math.max(9, 26 - 2 * s.night));
+
+// Two hunters on the first night, rising to six, with each newcomer guaranteed on its first night.
+function cast(s) {
+  const known = HUNTERS.filter((t) => GHOSTS[t].from <= s.night);
+  const n = bossFor(s.night) ? 2 : Math.min(2 + Math.floor(s.night / 2), 6);
+  const list = known.slice().reverse();
+  return Array.from({ length: n }, (_, i) => list[i % list.length]);
 }
 
-function addGhost(s, type, c, link = 0) {
-  const g = { id: s.nextId++, type, c, dir: randInt(s, 4), clock: 0, stun: 0, hp: GHOSTS[type].boss || 1, link, path: [] };
-  s.ghosts.push(g);
-  s.unsure = true; // it may have risen inside a ring that is already shut
-  return g;
+function ready(s, t) {
+  s.phase = 'ready';
+  s.clock = t;
+  s.player = { c: START, dir: 3, want: 3, p: 0, moving: false, safe: 2.2, cool: 0 };
+  s.fear = 0;
+  s.eaten = 0;
+  s.chain = 0;
+  s.vigil = 0;
+  s.slow = 0;
 }
 
-// ---------------------------------------------------------------- the dead rise
+// ---------------------------------------------------------------- where things are
 
-function bury(s, delay = RISE_TURNS) {
-  const roster = ROSTER.filter(([, from]) => s.night >= from)
-    .map(([type, from, w]) => [type, s.night === from ? w * 2 : w]);
-  const type = weighted(s, roster);
-  for (let n = type === 'twin' ? 2 : 1, link = type === 'twin' ? s.nextId++ : 0; n > 0; n--) {
-    const c = freeCell(s);
-    if (c >= 0) s.graves.push({ c, type, t: delay, link });
-  }
-}
+export const at = (a) => {
+  const x = (xOf(a.c) + DX[a.dir] * a.p + W) % W;
+  return [x > W - 0.5 ? x - W : x, yOf(a.c) + DY[a.dir] * a.p];
+};
+const gap = (a, b, size) => { const d = Math.abs(a - b) % size; return Math.min(d, size - d); };
+const near = (x1, y1, x2, y2, r) => gap(x1, x2, W) ** 2 + (y1 - y2) ** 2 < r * r;
+const openCell = (s, c) => c >= 0 && !s.wall[c];
 
-function freeCell(s) {
-  for (let tries = 0; tries < 60; tries++) {
-    const c = randInt(s, N);
-    if (dist(c, s.pc) >= 4 && isFree(s, c) && !s.graves.some((g) => g.c === c)) return c;
-  }
-  return -1;
-}
-
-const isFree = (s, c) => !s.stone[c] && !s.saltAt[c] && c !== s.pc && !s.ghosts.some((g) => g.c === c);
-
-export function crowd(s) {
-  return Math.min(2 + Math.ceil(s.night * 0.7), 9) + Math.floor(s.nightTurn / 25);
-}
-
-function stir(s, ev) {
-  for (const grave of s.graves.slice()) {
-    if (--grave.t > 0) continue;
-    if (s.saltAt[grave.c] && count(s, 'seal')) {
-      s.graves.splice(s.graves.indexOf(grave), 1);
-      ev.push({ type: 'sealed', c: grave.c, ghost: grave.type });
-      credit(s, 1, 10 * s.night, ev);
-      continue;
+// Move along the paths. `turn` picks the next direction at each tile centre, or -1 to stand still.
+function run(s, a, dist, turn) {
+  while (dist > 0) {
+    if (a.p === 0) {
+      const d = turn(a);
+      if (d < 0) { a.moving = false; return; }
+      a.dir = d;
     }
-    if (!isFree(s, grave.c)) { grave.t = 1; continue; } // salted or stood upon: it waits
-    s.graves.splice(s.graves.indexOf(grave), 1);
-    const g = addGhost(s, grave.type, grave.c, grave.link);
-    ev.push({ type: 'rise', c: grave.c, id: g.id, ghost: g.type });
-  }
-  if (s.forecast) return;
-  if (--s.cooldown <= 0 && s.ghosts.length + s.graves.length < crowd(s)) {
-    bury(s);
-    s.cooldown = Math.max(1, 4 - Math.floor(s.night / 3));
+    a.moving = true;
+    const go = Math.min(dist, 1 - a.p);
+    a.p += go;
+    dist -= go;
+    if (a.p > 1 - 1e-9) { a.c = NEXT[a.c][a.dir]; a.p = 0; }
   }
 }
 
-// A corpse candle: a light with nobody under it. Sealed along with a ghost, it doubles the circle.
-function flicker(s, ev) {
-  if (s.lure) {
-    if (s.lure.c === s.pc || --s.lure.t <= 0) { ev.push({ type: 'snuff', c: s.lure.c }); s.lure = null; s.lureWait = 10; }
+// ---------------------------------------------------------------- the keeper
+
+function movePlayer(s, input, ev) {
+  const p = s.player;
+  if (input.dir >= 0) p.want = input.dir;
+  if (p.p > 0 && p.want === (p.dir + 2) % 4) { p.c = NEXT[p.c][p.dir]; p.dir = p.want; p.p = 1 - p.p; } // turn on your heel
+  const from = p.c;
+  run(s, p, (5.9 + 0.65 * count(s, 'boots')) * DT, (a) => {
+    for (const d of [a.want, a.dir]) if (openCell(s, NEXT[a.c][d])) return d;
+    return -1;
+  });
+  // A wish to turn is remembered until the next opening, but facing changes at once when stood still.
+  if (!p.moving) p.dir = p.want;
+  if (p.c !== from || s.grain[p.c]) take(s, p.c, ev);
+  if (p.p > 0.5) take(s, NEXT[p.c][p.dir], ev);
+  const reach = count(s, 'magnet');
+  if (reach) for (const n of NEXT[p.c]) if (openCell(s, n) && s.grain[n] === 1) take(s, n, ev);
+  if (reach > 1) for (const n of NEXT[p.c]) if (openCell(s, n)) for (const m of NEXT[n]) if (openCell(s, m) && s.grain[m] === 1) take(s, m, ev);
+}
+
+function take(s, c, ev) {
+  const what = s.grain[c];
+  if (!what) return;
+  s.grain[c] = 0;
+  s.left--;
+  if (what === 2) {
+    s.score += 50;
+    s.fear = fearMax(s);
+    s.eaten = 0;
+    for (const g of s.hunters) if (g.p > 0) { g.c = NEXT[g.c][g.dir]; g.p = 1 - g.p; g.dir = (g.dir + 2) % 4; } // they turn and run
+    ev.push({ type: 'candle', c });
     return;
   }
-  if (s.forecast || s.night < 2 || --s.lureWait > 0) return;
-  const inner = Array.from({ length: N }, (_, c) => c).filter((c) => !NEXT[c].includes(-1) && isFree(s, c) && dist(c, s.pc) >= 2);
-  if (!inner.length) return;
-  s.lure = { c: pick(s, inner), t: LURE_TURNS };
-  ev.push({ type: 'lure', c: s.lure.c });
+  s.score += 10;
+  ev.push({ type: 'grain', c, n: s.total - s.left });
+  pinch(s, ev);
 }
 
-function think(s) {
-  const field = distanceField(s, s.pc);
-  for (const g of s.ghosts) g.path = decide(s, g, field);
+// One pinch of salt towards the next shot.
+function pinch(s, ev) {
+  if (++s.loose < grainsPerShot(s)) return;
+  s.loose = 0;
+  if (s.ammo < ammoMax(s)) { s.ammo++; ev.push({ type: 'load' }); }
 }
 
-// ---------------------------------------------------------------- salt and circles
-
-function pour(s, c) {
-  if (s.stone[c]) return;
-  if (s.saltAt[c]) s.salt.splice(s.salt.indexOf(c), 1);
-  s.saltAt[c] = 1;
-  s.salt.push(c);
+// An empty gun is never the end: the keeper turns out their pockets, slowly.
+function scrape(s, ev) {
+  if (s.ammo > 0) { s.scraped = 0; return; }
+  if ((s.scraped += DT) < 0.9) return;
+  s.scraped = 0;
+  pinch(s, ev);
 }
 
-function blowAway(s, n, ev) {
-  while (n-- > 0 && s.salt.length) {
-    const c = s.salt.shift();
-    s.saltAt[c] = 0;
-    ev.push({ type: 'fade', c });
-  }
+// ---------------------------------------------------------------- shooting
+
+function fire(s, input, ev) {
+  const p = s.player;
+  p.cool -= DT;
+  if (!input.fire || p.cool > 0) return;
+  if (s.ammo <= 0) { p.cool = 0.3; ev.push({ type: 'dry' }); return; }
+  s.ammo--;
+  s.shotsFired++;
+  p.cool = 0.24 / (1 + 0.5 * count(s, 'quick'));
+  if (count(s, 'iron')) s.slow = 0.9;
+  const [x, y] = at(p), dirs = [p.dir];
+  if (count(s, 'rear')) dirs.push((p.dir + 2) % 4);
+  if (count(s, 'cross')) dirs.push((p.dir + 1) % 4, (p.dir + 3) % 4);
+  dirs.forEach((dir, i) => shoot(s, x, y, dir, i === 0));
+  ev.push({ type: 'shot', x, y, dir: p.dir });
 }
 
-// Cells no ghost could walk out of: not reachable from the fence past salt, stones and keeper.
-export function enclosed(s) {
-  const open = new Uint8Array(N), stack = [];
-  const blocked = (c) => s.stone[c] || s.saltAt[c] || c === s.pc;
-  const fence = count(s, 'fence');
-  const seeds = fence ? biggestOpenRegion(s, blocked) : FENCE;
-  for (const c of seeds) if (!blocked(c) && !open[c]) { open[c] = 1; stack.push(c); }
-  while (stack.length) {
-    for (const n of NEXT[stack.pop()]) if (n >= 0 && !open[n] && !blocked(n)) { open[n] = 1; stack.push(n); }
-  }
-  const inside = [];
-  for (let c = 0; c < N; c++) if (!open[c] && !blocked(c)) inside.push(c);
-  return inside;
+function shoot(s, x, y, dir, counts = false) {
+  s.shots.push({ id: s.nextId++, x, y, dir, t: 1.1, turns: 2 * count(s, 'bounce'), hit: [], counts });
 }
 
-// With a blessed fence the "outside" is simply the largest region of the yard.
-function biggestOpenRegion(s, blocked) {
-  const seen = new Uint8Array(N);
-  let best = [];
-  for (let c = 0; c < N; c++) {
-    if (seen[c] || blocked(c)) continue;
-    const region = [c];
-    seen[c] = 1;
-    for (let i = 0; i < region.length; i++) {
-      for (const n of NEXT[region[i]]) if (n >= 0 && !seen[n] && !blocked(n)) { seen[n] = 1; region.push(n); }
+const tileAt = (x, y) => { const c = Math.round(y) * W + ((Math.round(x) + W) % W); return y < -0.5 || y > H - 0.5 ? -1 : c; };
+
+function moveShots(s, ev) {
+  for (const b of s.shots) {
+    b.t -= DT;
+    for (let i = 0; i < 2 && b.t > 0; i++) { // two half steps, so nothing is skipped over
+      const nx = b.x + DX[b.dir] * SHOT_SPEED * DT / 2, ny = b.y + DY[b.dir] * SHOT_SPEED * DT / 2;
+      if (!openCell(s, tileAt(nx + DX[b.dir] * 0.2, ny + DY[b.dir] * 0.2))) { glance(s, b, ev); continue; }
+      b.x = (nx + W) % W;
+      b.y = ny;
+      strike(s, b, ev);
     }
-    if (region.length > best.length) best = region;
   }
-  return best;
+  s.shots = s.shots.filter((b) => b.t > 0);
 }
 
-export function circleScore(s, n) {
-  let points = 5 * n * (n + 1);
-  if (n >= 3) points *= 1 + 0.5 * count(s, 'tithe');
-  if (n === 1 && count(s, 'lone')) points *= 3;
-  return Math.round(points * s.chain * s.night);
+function glance(s, b, ev) {
+  const c = tileAt(b.x, b.y);
+  const ways = [(b.dir + 1) % 4, (b.dir + 3) % 4].filter((d) => c >= 0 && openCell(s, NEXT[c][d]));
+  if (b.turns > 0 && ways.length) {
+    b.turns--;
+    b.dir = pick(s, ways);
+    b.x = xOf(c);
+    b.y = yOf(c);
+    return;
+  }
+  b.t = 0;
+  ev.push({ type: 'spent', x: b.x, y: b.y });
 }
 
-function credit(s, n, points, ev) {
+function strike(s, b, ev) {
+  for (const g of [...s.hunters, ...s.dreads, ...(s.boss ? [s.boss] : [])]) {
+    if (b.t <= 0) return;
+    const [x, y] = 'size' in g ? [g.x, g.y] : at(g), r = 'size' in g ? g.r : 0.42;
+    if (g.hp <= 0 || b.hit.includes(g.id) || !near(b.x, b.y, x, y, r + 0.18)) continue;
+    b.hit.push(g.id);
+    if (b.counts && b.hit.length === 1) s.shotsHit++;
+    if (!count(s, 'pierce')) b.t = 0;
+    wound(s, g, ev, b.dir);
+  }
+}
+
+// ---------------------------------------------------------------- bursting ghosts
+
+function reward(s, base, x, y, ev, extra) {
+  s.chain++;
+  s.vigil = vigilMax(s);
+  const mult = multOf(s), points = base * mult;
+  s.bestMult = Math.max(s.bestMult, mult);
   s.score += points;
-  s.banished += n;
-  if (!bossFor(s.night)) s.quota -= n;
+  s.banished++;
+  ev.push({ type: 'burst', x, y, points, mult, ...extra });
 }
 
-// Stepping onto `c` can only shut a region if it joins two separate runs of wall around it.
-function couldClose(s, c) {
-  let runs = 0, before = wall(s, RING[c][7]);
-  for (const n of RING[c]) {
-    const here = wall(s, n);
-    if (here && !before) runs++;
-    before = here;
-  }
-  return runs >= 2 || count(s, 'fence') > 0;
-}
-const wall = (s, n) => n >= 0 && (s.stone[n] || s.saltAt[n]) === 1;
-
-function closeCircle(s, ev) {
-  if (s.forecast && !s.unsure && !couldClose(s, s.pc)) return; // planners ask thousands of times a move
-  s.unsure = false;
-  const inside = enclosed(s);
-  if (!inside.length) return;
-  const caught = s.ghosts.filter((g) => inside.includes(g.c));
-  if (!caught.length) return;
-  if (count(s, 'brine')) {
-    const ring = new Set(s.salt.filter((c) => NEXT[c].some((n) => inside.includes(n))));
-    for (const g of s.ghosts) {
-      if (!caught.includes(g) && NEXT[g.c].some((n) => ring.has(n))) caught.push(g);
-    }
-  }
-  s.chain = s.vigil > 0 ? s.chain + 1 : 1;
-  s.vigil = vigilMax(s) + 1;
-  s.circles++;
-  s.best = Math.max(s.best, caught.length);
-  const lure = Boolean(s.lure) && inside.includes(s.lure.c);
-  const points = circleScore(s, caught.length) * (lure ? 2 : 1);
-  if (lure) { s.lure = null; s.lureWait = 10; }
-  ev.push({ type: 'circle', inside, ring: s.salt.slice(), n: caught.length, points, chain: s.chain, lure });
-  for (const g of caught) banish(s, g, caught, ev);
-  credit(s, caught.length, points, ev);
-  if (caught.length >= (count(s, 'tallow') ? 3 : 4) && s.hp < s.hpMax) {
-    s.hp++;
-    ev.push({ type: 'heal', c: s.pc });
-  }
-  if (!count(s, 'echo')) { s.salt = []; s.saltAt.fill(0); }
-  if (count(s, 'iron')) stunAll(s, 2 * count(s, 'iron'));
-  if (count(s, 'bell') && s.circles % 4 === 0) { stunAll(s, 4); ev.push({ type: 'bell' }); }
-}
-
-const stunAll = (s, n) => { for (const g of s.ghosts) g.stun = Math.max(g.stun, n); };
-
-function banish(s, g, caught, ev) {
-  if (GHOSTS[g.type].boss) {
-    g.hp--;
-    s.quota = g.hp;
-    ev.push({ type: 'bossHit', c: g.c, hp: g.hp, id: g.id });
-    if (g.hp > 0) {
-      const c = freeCell(s);
-      if (c >= 0) g.c = c;
-      g.stun = 2;
-      s.unsure = true;
-      return;
-    }
-  }
-  s.ghosts.splice(s.ghosts.indexOf(g), 1);
-  ev.push({ type: 'banish', c: g.c, id: g.id, ghost: g.type });
-  const twinLeft = g.link && s.ghosts.some((o) => o.link === g.link && !caught.includes(o));
-  if (twinLeft) s.graves.push({ c: g.c, type: 'twin', t: RISE_TURNS + 4, link: g.link });
-}
-
-// ---------------------------------------------------------------- ghosts act
-
-function haunt(s, ev) {
-  for (const g of s.ghosts.slice()) {
-    if (s.phase !== 'play') return;
-    const from = g.c, tx = [];
-    for (const c of g.path) {
-      if (s.saltAt[c] && g.type !== 'gnawer') {
-        if (count(s, 'rock')) g.stun = 4;
-        ev.push({ type: 'bump', id: g.id, c });
-        break;
-      }
-      if (s.stone[c] || s.ghosts.some((o) => o !== g && o.c === c)) break;
-      if (c === s.pc) { touch(s, g, ev); break; }
-      if (s.saltAt[c]) {
-        s.saltAt[c] = 0;
-        s.salt.splice(s.salt.indexOf(c), 1);
-        ev.push({ type: 'gnaw', id: g.id, c });
-      }
-      g.c = c;
-      tx.push(c);
-    }
-    if (tx.length) ev.push({ type: 'glide', id: g.id, from, path: tx });
-    if (g.stun > 0) g.stun--; else g.clock++;
-    bossTricks(s, g, ev);
+function spill(s, x, y, n) {
+  for (let i = 0; i < n; i++) {
+    const a = rand(s) * 6.283, v = 1.5 + rand(s) * 2.5;
+    s.souls.push({ id: s.nextId++, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 7 });
   }
 }
 
-function bossTricks(s, g, ev) {
-  if (s.forecast || !GHOSTS[g.type].boss || g.stun > 0) return;
-  if (g.type === 'king' && g.clock % 8 === 0) { blowAway(s, 5, ev); ev.push({ type: 'breath', c: g.c }); }
-  if (g.type === 'sexton' && g.clock % 9 === 0) { bury(s); ev.push({ type: 'dig', c: g.c }); }
-}
-
-// A ghost that reaches you is spent: it costs a candle and is gone, but pays nothing.
-function touch(s, g, ev) {
-  s.unsure = true; // bosses move and Salted Wounds pours
-  if (GHOSTS[g.type].boss) {
-    const c = freeCell(s);
-    if (c >= 0) g.c = c;
-    g.stun = 2;
-  } else s.ghosts.splice(s.ghosts.indexOf(g), 1);
-  if (count(s, 'wound')) for (const c of around(s.pc)) if (!s.ghosts.some((o) => o.c === c)) pour(s, c);
-  if (s.veil > 0) {
-    s.veil--;
-    ev.push({ type: 'veil', c: s.pc, id: g.id });
+function wound(s, g, ev, dir = 0) {
+  if (--g.hp > 0) {
+    const [x, y] = 'size' in g ? [g.x, g.y] : at(g);
+    g.flash = 0.12;
+    ev.push({ type: g.boss ? 'bossHit' : 'chip', x, y, hp: g.hp });
     return;
   }
+  if (g.boss) return fellBoss(s, g, ev);
+  if ('size' in g) return splitDread(s, g, ev, dir);
+  const [x, y] = at(g);
+  s.hunters.splice(s.hunters.indexOf(g), 1);
+  reward(s, 100, x, y, ev, { ghost: g.type });
+  spill(s, x, y, 3);
+  shards(s, x, y);
+  bury(s, g.type, 5 + rand(s) * 2);
+}
+
+function shards(s, x, y) {
+  if (count(s, 'shards')) for (let d = 0; d < 4; d++) if (openCell(s, tileAt(x, y))) shoot(s, Math.round(x), Math.round(y), d);
+}
+
+function splitDread(s, g, ev, dir) {
+  s.dreads.splice(s.dreads.indexOf(g), 1);
+  reward(s, DREAD[g.size].points, g.x, g.y, ev, { ghost: 'dread', size: g.size });
+  spill(s, g.x, g.y, DREAD[g.size].souls);
+  shards(s, g.x, g.y);
+  if (g.size === 1) return;
+  for (const side of [-1, 1]) { // the halves fly apart across the line of the shot
+    const a = Math.atan2(DY[dir], DX[dir]) + side * (0.7 + rand(s) * 0.7);
+    addDread(s, g.size - 1, g.x, g.y, a);
+  }
+}
+
+function burstAll(s, ev) {
+  for (const g of s.hunters.slice()) { g.hp = 1; wound(s, g, ev); }
+  for (const g of s.dreads.slice()) { g.size = 1; g.hp = 1; wound(s, g, ev); }
+  if (s.boss) { s.boss.hp = Math.max(1, s.boss.hp - 7); wound(s, s.boss, ev); }
+}
+
+// ---------------------------------------------------------------- the dead
+
+function farEdge(s) {
+  const side = randInt(s, 4);
+  return [side < 2 ? side * (W - 1) : rand(s) * W, side < 2 ? rand(s) * 8 : 0];
+}
+
+function addDread(s, size, x, y, angle = rand(s) * 6.283) {
+  if (s.dreads.length > 26) return;
+  const v = DREAD[size].speed * (0.68 + rand(s) * 0.3 + s.night * 0.04);
+  s.dreads.push({ id: s.nextId++, size, r: DREAD[size].r, x, y, vx: Math.cos(angle) * v, vy: Math.sin(angle) * v, hp: 1, flash: 0 });
+}
+
+// Hunters climb out of the ground well away from you, and the ground glows first.
+function bury(s, type, wait) { s.graves.push({ type, wait, c: -1, t: RISE }); }
+
+function tendGraves(s, ev) {
+  for (const g of s.graves.slice()) {
+    if (g.c < 0) {
+      if ((g.wait -= DT) > 0) continue;
+      const far = flood(s.wall, s.player.c), spots = [];
+      for (let c = 0; c < N; c++) if (far[c] >= 10) spots.push(c);
+      g.c = spots.length ? pick(s, spots) : START;
+      ev.push({ type: 'stir', c: g.c, ghost: g.type });
+    }
+    if ((g.t -= DT) > 0) continue;
+    s.graves.splice(s.graves.indexOf(g), 1);
+    const dir = [0, 1, 2, 3].find((d) => openCell(s, NEXT[g.c][d]));
+    s.hunters.push({ id: s.nextId++, type: g.type, c: g.c, dir, p: 0, hp: GHOSTS[g.type].hp, flash: 0 });
+    ev.push({ type: 'rise', c: g.c, ghost: g.type });
+  }
+}
+
+// Nobody may leave the last grain lying and live off the yard: long nights quicken the dead.
+export const lateAt = (s) => (s.boss ? 170 : 110);
+const haste = (s) => Math.min(1.7, 1 + 0.012 * Math.max(0, s.time - lateAt(s)));
+
+function moveHunters(s, ev) {
+  const base = Math.min(5.6, 2.75 + 0.33 * s.night) * haste(s), low = s.left < s.total * 0.25;
+  for (const g of s.hunters) {
+    g.flash = Math.max(0, g.flash - DT);
+    let v = base * GHOSTS[g.type].speed;
+    if (g.type === 'hound' && low) v *= 1.14;
+    if (g.type === 'watcher') {
+      const was = g.awake;
+      g.awake = s.fear <= 0 && sees(s, g);
+      if (g.awake) v = base * 1.3;
+      if (g.awake && !was) ev.push({ type: 'spot', c: g.c });
+    }
+    if (s.fear > 0) v *= 0.55;
+    if (s.slow > 0) v *= 0.6;
+    if (isGate(g.c, g.dir)) v *= 0.7;
+    run(s, g, v * DT, (a) => choose(s, a));
+  }
+}
+
+function moveDreads(s) {
+  if ((s.drift -= DT) <= 0) {
+    s.drift = driftWait(s);
+    if (s.dreads.length < 3 + s.night) addDread(s, rand(s) < 0.55 ? 3 : 2, ...farEdge(s));
+  }
+  for (const g of s.dreads) {
+    g.flash = Math.max(0, g.flash - DT);
+    const k = s.fear > 0 ? 0.5 : 1;
+    g.x = wrap(g.x + g.vx * DT * k, W);
+    g.y = wrap(g.y + g.vy * DT * k, H);
+  }
+}
+const wrap = (v, size) => (v < -0.5 ? v + size : v >= size - 0.5 ? v - size : v);
+
+// ---------------------------------------------------------------- bosses
+
+function raiseBoss(s, type) {
+  const hp = GHOSTS[type].boss + 8 * Math.floor((s.night - 1) / 10);
+  s.boss = { id: s.nextId++, boss: true, type, size: 4, r: 1.35, x: 8, y: 3, vx: 0, vy: 0, hp, max: hp, flash: 0, act: 4 };
+}
+
+function moveBoss(s, ev) {
+  const b = s.boss;
+  if (!b) return;
+  b.flash = Math.max(0, b.flash - DT);
+  const [px, py] = at(s.player), d = Math.hypot(px - b.x, py - b.y) || 1, pull = s.fear > 0 ? -1.6 : 1.7;
+  b.vx += (px - b.x) / d * pull * DT;
+  b.vy += (py - b.y) / d * pull * DT;
+  const v = Math.hypot(b.vx, b.vy), top = 1.9 + 0.8 * (1 - b.hp / b.max);
+  if (v > top) { b.vx *= top / v; b.vy *= top / v; }
+  b.x = Math.min(W - 1, Math.max(0, b.x + b.vx * DT));
+  b.y = Math.min(H - 1, Math.max(0, b.y + b.vy * DT));
+  if ((b.act -= DT) > 0) return;
+  b.act = b.type === 'king' ? 3.6 : 6;
+  if (b.type === 'sexton' && s.hunters.length + s.graves.length < 4) { bury(s, pick(s, ['hound', 'shade', 'gnawer']), 0); ev.push({ type: 'dig', x: b.x, y: b.y }); }
+  if (b.type === 'king') { for (let i = 0; i < 4; i++) addDread(s, 1, b.x, b.y, i * 1.571 + rand(s)); ev.push({ type: 'breath', x: b.x, y: b.y }); }
+}
+
+function fellBoss(s, b, ev) {
+  s.boss = null;
+  reward(s, 2000 * (b.type === 'king' ? 2 : 1), b.x, b.y, ev, { ghost: b.type });
+  spill(s, b.x, b.y, 16);
+  burstAll(s, ev);
+  s.graves = [];
+  ev.push({ type: 'bossDown', x: b.x, y: b.y, ghost: b.type });
+}
+
+// On a boss night the yard does not stay picked clean, so you can always reload.
+function regrow(s) {
+  if (!s.boss || rand(s) > DT * 5) return;
+  const c = randInt(s, N);
+  if (!s.wall[c] && !s.grain[c] && c !== s.player.c) { s.grain[c] = 1; s.left++; }
+}
+
+// ---------------------------------------------------------------- souls, relics, the lantern
+
+function gatherSouls(s, ev) {
+  const [px, py] = at(s.player), reach = 1.9 + 1.5 * count(s, 'magnet');
+  for (const o of s.souls) {
+    o.t -= DT;
+    o.vx *= 0.95;
+    o.vy *= 0.95;
+    const dx = px - o.x, dy = py - o.y, d = Math.hypot(dx, dy) || 1;
+    if (d < reach) { o.vx += (dx / d) * 1.6; o.vy += (dy / d) * 1.6; }
+    o.x = Math.min(W - 1, Math.max(0, o.x + o.vx * DT));
+    o.y = Math.min(H - 1, Math.max(0, o.y + o.vy * DT));
+    if (d > 0.5) continue;
+    o.t = 0;
+    s.vigil = Math.max(s.vigil, vigilMax(s) * 0.75);
+    s.score += 25 * multOf(s);
+    pinch(s, ev);
+    ev.push({ type: 'soul', x: o.x, y: o.y, points: 25 * multOf(s) });
+  }
+  s.souls = s.souls.filter((o) => o.t > 0);
+}
+
+function tendRelic(s, ev) {
+  if (!s.relic) {
+    if (!s.relicDue || s.left > s.total * 0.6) return;
+    s.relicDue = 0;
+    const gates = [];
+    for (let y = 0; y < H; y++) if (!s.wall[y * W]) gates.push(y * W);
+    const known = Object.keys(RELICS).filter((id) => RELICS[id].from <= s.night + 1);
+    s.relic = { id: pick(s, known), c: pick(s, gates), dir: 1, p: 0, t: 15 };
+    ev.push({ type: 'relicOut', c: s.relic.c, id: s.relic.id });
+    return;
+  }
+  const r = s.relic;
+  run(s, r, 2.3 * DT, (a) => {
+    const ways = [0, 1, 2, 3].filter((d) => d !== (a.dir + 2) % 4 && openCell(s, NEXT[a.c][d]));
+    return ways.length ? pick(s, ways) : (a.dir + 2) % 4;
+  });
+  const [x, y] = at(r), [px, py] = at(s.player);
+  if (near(x, y, px, py, 0.75)) {
+    const points = 300 * s.night;
+    s.score += points;
+    s.relics.push(r.id);
+    s.relic = null;
+    ev.push({ type: 'relic', id: r.id, x, y, points });
+    if (count(s, 'toll')) { ev.push({ type: 'toll' }); burstAll(s, ev); }
+  } else if ((r.t -= DT) <= 0) { s.relic = null; ev.push({ type: 'relicGone', x, y }); }
+}
+
+export function lanterns(s) {
+  const n = count(s, 'lantern'), [px, py] = at(s.player);
+  return Array.from({ length: n }, (_, i) => {
+    const a = s.time * 4.2 + (i * 6.283) / n;
+    return [px + Math.cos(a) * 1.5, py + Math.sin(a) * 1.5];
+  });
+}
+
+function burnLanterns(s, ev) {
+  for (const [x, y] of lanterns(s)) {
+    for (const g of [...s.hunters, ...s.dreads, ...(s.boss ? [s.boss] : [])]) {
+      const [gx, gy] = 'size' in g ? [g.x, g.y] : at(g);
+      if (g.hp <= 0 || s.time < (g.burnt || 0) || !near(x, y, gx, gy, ('size' in g ? g.r : 0.4) + 0.15)) continue;
+      g.burnt = s.time + 0.6;
+      wound(s, g, ev);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- being caught
+
+function touch(s, ev) {
+  const p = s.player, [px, py] = at(p);
+  p.safe = Math.max(0, p.safe - DT);
+  for (const g of s.hunters.slice()) {
+    const [x, y] = at(g);
+    if (!near(x, y, px, py, 0.62)) continue;
+    if (s.fear > 0) { devour(s, g, x, y, ev); continue; }
+    if (p.safe <= 0) return caught(s, g.type, ev);
+  }
+  for (const g of s.dreads.slice()) {
+    if (!near(g.x, g.y, px, py, g.r + 0.12)) continue; // forgiving: the edges of a dread are only mist
+    if (s.fear > 0) { g.hp = 1; wound(s, g, ev, p.dir); continue; }
+    if (p.safe <= 0) return caught(s, 'dread', ev);
+  }
+  if (s.boss && p.safe <= 0 && near(s.boss.x, s.boss.y, px, py, s.boss.r)) caught(s, s.boss.type, ev);
+}
+
+function devour(s, g, x, y, ev) {
+  s.hunters.splice(s.hunters.indexOf(g), 1);
+  s.eaten++;
+  reward(s, 100 * 2 ** Math.min(s.eaten, 5), x, y, ev, { ghost: g.type, devoured: s.eaten });
+  spill(s, x, y, 3);
+  bury(s, g.type, 5 + rand(s) * 2);
+}
+
+function caught(s, type, ev) {
   s.hp--;
   s.hurtTonight = true;
-  s.chain = 0;
-  s.vigil = 0;
-  ev.push({ type: 'hurt', c: s.pc, id: g.id, ghost: g.type });
-  if (s.hp <= 0) {
-    s.phase = 'dead';
-    s.killer = g.type;
-    ev.push({ type: 'dead' });
-  }
+  s.killer = type;
+  s.phase = 'dying';
+  s.clock = 1.3;
+  s.shots = [];
+  ev.push({ type: 'caught', ghost: type, hp: s.hp });
 }
 
-// ---------------------------------------------------------------- one turn
+// ---------------------------------------------------------------- the clock
 
-export const canMove = (s, dir) => dir === WAIT || (NEXT[s.pc][dir] >= 0 && !s.stone[NEXT[s.pc][dir]]);
-
-export function step(s, action) {
+export function tick(s, input) {
   const ev = [];
-  if (s.phase !== 'play' || !canMove(s, action)) return ev;
-  s.turn++;
-  s.nightTurn++;
-  if (action === WAIT) {
-    if (!count(s, 'still')) blowAway(s, 1, ev);
-  } else {
-    const from = s.pc, to = NEXT[from][action];
-    pour(s, from);
-    s.pc = to;
-    ev.push({ type: 'walk', from, to });
-    const met = s.ghosts.find((g) => g.c === to);
-    if (met) touch(s, met, ev);
-    if (s.phase === 'play') closeCircle(s, ev);
-    blowAway(s, s.salt.length - saltMax(s), ev);
+  if (s.phase === 'ready' || s.phase === 'dying' || s.phase === 'clear') {
+    if (input.dir >= 0) s.player.want = input.dir; // you may lean into the first step
+    if ((s.clock -= DT) <= 0) passOn(s, ev);
+    return ev;
   }
-  if (s.phase === 'play') haunt(s, ev);
-  if (s.phase === 'play' && s.quota <= 0) return endNight(s, ev);
-  if (s.phase === 'play') {
-    if (s.vigil > 0 && --s.vigil === 0) { s.chain = 0; ev.push({ type: 'vigilOver' }); }
-    stir(s, ev);
-    flicker(s, ev);
-    think(s);
-  }
+  if (s.phase !== 'play') return ev;
+  s.time += DT;
+  if (!s.late && s.time > lateAt(s)) { s.late = true; ev.push({ type: 'late' }); }
+  s.scatter = !s.boss && s.time % 24 < Math.max(1.5, 5 - 0.35 * s.night);
+  s.slow = Math.max(0, s.slow - DT);
+  movePlayer(s, input, ev);
+  fire(s, input, ev);
+  moveShots(s, ev);
+  moveHunters(s, ev);
+  moveDreads(s);
+  moveBoss(s, ev);
+  if (count(s, 'lantern')) burnLanterns(s, ev);
+  touch(s, ev);
+  if (s.phase !== 'play') return ev;
+  gatherSouls(s, ev);
+  tendRelic(s, ev);
+  tendGraves(s, ev);
+  regrow(s);
+  scrape(s, ev);
+  if (s.fear > 0 && (s.fear -= DT) <= 0) { s.fear = 0; ev.push({ type: 'fearOver' }); }
+  if (s.vigil > 0 && (s.vigil -= DT) <= 0) { s.vigil = 0; s.chain = 0; ev.push({ type: 'vigilOver' }); }
+  if (s.extras < EXTRA.length && s.score >= EXTRA[s.extras]) { s.extras++; s.hp++; ev.push({ type: 'extra' }); }
+  if (s.left <= 0 && !s.boss) endNight(s, ev);
   return ev;
 }
 
 function endNight(s, ev) {
-  const haste = Math.max(0, 40 + 4 * s.night - s.nightTurn) * s.night;
-  s.score += haste;
-  if (s.hp < s.hpMax) { s.hp++; ev.push({ type: 'heal', c: s.pc }); }
-  s.ghosts = [];
-  s.graves = [];
+  const bonus = 200 * s.night + (s.hurtTonight ? 0 : 500) + 10 * s.ammo;
+  s.score += bonus;
+  s.phase = 'clear';
+  s.clock = 1.6;
+  s.shots = [];
+  ev.push({ type: 'dawn', night: s.night, bonus, unhurt: !s.hurtTonight });
+}
+
+function passOn(s, ev) {
+  if (s.phase === 'ready') { s.phase = 'play'; ev.push({ type: 'go' }); return; }
+  if (s.phase === 'dying') {
+    if (s.hp <= 0) { s.phase = 'dead'; ev.push({ type: 'dead' }); return; }
+    for (const g of s.hunters) bury(s, g.type, 0.4 + rand(s) * 2); // everyone back to their corners
+    s.hunters = [];
+    s.graves.forEach((g) => { g.c = -1; g.t = RISE; });
+    ready(s, 1.1);
+    const [px, py] = at(s.player);
+    for (const g of s.dreads) if (near(g.x, g.y, px, py, 4)) g.y = wrap(g.y + H / 2, H);
+    if (s.boss) { s.boss.x = 8; s.boss.y = 3; s.boss.vx = s.boss.vy = 0; }
+    return;
+  }
+  s.offer = dealCharms(s);
   s.phase = s.night === LAST_NIGHT && !s.endless ? 'won' : 'charm';
-  if (!s.forecast) s.offer = dealCharms(s);
-  ev.push({ type: 'dawn', night: s.night, haste });
-  return ev;
 }
 
 function dealCharms(s) {
-  const open = s.deck.filter((id) => count(s, id) < CHARMS[id].max);
-  return shuffle(s, open).slice(0, 3);
+  return shuffle(s, s.deck.filter((id) => count(s, id) < CHARMS[id].max)).slice(0, 3);
 }
 
 export function takeCharm(s, id) {
   if (s.phase !== 'charm' || (id && !s.offer.includes(id))) return false;
   if (id) s.charms[id] = count(s, id) + 1;
-  if (id === 'wax') { s.hpMax++; s.hp++; }
+  if (id === 'wax') s.hp++;
+  if (id === 'pouch') s.ammo += 6;
   startNight(s);
   return true;
 }
@@ -393,18 +573,5 @@ export function keepVigil(s) {
   if (s.phase !== 'won') return false;
   s.endless = true;
   s.phase = 'charm';
-  if (!s.offer.length) s.offer = dealCharms(s);
   return true;
-}
-
-// ---------------------------------------------------------------- keeping a run for later
-
-export const pack = (s) => JSON.stringify({ ...s, stone: [...s.stone], saltAt: undefined });
-
-export function unpack(text) {
-  const s = JSON.parse(text);
-  s.stone = Uint8Array.from(s.stone);
-  s.saltAt = new Uint8Array(N);
-  for (const c of s.salt) s.saltAt[c] = 1;
-  return s;
 }

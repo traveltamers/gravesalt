@@ -1,14 +1,13 @@
 // Draws the yard. Reads the game state; never changes it.
-import { W, H, N, NEXT, xOf, yOf, dist } from './grid.js';
-import { saltMax } from './engine.js';
-import { GHOSTS } from './ghosts.js';
-import { drawGhost, drawKeeper, drawStone, HUE } from './sprites.js';
+import { W, H, N, NEXT, DX, DY, xOf, yOf, cell } from './maze.js';
+import { at, lanterns, fearMax } from './engine.js';
+import { drawGhost, drawDread, drawKeeper, HUE } from './sprites.js';
+import { drawRelic } from './relicart.js';
 
-const GLIDE = 0.13;
-const PRAISE = ['', '', 'a pair', 'a trio', 'grand circle', 'mass burial', 'all souls'];
+const PAD = 0.3; // tiles of border either side of the maze
 const ease = (p) => 1 - (1 - Math.min(1, Math.max(0, p))) ** 3;
-const lerp = (a, b, p) => a + (b - a) * p;
 const speck = (c, i) => { const v = Math.sin(c * 127.1 + i * 311.7) * 43758.5453; return v - Math.floor(v); };
+const HUES = [150, 190, 130, 215, 268, 170, 235, 100, 200, 290];
 
 export class View {
   constructor(canvas) {
@@ -19,390 +18,343 @@ export class View {
   }
 
   reset() {
-    this.move = null;
-    this.glides = new Map();
-    this.born = new Map();
     this.parts = [];
     this.floats = [];
-    this.dying = [];
-    this.flash = null;
+    this.rings = [];
     this.shake = 0;
     this.red = 0;
-    this.flip = false;
-    this.hold = 0;
+    this.kick = 0;
+    this.pop = new Map();
     this.ground = null;
+    this.walk = 0;
+    this.now = 0;
   }
 
   resize() {
-    const box = this.canvas.parentElement.getBoundingClientRect();
-    const size = Math.floor(Math.min(box.width, box.height)), dpr = Math.min(window.devicePixelRatio || 1, 3);
-    this.canvas.style.width = this.canvas.style.height = size + 'px';
-    this.canvas.width = this.canvas.height = Math.round(size * dpr);
-    this.u = this.canvas.width / (W + 0.7);
+    const box = this.canvas.parentElement.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const u = Math.min(box.width / (W + 2 * PAD), box.height / (H + 2 * PAD));
+    this.canvas.style.width = `${u * (W + 2 * PAD)}px`;
+    this.canvas.style.height = `${u * (H + 2 * PAD)}px`;
+    this.u = u * dpr;
+    this.canvas.width = Math.round(this.u * (W + 2 * PAD));
+    this.canvas.height = Math.round(this.u * (H + 2 * PAD));
     this.ground = null;
   }
 
-  px(c) { return (xOf(c) + 0.85) * this.u; }
-  py(c) { return (yOf(c) + 0.85) * this.u; }
-
-  cellAt(clientX, clientY) {
-    const r = this.canvas.getBoundingClientRect(), k = this.canvas.width / r.width / this.u;
-    const x = Math.floor((clientX - r.left) * k - 0.35), y = Math.floor((clientY - r.top) * k - 0.35);
-    return x < 0 || y < 0 || x >= W || y >= H ? -1 : y * W + x;
-  }
+  px(x) { return (x + 0.5 + PAD) * this.u; }
 
   // ------------------------------------------------------------ reacting to events
 
-  react(events, s, now) {
-    let delay = 0;
-    for (const e of events) {
-      if (e.type === 'banish') {
-        this.dying.push({ c: e.c, ghost: e.ghost, t: now + 0.1 + delay });
-        this.burst(e.c, 16, HUE[e.ghost], 3.4, now + 0.1 + delay);
-        delay += 0.06;
-      } else REACT[e.type]?.call(this, e, now);
-    }
+  react(events, s) {
+    for (const e of events) REACT[e.type]?.call(this, e, s);
   }
 
-  burst(c, n, color, speed, t) {
+  burst(x, y, n, color, speed, size = 1) {
     if (this.calm) n = Math.min(n, 4);
     for (let i = 0; i < n; i++) {
-      const a = Math.random() * 6.283, v = speed * (0.3 + Math.random() * 0.7);
-      this.parts.push({ x: xOf(c) + 0.85, y: yOf(c) + 0.85, vx: Math.cos(a) * v, vy: Math.sin(a) * v - speed * 0.3, t, life: 0.35 + Math.random() * 0.4, r: 0.02 + Math.random() * 0.045, color });
+      const a = Math.random() * 6.283, v = speed * (0.25 + Math.random() * 0.75);
+      this.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: this.now, life: 0.3 + Math.random() * 0.45, r: (0.03 + Math.random() * 0.06) * size, color });
     }
-    if (this.parts.length > 700) this.parts.splice(0, this.parts.length - 700);
+    if (this.parts.length > 900) this.parts.splice(0, this.parts.length - 900);
   }
 
-  say(text, cells, size, color, t, dy = 0) {
-    const mean = (f) => cells.reduce((a, c) => a + f(c), 0) / cells.length;
-    this.floats.push({ text, x: mean(xOf) + 0.85, y: mean(yOf) + 0.85 + dy, size, color, t });
-  }
+  ring(x, y, r, color) { this.rings.push({ x, y, r, color, t: this.now }); }
+  say(text, x, y, size, color) { this.floats.push({ text, x, y, size, color, t: this.now }); }
+  jolt(n) { if (!this.calm) this.shake = Math.max(this.shake, n); }
 
   // ------------------------------------------------------------ drawing
 
-  draw(s, now, dt, hints) {
+  draw(s, now, dt) {
     const { g, u } = this;
     if (!u) return;
-    this.hold = Math.max(0, this.hold - dt);
-    if (!this.ground || this.groundStone !== s.stone) this.paintGround(s);
+    this.now = now;
+    if (!this.ground || this.groundWall !== s.wall) this.paintGround(s);
     g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = 1;
     g.drawImage(this.ground, 0, 0);
-    if (this.shake > 0.004 && !this.calm) g.translate((Math.random() - 0.5) * this.shake * u, (Math.random() - 0.5) * this.shake * u);
-    this.shake *= 0.86 ** (dt * 60);
+    g.save();
+    if (this.shake > 0.004) g.translate((Math.random() - 0.5) * this.shake * u, (Math.random() - 0.5) * this.shake * u);
+    this.shake *= 0.87 ** (dt * 60);
+    this.drawGrain(s, now);
     this.drawGraves(s, now);
-    this.drawLure(s, now);
-    this.drawHints(s, now, hints, false);
-    this.drawSalt(s);
-    this.drawFlash(now);
-    this.drawThreads(s, now);
-    for (const gh of s.ghosts) this.drawIntent(gh, now);
-    for (let c = 0; c < N; c++) if (s.stone[c]) drawStone(g, this.px(c), this.py(c), u, c % 3);
-    const [kx, ky, walk] = this.keeperAt(s, now);
-    drawKeeper(g, kx, ky, u, now, { flip: this.flip, walk });
-    for (const gh of s.ghosts) this.drawOne(s, gh, now);
-    this.drawDying(now);
-    this.drawLight(s, kx, ky, now);
-    this.drawHints(s, now, hints, true);
+    if (s.relic) this.drawRoamer(s, now);
+    for (const h of s.hunters) this.drawHunter(s, h, now);
+    this.drawKeeperAt(s, now, dt);
+    this.drawShots(s);
+    for (const d of s.dreads) this.twice(d.x, d.r, (x) => drawDread(g, d, x, this.px(d.y), u, now, s.fear > 0));
+    if (s.boss) this.drawBoss(s, now);
+    this.drawSouls(s, now);
+    this.drawLight(s, now);
     this.drawParts(now, dt);
     this.drawFloats(now);
-    this.drawPain(dt, s.hp === 1 && s.phase === 'play' ? 0.2 + 0.14 * Math.sin(now * 6.6) : 0);
+    g.restore();
+    this.drawPain(s, now, dt);
+  }
+
+  // Things half way through a side gate show at both ends.
+  twice(x, r, paint) {
+    paint(this.px(x));
+    if (x < r) paint(this.px(x + W));
+    if (x > W - 1 - r) paint(this.px(x - W));
   }
 
   paintGround(s) {
-    const { u } = this, size = this.canvas.width, cv = document.createElement('canvas');
-    cv.width = cv.height = size;
-    const g = cv.getContext('2d');
-    const hue = [165, 150, 190, 130, 265, 200, 175, 235, 145, 285][(s.night - 1) % 10];
-    g.fillStyle = `hsl(${hue} 18% 11%)`;
-    g.fillRect(0, 0, size, size);
-    g.lineCap = 'round';
-    for (let c = 0; c < N; c++) this.paintTile(g, c, hue, u);
-    this.paintFence(g, size, u);
+    const { u } = this, cv = document.createElement('canvas');
+    cv.width = this.canvas.width;
+    cv.height = this.canvas.height;
+    const g = cv.getContext('2d'), hue = HUES[(s.night - 1) % 10];
+    g.fillStyle = `hsl(${hue} 20% 8%)`;
+    g.fillRect(0, 0, cv.width, cv.height);
+    for (let c = 0; c < N; c++) {
+      const x = this.px(xOf(c)), y = this.px(yOf(c));
+      g.fillStyle = `hsl(${hue} 14% ${12.5 + speck(c, 2) * 2}%)`;
+      g.fillRect(x - u * 0.62, y - u * 0.62, u * 1.24, u * 1.24);
+      g.fillStyle = `hsl(${hue} 14% 20%)`;
+      for (let i = 0; i < 3; i++) if (speck(c, i) > 0.55) g.fillRect(x + (speck(c, i + 5) - 0.5) * u, y + (speck(c, i + 9) - 0.5) * u, u * 0.05, u * 0.035);
+    }
+    this.paintHedges(g, s, hue);
     this.ground = cv;
-    this.groundStone = s.stone;
+    this.groundWall = s.wall;
   }
 
-  paintTile(g, c, hue, u) {
-    const x = (xOf(c) + 0.35) * u, y = (yOf(c) + 0.35) * u;
-    g.fillStyle = `hsl(${hue} ${17 + speck(c, 1) * 7}% ${((xOf(c) + yOf(c)) % 2 ? 14.5 : 16.5) + speck(c, 2) * 1.6}%)`;
-    g.fillRect(x, y, u + 1, u + 1);
-    g.strokeStyle = `hsl(${hue} 22% 25%)`;
-    g.lineWidth = Math.max(1, u * 0.022);
-    for (let i = 0; i < 3; i++) {
-      if (speck(c, i + 5) <= 0.5) continue;
-      const tx = x + u * (0.15 + 0.7 * speck(c, i + 9)), ty = y + u * (0.3 + 0.6 * speck(c, i + 13));
-      for (const lean of [-0.06, 0, 0.06]) {
-        g.beginPath();
-        g.moveTo(tx, ty);
-        g.quadraticCurveTo(tx, ty - u * 0.07, tx + lean * u, ty - u * 0.12);
-        g.stroke();
+  // Clipped yew: a dark body, a lit upper edge, and leaves scattered over it.
+  paintHedges(g, s, hue) {
+    const { u } = this;
+    const trace = (w, color, lift) => {
+      g.strokeStyle = g.fillStyle = color;
+      g.lineWidth = u * w;
+      g.lineCap = g.lineJoin = 'round';
+      g.beginPath();
+      for (let c = 0; c < N; c++) {
+        if (!s.wall[c]) continue;
+        const x = xOf(c), y = yOf(c);
+        g.moveTo(this.px(x), this.px(y) + lift * u);
+        g.lineTo(this.px(x) + 0.01, this.px(y) + lift * u);
+        if (x < W - 1 && s.wall[cell(x + 1, y)]) { g.moveTo(this.px(x), this.px(y) + lift * u); g.lineTo(this.px(x + 1), this.px(y) + lift * u); }
+        if (y < H - 1 && s.wall[cell(x, y + 1)]) { g.moveTo(this.px(x), this.px(y) + lift * u); g.lineTo(this.px(x), this.px(y + 1) + lift * u); }
       }
+      g.stroke();
+    };
+    trace(0.66, '#05090b', 0.09);
+    trace(0.62, `hsl(${hue} 26% 34%)`, -0.02);
+    trace(0.52, `hsl(${hue} 28% 19%)`, 0.02);
+    for (let c = 0; c < N; c++) {
+      if (!s.wall[c]) continue;
+      const x = this.px(xOf(c)), y = this.px(yOf(c));
+      for (let i = 0; i < 9; i++) {
+        g.fillStyle = `hsl(${hue} 30% ${22 + speck(c, i) * 16}%)`;
+        g.beginPath();
+        g.ellipse(x + (speck(c, i + 20) - 0.5) * u * 0.42, y + (speck(c, i + 40) - 0.5) * u * 0.42, u * 0.055, u * 0.03, speck(c, i + 60) * 3, 0, 7);
+        g.fill();
+      }
+      const alone = NEXT[c].every((n) => n < 0 || !s.wall[n]);
+      if (alone) this.paintStone(g, x, y, c % 3);
     }
   }
 
-  paintFence(g, size, u) {
-    const a = 0.2 * u, b = size - a, k = u * 0.12;
-    const line = (x1, y1, x2, y2) => { g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); };
-    g.strokeStyle = '#4a5a55';
-    g.lineWidth = u * 0.05;
-    g.strokeRect(a, a, b - a, b - a);
-    for (let p = 0.35 * u; p <= size; p += 0.5 * u) {
-      line(p, a - k, p, a + k);
-      line(p, b - k, p, b + k);
-      line(a - k, p, a + k, p);
-      line(b - k, p, b + k, p);
+  paintStone(g, x, y, kind) {
+    const { u } = this;
+    g.save();
+    g.translate(x, y);
+    g.scale(u, u);
+    g.fillStyle = '#05090bcc';
+    g.beginPath(); g.ellipse(0.03, 0.3, 0.36, 0.1, 0, 0, 7); g.fill();
+    g.fillStyle = '#6f7f79';
+    g.beginPath();
+    if (kind === 1) for (const [a, b] of [[-0.08, 0.32], [-0.08, -0.02], [-0.25, -0.02], [-0.25, -0.17], [-0.08, -0.17], [-0.08, -0.42], [0.08, -0.42], [0.08, -0.17], [0.25, -0.17], [0.25, -0.02], [0.08, -0.02], [0.08, 0.32]]) g.lineTo(a, b);
+    else { g.moveTo(-0.24, 0.32); g.lineTo(-0.24, -0.14); g.arc(0, -0.14, 0.24, Math.PI, 0); g.lineTo(0.24, 0.32); }
+    g.fill();
+    g.strokeStyle = '#a3b2aa';
+    g.lineWidth = 0.03;
+    g.stroke();
+    g.restore();
+  }
+
+  drawGrain(s, now) {
+    const { g, u } = this;
+    for (let c = 0; c < N; c++) {
+      if (s.grain[c] === 2) { this.drawCandle(this.px(xOf(c)), this.px(yOf(c)), now + c); continue; }
+      if (!s.grain[c]) continue;
+      const x = this.px(xOf(c)), y = this.px(yOf(c)), glint = Math.sin(now * 3 + c * 1.9) > 0.93;
+      g.fillStyle = glint ? '#ffffff' : '#d9d2bd';
+      g.fillRect(x - u * 0.08, y - u * 0.05, u * 0.12, u * 0.12);
+      g.fillStyle = '#fbf7ea';
+      g.fillRect(x + u * 0.02, y - u * 0.09, u * 0.08, u * 0.08);
+      g.fillRect(x - u * 0.02, y + u * 0.05, u * 0.07, u * 0.06);
     }
+  }
+
+  drawCandle(x, y, t) {
+    const { g, u } = this, beat = 0.75 + 0.25 * Math.sin(t * 5);
+    this.glow(x, y - u * 0.1, u * 1.15, `rgba(242,165,65,${0.4 * beat})`);
+    g.fillStyle = '#ece5d3';
+    g.fillRect(x - u * 0.12, y - u * 0.02, u * 0.24, u * 0.36);
+    g.fillStyle = '#f2a541';
+    g.beginPath();
+    g.ellipse(x + Math.sin(t * 9) * u * 0.015, y - u * 0.2, u * 0.11, u * 0.2 * (0.9 + 0.15 * Math.sin(t * 13)), 0, 0, 7);
+    g.fill();
+    g.fillStyle = '#fff1c9';
+    g.beginPath(); g.ellipse(x, y - u * 0.15, u * 0.05, u * 0.1, 0, 0, 7); g.fill();
+  }
+
+  glow(x, y, r, color) {
+    const { g } = this, l = g.createRadialGradient(x, y, 0, x, y, r);
+    l.addColorStop(0, color);
+    l.addColorStop(1, color.replace(/[\d.]+\)$/, '0)'));
+    g.fillStyle = l;
+    g.fillRect(x - r, y - r, 2 * r, 2 * r);
   }
 
   drawGraves(s, now) {
     const { g, u } = this;
     for (const gr of s.graves) {
-      const x = this.px(gr.c), y = this.py(gr.c), near = Math.max(0, 1 - (gr.t - 1) / 4), beat = 0.5 + 0.5 * Math.sin(now * (4 + near * 8));
-      g.fillStyle = '#0b1010';
-      g.beginPath();
-      g.ellipse(x, y, u * (0.24 + near * 0.12), u * (0.16 + near * 0.1), 0, 0, 7);
-      g.fill();
+      if (gr.c < 0) continue;
+      const x = this.px(xOf(gr.c)), y = this.px(yOf(gr.c)), near = 1 - Math.max(0, gr.t) / 1.4;
+      g.fillStyle = '#05090b';
+      g.beginPath(); g.ellipse(x, y, u * (0.2 + 0.22 * near), u * (0.14 + 0.16 * near), 0, 0, 7); g.fill();
       g.strokeStyle = HUE[gr.type];
-      g.globalAlpha = 0.35 + 0.5 * near * beat;
-      g.lineWidth = u * 0.05;
+      g.lineWidth = u * 0.06;
+      g.globalAlpha = 0.4 + 0.6 * Math.sin(now * (6 + 14 * near)) ** 2;
       g.stroke();
       g.globalAlpha = 1;
-      this.text(Math.max(1, gr.t), x, y + u * 0.02, u * 0.34, HUE[gr.type]);
     }
   }
 
-  drawLure(s, now) {
-    if (!s.lure) return;
-    const { g, u } = this, x = this.px(s.lure.c), y = this.py(s.lure.c), last = s.lure.t <= 5 ? 0.45 + 0.55 * Math.sin(now * 14) ** 2 : 1;
-    const glow = g.createRadialGradient(x, y - u * 0.1, 0, x, y - u * 0.1, u * 0.85);
-    glow.addColorStop(0, `rgba(122,232,170,${0.42 * last})`);
-    glow.addColorStop(1, 'rgba(122,232,170,0)');
-    g.fillStyle = glow;
-    g.fillRect(x - u, y - u, 2 * u, 2 * u);
-    g.fillStyle = '#d9e6d2';
-    g.fillRect(x - u * 0.07, y + u * 0.04, u * 0.14, u * 0.28);
-    const sway = Math.sin(now * 8) * 0.03 * u, h = u * (0.3 + 0.03 * Math.sin(now * 13));
-    g.fillStyle = `rgba(122,232,170,${last})`;
-    g.beginPath();
-    g.moveTo(x + sway, y - h);
-    g.quadraticCurveTo(x + u * 0.16, y - u * 0.02, x, y + u * 0.03);
-    g.quadraticCurveTo(x - u * 0.16, y - u * 0.02, x + sway, y - h);
-    g.fill();
-    if (s.lure.t <= 5) this.text(s.lure.t, x + u * 0.3, y + u * 0.25, u * 0.28, '#7ae8aa');
+  drawRoamer(s, now) {
+    const { u, g } = this, [x, y] = at(s.relic), hop = Math.abs(Math.sin(now * 5)) * 0.14;
+    if (s.relic.t < 3 && Math.sin(now * 16) < -0.2) return;
+    this.twice(x, 0.6, (sx) => {
+      this.glow(sx, this.px(y), u * 0.95, 'rgba(255,236,170,.38)');
+      drawRelic(g, s.relic.id, sx, this.px(y - hop), u * 0.95);
+    });
   }
 
-  text(t, x, y, size, color) {
-    const { g } = this;
+  drawHunter(s, h, now) {
+    const { g, u } = this, [x, y] = at(h);
+    const scared = s.fear > 0, ending = scared && s.fear < 2 && Math.sin(now * 18) > 0;
+    this.twice(x, 0.6, (sx) => drawGhost(g, h.type, sx, this.px(y - 0.08), u * 1.22, now, {
+      seed: h.id, flip: h.dir === 3, white: h.flash > 0 || ending, tint: scared ? '#5f7fd6' : null, scared, awake: h.awake || h.type !== 'watcher', dir: h.dir,
+    }));
+    if (h.hp > 1 || h.type === 'gnawer') this.pips(x, y + 0.5, h.hp, '#ece5d3');
+  }
+
+  pips(x, y, n, color) {
+    const { g, u } = this;
     g.fillStyle = color;
-    g.font = `${size}px Fell`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText(t, x, y);
+    for (let i = 0; i < n; i++) g.fillRect(this.px(x + (i - (n - 1) / 2) * 0.18) - u * 0.06, this.px(y), u * 0.12, u * 0.07);
   }
 
-  // Promises lie on the ground; dangers are drawn over everything.
-  drawHints(s, now, hints, danger) {
-    if (!hints || s.phase !== 'play') return;
-    const beat = 0.5 + 0.5 * Math.sin(now * 7);
-    hints.forEach((h, dir) => {
-      const c = dir === 4 ? s.pc : NEXT[s.pc][dir];
-      if (c < 0 || !h) return;
-      if (h.hurt === danger && (h.hurt || h.n)) h.hurt ? this.drawCross(c, beat) : this.drawPromise(c, h, beat);
-    });
-  }
-
-  drawCross(c, beat) {
-    const { g, u } = this, x = this.px(c), y = this.py(c), r = u * 0.28;
-    g.lineCap = 'round';
-    g.beginPath();
-    g.moveTo(x - r, y - r); g.lineTo(x + r, y + r);
-    g.moveTo(x + r, y - r); g.lineTo(x - r, y + r);
-    g.globalAlpha = 0.55;
-    g.strokeStyle = '#0d1418';
-    g.lineWidth = u * 0.15;
-    g.stroke();
-    g.globalAlpha = 0.75 + 0.25 * beat;
-    g.strokeStyle = '#ff5a45';
-    g.lineWidth = u * 0.075;
-    g.stroke();
-    g.globalAlpha = 1;
-  }
-
-  drawPromise(c, h, beat) {
-    const { g, u } = this;
-    g.fillStyle = '#fff3d0';
-    g.globalAlpha = 0.14 + 0.12 * beat;
-    for (const i of h.inside) g.fillRect(this.px(i) - u / 2, this.py(i) - u / 2, u, u);
+  drawBoss(s, now) {
+    const { g, u } = this, b = s.boss, x = this.px(b.x), y = this.px(b.y);
+    this.glow(x, y, u * 3, 'rgba(183,154,224,.22)');
+    drawGhost(g, b.type, x, y, u * 2.15, now, { white: b.flash > 0, tint: s.fear > 0 ? '#5f7fd6' : null, awake: true });
+    const w = u * 3, p = b.hp / b.max;
+    g.fillStyle = '#05090bcc';
+    g.fillRect(x - w / 2 - u * 0.06, y + u * 1.42, w + u * 0.12, u * 0.26);
     g.fillStyle = '#f2a541';
-    g.globalAlpha = 0.3 + 0.3 * beat;
-    g.fillRect(this.px(c) - u * 0.44, this.py(c) - u * 0.44, u * 0.88, u * 0.88);
-    g.globalAlpha = 1;
-    this.text('×' + h.n, this.px(c), this.py(c) + u * 0.03, u * 0.5, '#fff3d0');
+    g.fillRect(x - w / 2, y + u * 1.48, w * p, u * 0.14);
   }
 
-  // A poured line: a ragged core with loose grains scattered either side.
-  drawSalt(s) {
-    const { g, u } = this, n = s.salt.length, spare = saltMax(s) - n;
-    for (let i = 0; i < n; i++) {
-      const c = s.salt[i], next = i + 1 < n ? s.salt[i + 1] : s.pc, linked = dist(c, next) === 1;
-      const x = this.px(c), y = this.py(c), dx = linked ? this.px(next) - x : 0, dy = linked ? this.py(next) - y : 0;
-      g.globalAlpha = i + spare < 4 && s.phase === 'play' ? 0.3 + 0.17 * (i + spare) : 1; // about to blow away
-      g.fillStyle = '#0005';
-      this.grains(c, x, y + u * 0.035, dx, dy, 14, 0.12, 0.17);
-      g.fillStyle = '#d3cbb4';
-      this.grains(c, x, y, dx, dy, 26, 0.17, 0.12);
-      g.fillStyle = '#fffaf0';
-      this.grains(c + 500, x, y, dx, dy, 30, 0.1, 0.11);
-      this.grains(c + 900, x, y, dx, dy, 13, 0.46, 0.04);
-    }
-    g.globalAlpha = 1;
-  }
-
-  grains(seed, x, y, dx, dy, n, spread, size) {
-    const { g, u } = this;
-    for (let j = 0; j < n; j++) {
-      const p = j / n, r = u * size * (0.55 + 0.75 * speck(seed, j + 60));
-      g.fillRect(x + dx * p + (speck(seed, j + 20) - 0.5) * u * spread - r / 2, y + dy * p + (speck(seed, j + 40) - 0.5) * u * spread - r / 2, r, r);
-    }
-  }
-
-  drawFlash(now) {
-    const f = this.flash, { g, u } = this;
-    if (!f) return;
-    const p = (now - f.t) / 0.5;
-    if (p >= 1) { this.flash = null; return; }
-    g.globalAlpha = (1 - p) ** 1.5;
-    g.fillStyle = '#fff6dc';
-    const r = u * (0.5 + p * 0.06);
-    for (const c of f.inside) g.fillRect(this.px(c) - r, this.py(c) - r, r * 2, r * 2);
-    g.fillStyle = '#f2a541';
-    for (const c of f.ring) { g.beginPath(); g.arc(this.px(c), this.py(c) - p * u * 0.3, u * 0.34 * (1 - p), 0, 7); g.fill(); }
-    g.globalAlpha = 1;
-  }
-
-  drawThreads(s, now) {
-    const { g, u } = this, seen = new Map();
-    for (const gh of s.ghosts) {
-      if (!gh.link) continue;
-      if (!seen.has(gh.link)) { seen.set(gh.link, gh); continue; }
-      const [x1, y1] = this.ghostAt(seen.get(gh.link), now), [x2, y2] = this.ghostAt(gh, now);
-      g.strokeStyle = HUE.twin;
-      g.globalAlpha = 0.5;
-      g.lineWidth = u * 0.03;
-      g.setLineDash([u * 0.1, u * 0.1]);
-      g.beginPath();
-      g.moveTo(x1, y1);
-      g.quadraticCurveTo((x1 + x2) / 2, (y1 + y2) / 2 + u * 0.5, x2, y2);
-      g.stroke();
-      g.setLineDash([]);
+  drawKeeperAt(s, now, dt) {
+    if (s.phase === 'dead') return;
+    const { g, u } = this, p = s.player, [x, y] = at(p);
+    this.kick *= 0.8 ** (dt * 60);
+    if (p.moving && s.phase === 'play') this.walk += dt * 7;
+    if (s.phase === 'dying') { // goes out like a candle
+      const t = ease((1.3 - s.clock) / 0.8);
+      g.globalAlpha = 1 - t;
+      drawKeeper(g, this.px(x), this.px(y) + t * u * 0.3, u * 1.25 * (1 - 0.5 * t), now, { dir: p.dir, walk: 0, out: true });
       g.globalAlpha = 1;
+      return;
     }
-  }
-
-  drawIntent(gh, now) {
-    if (!gh.path.length) return;
-    const { g, u } = this, end = gh.path.at(-1), prev = gh.path.at(-2) ?? gh.c;
-    const ang = Math.atan2(yOf(end) - yOf(prev), xOf(end) - xOf(prev)), x = this.px(end), y = this.py(end);
-    const back = u * 0.22 - Math.sin(now * 6) * 0.03 * u;
-    g.strokeStyle = HUE[gh.type];
-    g.lineWidth = u * 0.06;
-    g.lineCap = g.lineJoin = 'round';
-    if (gh.path.length > 1) { g.globalAlpha = 0.4; g.beginPath(); g.moveTo(this.px(gh.c), this.py(gh.c)); g.lineTo(x, y); g.stroke(); }
-    g.globalAlpha = 0.85;
-    g.save();
-    g.translate(x - Math.cos(ang) * back, y - Math.sin(ang) * back);
-    g.rotate(ang);
-    g.beginPath();
-    g.moveTo(-u * 0.08, -u * 0.13);
-    g.lineTo(u * 0.06, 0);
-    g.lineTo(-u * 0.08, u * 0.13);
-    g.stroke();
-    g.restore();
+    if (p.safe > 0 && s.phase === 'play' && Math.sin(now * 22) > 0.2) g.globalAlpha = 0.35;
+    this.twice(x, 0.6, (sx) => drawKeeper(g, sx - DX[p.dir] * this.kick * u, this.px(y - 0.06) - DY[p.dir] * this.kick * u, u * 1.25, now, { dir: p.dir, walk: p.moving ? this.walk : 0, empty: s.ammo === 0 }));
     g.globalAlpha = 1;
-  }
-
-  keeperAt(s, now) {
-    const m = this.move;
-    if (!m || m.to !== s.pc) return [this.px(s.pc), this.py(s.pc), 0];
-    const p = ease((now - m.t) / (GLIDE * 0.8));
-    return [lerp(this.px(m.from), this.px(m.to), p), lerp(this.py(m.from), this.py(m.to), p), p];
-  }
-
-  ghostAt(gh, now) {
-    const a = this.glides.get(gh.id), legs = a ? a.cells.length - 1 : 0;
-    const p = a ? ease((now - a.t - 0.03) / GLIDE) * legs : 1;
-    if (!a || a.cells.at(-1) !== gh.c || p >= legs) return [this.px(gh.c), this.py(gh.c)];
-    const i = Math.floor(p), from = a.cells[i], to = a.cells[i + 1];
-    return [lerp(this.px(from), this.px(to), p - i), lerp(this.py(from), this.py(to), p - i)];
-  }
-
-  drawOne(s, gh, now) {
-    const { g, u } = this, [x, y] = this.ghostAt(gh, now), frozen = gh.stun > 0;
-    const grow = this.born.has(gh.id) ? ease((now - this.born.get(gh.id)) / 0.35) : 1;
-    drawGhost(g, gh.type, x, y, u * (0.4 + 0.6 * grow), now, {
-      seed: gh.id * 1.3, alpha: frozen ? 0.6 : 1, still: frozen, flip: xOf(s.pc) < xOf(gh.c),
-      tired: gh.type === 'hound' && !gh.path.length, awake: gh.path.length > 0 || gh.clock % 2 === 1,
-    });
-    if (frozen) {
-      g.strokeStyle = '#9fe0f0';
-      g.lineWidth = u * 0.035;
-      g.strokeRect(x - u * 0.36, y - u * 0.4, u * 0.72, u * 0.8);
-    }
-    if (!GHOSTS[gh.type].boss) return;
-    g.fillStyle = '#f2a541';
-    for (let i = 0; i < gh.hp; i++) { g.beginPath(); g.arc(x + (i - (gh.hp - 1) / 2) * u * 0.2, y + u * 0.66, u * 0.06, 0, 7); g.fill(); }
-  }
-
-  drawDying(now) {
-    this.dying = this.dying.filter((d) => now - d.t < 0.4);
-    for (const d of this.dying) {
-      const p = Math.max(0, (now - d.t) / 0.4);
-      drawGhost(this.g, d.ghost, this.px(d.c), this.py(d.c) - p * p * this.u * 1.2, this.u, now, { white: p < 0.25, alpha: 1 - p, sx: 1 - p * 0.6, sy: 1 + p * 0.9 });
+    for (const [lx, ly] of lanterns(s)) {
+      this.glow(this.px(lx), this.px(ly), u * 0.8, 'rgba(122,232,170,.6)');
+      g.fillStyle = '#d7ffe6';
+      g.beginPath(); g.arc(this.px(lx), this.px(ly), u * 0.12, 0, 7); g.fill();
     }
   }
 
-  drawLight(s, x, y, now) {
-    const { g, u } = this, size = this.canvas.width, r = u * (4.2 + s.hp * 1.1 + Math.sin(now * 9) * 0.06) * 1.5;
-    const l = g.createRadialGradient(x, y, u * 0.6, x, y, r);
-    l.addColorStop(0, 'rgba(242,165,65,.13)');
-    l.addColorStop(0.45, 'rgba(8,12,14,.06)');
-    l.addColorStop(1, 'rgba(6,10,13,.55)');
+  drawShots(s) {
+    const { g, u } = this;
+    g.lineCap = 'round';
+    for (const b of s.shots) {
+      const x = this.px(b.x), y = this.px(b.y), tx = x - DX[b.dir] * u * 0.7, ty = y - DY[b.dir] * u * 0.7;
+      const trail = g.createLinearGradient(x, y, tx, ty);
+      trail.addColorStop(0, '#fff6dc');
+      trail.addColorStop(1, 'rgba(242,165,65,0)');
+      g.strokeStyle = trail;
+      g.lineWidth = u * 0.2;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(tx, ty); g.stroke();
+      g.fillStyle = '#ffffff';
+      g.beginPath(); g.arc(x, y, u * 0.11, 0, 7); g.fill();
+    }
+  }
+
+  drawSouls(s, now) {
+    const { g, u } = this;
+    for (const o of s.souls) {
+      if (o.t < 2 && Math.sin(now * 18 + o.id) < -0.1) continue;
+      const x = this.px(o.x), y = this.px(o.y + Math.sin(now * 5 + o.id) * 0.07);
+      this.glow(x, y, u * 0.55, 'rgba(122,232,170,.55)');
+      g.fillStyle = '#dcffea';
+      g.beginPath();
+      g.moveTo(x, y - u * 0.2);
+      g.quadraticCurveTo(x + u * 0.17, y + u * 0.02, x, y + u * 0.13);
+      g.quadraticCurveTo(x - u * 0.17, y + u * 0.02, x, y - u * 0.2);
+      g.fill();
+    }
+  }
+
+  drawLight(s, now) {
+    const { g, u } = this, [x, y] = at(s.player), lit = s.fear > 0 ? Math.min(1, s.fear / fearMax(s) + 0.35) : 0;
+    const r = u * (8.5 + lit * 5 + Math.sin(now * 9) * 0.08), l = g.createRadialGradient(this.px(x), this.px(y), u * 0.5, this.px(x), this.px(y), r);
+    l.addColorStop(0, `rgba(242,165,65,${0.12 + lit * 0.12})`);
+    l.addColorStop(0.5, `rgba(${lit ? '120,80,30' : '8,12,14'},.05)`);
+    l.addColorStop(1, `rgba(6,10,13,${0.38 - lit * 0.22})`);
     g.fillStyle = l;
-    g.fillRect(-u, -u, size + 2 * u, size + 2 * u);
+    g.fillRect(-u, -u, this.canvas.width + 2 * u, this.canvas.height + 2 * u);
   }
 
   drawParts(now, dt) {
-    const { g, u } = this, step = this.hold > 0 ? 0 : dt, drag = 0.92 ** (step * 60);
+    const { g, u } = this, drag = 0.93 ** (dt * 60);
     this.parts = this.parts.filter((p) => now - p.t < p.life);
     for (const p of this.parts) {
-      if (now < p.t) continue;
-      p.x += p.vx * step;
-      p.y += p.vy * step;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
       p.vx *= drag;
-      p.vy = p.vy * drag + 2.5 * step;
+      p.vy *= drag;
       g.globalAlpha = 1 - (now - p.t) / p.life;
       g.fillStyle = p.color;
-      g.fillRect((p.x - p.r) * u, (p.y - p.r) * u, p.r * 2 * u, p.r * 2 * u);
+      g.fillRect(this.px(p.x) - p.r * u, this.px(p.y) - p.r * u, p.r * 2 * u, p.r * 2 * u);
+    }
+    this.rings = this.rings.filter((r) => now - r.t < 0.45);
+    for (const r of this.rings) {
+      const p = (now - r.t) / 0.45;
+      g.globalAlpha = (1 - p) ** 1.5;
+      g.strokeStyle = r.color;
+      g.lineWidth = u * 0.22 * (1 - p) + 1;
+      g.beginPath(); g.arc(this.px(r.x), this.px(r.y), r.r * u * ease(p), 0, 7); g.stroke();
     }
     g.globalAlpha = 1;
   }
 
   drawFloats(now) {
-    const { g, u } = this, wide = this.canvas.width;
-    this.floats = this.floats.filter((f) => now - f.t < 1.1);
+    const { g, u } = this;
+    this.floats = this.floats.filter((f) => now - f.t < 0.95);
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.lineJoin = 'round';
     for (const f of this.floats) {
-      const p = (now - f.t) / 1.1;
-      if (p < 0) continue;
-      const pop = p < 0.12 ? 0.6 + (p / 0.12) * 0.55 : 1.15 - Math.min(0.15, (p - 0.12) * 1.2);
+      const p = (now - f.t) / 0.95, pop = p < 0.12 ? 0.6 + (p / 0.12) * 0.6 : 1.2 - Math.min(0.2, (p - 0.12) * 1.5);
       g.font = `${f.size * u * pop}px "Fell SC"`;
       const half = g.measureText(f.text).width / 2 + u * 0.3;
-      const x = Math.min(Math.max(f.x * u, half), wide - half), y = Math.max((f.y - ease(p) * 0.9) * u, u * 0.7);
+      const x = Math.min(Math.max(this.px(f.x), half), this.canvas.width - half), y = Math.max(this.px(f.y - 0.3 - ease(p) * 0.8), u * 0.7);
       g.globalAlpha = Math.min(1, (1 - p) * 3);
-      g.strokeStyle = '#0d1418';
-      g.lineWidth = u * 0.13;
+      g.strokeStyle = '#0a0f12';
+      g.lineWidth = f.size * u * 0.22;
       g.strokeText(f.text, x, y);
       g.fillStyle = f.color;
       g.fillText(f.text, x, y);
@@ -410,51 +362,59 @@ export class View {
     g.globalAlpha = 1;
   }
 
-  drawPain(dt, dread) {
-    const { g } = this, size = this.canvas.width, mid = size / 2;
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    const red = Math.max(this.red, dread);
+  drawPain(s, now, dt) {
+    const { g } = this, { width: w, height: h } = this.canvas;
+    const dread = s.hp === 1 && s.phase === 'play' ? 0.22 + 0.12 * Math.sin(now * 6.6) : 0, red = Math.max(this.red, dread);
+    this.red *= 0.93 ** (dt * 60);
     if (red < 0.02) return;
-    const v = g.createRadialGradient(mid, mid, size * 0.25, mid, mid, size * 0.72);
+    const v = g.createRadialGradient(w / 2, h / 2, h * 0.28, w / 2, h / 2, h * 0.68);
     v.addColorStop(0, 'rgba(216,80,63,0)');
-    v.addColorStop(1, `rgba(216,80,63,${red * 0.7})`);
+    v.addColorStop(1, `rgba(216,80,63,${red * 0.75})`);
     g.fillStyle = v;
-    g.fillRect(0, 0, size, size);
-    this.red *= 0.9 ** (dt * 60);
+    g.fillRect(0, 0, w, h);
   }
 }
 
 // How the yard answers each thing that happens. Called with the View as `this`.
 const REACT = {
-  walk(e, now) {
-    this.move = { from: e.from, to: e.to, t: now };
-    if (xOf(e.to) !== xOf(e.from)) this.flip = xOf(e.to) < xOf(e.from);
-    this.burst(e.from, 5, '#f4efe0', 1.1, now);
+  grain(e) { this.burst(xOf(e.c), yOf(e.c), 2, '#fbf7ea', 1.6, 0.6); },
+  candle(e) {
+    this.ring(xOf(e.c), yOf(e.c), 9, '#f2a541');
+    this.burst(xOf(e.c), yOf(e.c), 30, '#f2a541', 6);
+    this.jolt(0.25);
   },
-  glide(e, now) { this.glides.set(e.id, { cells: [e.from, ...e.path], t: now }); },
-  circle(e, now) {
-    this.flash = { ...e, t: now };
-    this.hold = this.calm ? 0 : 0.05 + 0.025 * Math.min(e.n, 6);
-    this.shake = Math.max(this.shake, 0.06 + 0.045 * Math.min(e.n, 7));
-    for (const c of e.ring) this.burst(c, 4, '#fff6dc', 2.4, now);
-    this.say(`+${e.points.toLocaleString('en')}`, e.inside, e.n > 2 ? 0.95 : 0.7, '#fff3d0', now, -0.55);
-    const praise = [PRAISE[Math.min(e.n, 6)], e.lure && 'doubled'].filter(Boolean).join(', ');
-    if (praise) this.say(praise, e.inside, 0.46, e.lure ? '#7ae8aa' : '#f2a541', now + 0.12, 0.1);
+  shot(e) {
+    this.kick = 0.2;
+    this.jolt(0.09);
+    this.burst(e.x + DX[e.dir] * 0.6, e.y + DY[e.dir] * 0.6, 7, '#ffd98a', 4, 0.8);
   },
-  bossHit(e, now) { this.burst(e.c, 34, '#f2a541', 5, now); this.shake = 0.4; },
-  hurt(e, now) {
-    this.shake = 0.42;
-    this.red = 1;
-    this.hold = this.calm ? 0 : 0.09;
-    this.burst(e.c, 26, '#d8503f', 4.5, now);
+  spent(e) { this.burst(e.x, e.y, 6, '#fbf7ea', 3, 0.7); },
+  chip(e) { this.burst(e.x, e.y, 8, '#fbf7ea', 4); },
+  bossHit(e) { this.burst(e.x, e.y, 10, '#f2a541', 5); this.jolt(0.12); },
+  burst(e) {
+    const big = e.size === 3 || e.devoured, color = HUE[e.ghost];
+    this.burst(e.x, e.y, big ? 34 : 20, color, big ? 8 : 5.5, big ? 1.4 : 1);
+    this.burst(e.x, e.y, 8, '#ffffff', 4);
+    this.ring(e.x, e.y, big ? 2.6 : 1.5, color);
+    this.jolt(big ? 0.34 : 0.18);
+    this.say(e.points.toLocaleString('en'), e.x, e.y, Math.min(1.3, 0.62 + e.mult * 0.06 + (e.devoured || 0) * 0.1), e.devoured ? '#8fb0ff' : '#fff3d0');
   },
-  veil(e, now) { this.burst(e.c, 26, '#cfd8e6', 4, now); },
-  heal(e, now) { this.say('a candle is relit', [e.c], 0.46, '#f2a541', now + 0.3, -0.4); },
-  rise(e, now) { this.born.set(e.id, now); this.burst(e.c, 12, '#5b6b54', 2.2, now); },
-  sealed(e, now) { this.burst(e.c, 14, '#fff6dc', 2.6, now); this.say('sealed', [e.c], 0.46, '#fff3d0', now); },
-  lure(e, now) { this.burst(e.c, 14, '#7ae8aa', 2, now); },
-  snuff(e, now) { this.burst(e.c, 8, '#8fa596', 1.2, now); },
-  gnaw(e, now) { this.burst(e.c, 7, '#a9c65a', 1.8, now); },
-  bump(e, now) { this.burst(e.c, 4, '#fff6dc', 1.5, now); },
-  breath(e, now) { for (let i = 0; i < 24; i++) this.burst(Math.floor(Math.random() * N), 2, '#d8dfe2', 3.5, now); },
+  soul(e) { this.burst(e.x, e.y, 5, '#7ae8aa', 2.4, 0.7); },
+  relic(e) {
+    this.ring(e.x, e.y, 4, '#ffe9a8');
+    this.burst(e.x, e.y, 40, '#ffe9a8', 7);
+    this.say(e.points.toLocaleString('en'), e.x, e.y, 0.95, '#ffe9a8');
+  },
+  relicOut(e) { this.ring(xOf(e.c), yOf(e.c), 2, '#ffe9a8'); },
+  relicGone(e) { this.burst(e.x, e.y, 10, '#8a8468', 2); },
+  stir(e) { this.burst(xOf(e.c), yOf(e.c), 8, '#5b6b54', 1.6); },
+  rise(e) { this.burst(xOf(e.c), yOf(e.c), 16, HUE[e.ghost], 3); },
+  spot(e) { this.say('!', xOf(e.c), yOf(e.c), 1.1, HUE.watcher); },
+  dig(e) { this.burst(e.x, e.y, 18, '#5b6b54', 4); },
+  breath(e) { this.ring(e.x, e.y, 3.5, '#bfe9f5'); },
+  toll() { this.ring(8, 9, 14, '#f2a541'); this.jolt(0.5); },
+  bossDown(e) { for (const r of [3, 6, 10]) this.ring(e.x, e.y, r, '#f2a541'); this.burst(e.x, e.y, 120, HUE[e.ghost], 10, 1.6); this.jolt(0.9); },
+  extra(e, s) { const [x, y] = at(s.player); this.say('a candle for you', x, y, 0.6, '#f2a541'); },
+  caught(e, s) { const [x, y] = at(s.player); this.red = 1; this.jolt(0.7); this.burst(x, y, 44, '#d8503f', 7); this.ring(x, y, 4, '#d8503f'); },
+  dawn() { this.ring(8, 9, 16, '#fff3d0'); },
 };

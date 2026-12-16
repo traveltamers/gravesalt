@@ -1,7 +1,7 @@
 {
   "name": "GRAVESALT",
   "short_name": "Gravesalt",
-  "description": "Ghosts can't cross salt. Walk a circle around them.",
+  "description": "Gather the salt. Shoot the dead.",
   "start_url": "./",
   "display": "standalone",
   "orientation": "any",

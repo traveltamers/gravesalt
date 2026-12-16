@@ -1,134 +1,200 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newRun, step, enclosed, takeCharm, saltMax, keepVigil, pack, unpack } from '../src/engine.js';
-import { cell, UP, RIGHT, DOWN, LEFT, WAIT } from '../src/grid.js';
+import { newRun, tick, takeCharm, keepVigil, at, ammoMax, grainsPerShot, DT } from '../src/engine.js';
+import { N, W, NEXT, START, UP, RIGHT, LEFT, cell, flood } from '../src/maze.js';
+import { CHARMS } from '../src/charms.js';
 import { rand } from '../src/rng.js';
-import { yard, walk, has } from './helpers.js';
 
-test('seven tiles round a ghost seal it, and the salt is spent', () => {
-  const s = yard([['shade', 5, 5]]);
-  const early = walk(s, [RIGHT, RIGHT, DOWN, DOWN, LEFT, LEFT]);
-  assert.equal(has(early, 'circle'), undefined);
-  const ev = walk(s, [UP]);
-  assert.equal(has(ev, 'circle').n, 1);
-  assert.equal(s.ghosts.length, 0);
-  assert.equal(s.salt.length, 0);
-});
+const STILL = { dir: -1, fire: false };
 
-test('an empty circle does nothing and keeps the salt', () => {
-  const s = yard();
-  const ev = walk(s, [RIGHT, RIGHT, DOWN, DOWN, LEFT, LEFT, UP]);
-  assert.equal(has(ev, 'circle'), undefined);
-  assert.deepEqual(enclosed(s), [cell(5, 5)]);
-  assert.equal(s.salt.length, 7);
-});
+// An open corridor along row 9 with the keeper in the middle and nothing else about.
+function lane(charms = {}) {
+  const s = newRun(1);
+  s.wall = s.wall.map((_, c) => (Math.floor(c / W) === 9 ? 0 : 1));
+  s.grain = s.wall.map(() => 0);
+  s.left = 1e6;
+  Object.assign(s, { hunters: [], dreads: [], graves: [], souls: [], relicDue: 0, charms, phase: 'play', ammo: 5, loose: 0 });
+  s.player = { c: cell(8, 9), dir: RIGHT, want: RIGHT, p: 0, moving: false, safe: 0, cool: 0 };
+  return s;
+}
+const run = (s, secs, input = STILL) => {
+  const ev = [];
+  for (let t = 0; t < secs && s.phase === 'play'; t += DT) ev.push(...tick(s, input));
+  return ev;
+};
+const hunter = (type, c, extra) => ({ id: 900 + c, type, c, dir: LEFT, p: 0, hp: 1, flash: 0, ...extra });
+const has = (ev, type) => ev.filter((e) => e.type === type);
 
-test('gravestones complete a circle', () => {
-  const s = yard([['shade', 5, 5]]);
-  s.stone[cell(6, 5)] = 1;
-  s.stone[cell(5, 6)] = 1;
-  s.pc = cell(5, 4);
-  const ev = walk(s, [LEFT, DOWN]);
-  assert.equal(has(ev, 'circle').n, 1);
-});
-
-test('the fence only counts with the Blessed Fence charm', () => {
-  for (const [charms, want] of [[{}, false], [{ fence: 1 }, true]]) {
-    const s = yard([['shade', 0, 0]], charms);
-    s.pc = cell(1, 0);
-    const ev = walk(s, [DOWN, LEFT]);
-    assert.equal(Boolean(has(ev, 'circle')), want);
-  }
-});
-
-test('salt stops ghosts, but not gnawers', () => {
-  for (const type of ['shade', 'gnawer']) {
-    const s = yard([[type, 4, 5, { stun: 0, clock: 1, path: [cell(4, 4)] }]]);
-    const ev = walk(s, [UP]);
-    assert.equal(Boolean(has(ev, 'bump')), type === 'shade');
-    assert.equal(Boolean(has(ev, 'gnaw')), type === 'gnawer');
-  }
-});
-
-test('the line is never longer than the pouch allows', () => {
-  const s = yard();
-  for (let i = 0; i < 40; i++) step(s, i % 8 < 4 ? RIGHT : LEFT);
-  walk(s, [DOWN, DOWN, DOWN, LEFT, LEFT, LEFT, LEFT, UP, UP, UP, UP, UP, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT]);
-  assert.ok(s.salt.length <= saltMax(s));
-  assert.equal(s.salt.length, s.saltAt.reduce((a, b) => a + b, 0));
-});
-
-test('bigger circles pay more than their parts, and a vigil multiplies', () => {
-  const one = yard([['shade', 5, 5]]);
-  walk(one, [RIGHT, RIGHT, DOWN, DOWN, LEFT, LEFT, UP]);
-  assert.equal(one.score, 10);
-  const two = yard([['shade', 5, 5], ['shade', 5, 6]]);
-  walk(two, [RIGHT, RIGHT, DOWN, DOWN, DOWN, LEFT, LEFT, UP, UP]);
-  assert.ok(two.score > 2 * one.score, `${two.score} vs ${one.score}`);
-});
-
-test('a lone twin is called back; a pair goes for good', () => {
-  const s = yard([['twin', 5, 5, { link: 7 }], ['twin', 0, 0, { link: 7 }]]);
-  walk(s, [RIGHT, RIGHT, DOWN, DOWN, LEFT, LEFT, UP]);
-  assert.equal(s.graves.filter((g) => g.link === 7).length, 1);
-});
-
-test('being touched costs a candle, spends the ghost and breaks the vigil', () => {
-  const s = yard([['shade', 5, 4]]);
-  s.chain = 3; s.vigil = 5;
-  const ev = walk(s, [RIGHT]);
-  assert.ok(has(ev, 'hurt'));
-  assert.deepEqual([s.hp, s.ghosts.length, s.chain], [2, 0, 0]);
-});
-
-test('waiting blows salt away', () => {
-  const s = yard();
-  walk(s, [RIGHT, RIGHT, RIGHT, WAIT]);
-  assert.equal(s.salt.length, 2);
-});
-
-test('same seed and same moves give the same run', () => {
-  const play = () => {
-    const s = newRun(77), dice = { rng: 5 };
-    for (let i = 0; i < 400 && s.phase !== 'dead'; i++) {
-      if (s.phase === 'charm') takeCharm(s, s.offer[0]);
-      else if (s.phase === 'won') keepVigil(s);
-      else step(s, Math.floor(rand(dice) * 4));
+test('every maze is whole: one piece, no dead ends, all salt within reach', () => {
+  for (let seed = 0; seed < 600; seed++) {
+    const s = newRun(seed), reach = flood(s.wall, START);
+    assert.equal(s.wall[START], 0);
+    for (let c = 0; c < N; c++) {
+      if (s.wall[c]) { assert.equal(s.grain[c], 0); continue; }
+      assert.ok(reach[c] >= 0, `seed ${seed}: cell ${c} cut off`);
+      assert.ok(NEXT[c].filter((n) => n >= 0 && !s.wall[n]).length >= 2, `seed ${seed}: dead end at ${c}`);
     }
-    return JSON.stringify(s);
-  };
-  assert.equal(play(), play());
-});
-
-test('a corpse candle doubles the circle that seals it with a ghost', () => {
-  const scores = [false, true].map((lit) => {
-    const s = yard([['shade', 5, 5]]);
-    if (lit) s.lure = { c: cell(5, 5), t: 20 };
-    walk(s, [RIGHT, RIGHT, DOWN, DOWN, LEFT, LEFT, UP]);
-    return s.score;
-  });
-  assert.deepEqual(scores, [10, 20]);
-});
-
-test('a kept run picks up exactly where it stopped', () => {
-  for (let seed = 1; seed < 60; seed++) {
-    const dice = { rng: seed };
-    let a = newRun(seed);
-    a.hp = a.hpMax = 9;
-    const drive = (s, n, d) => {
-      for (let i = 0; i < n; i++) s.phase === 'charm' ? takeCharm(s, s.offer[0]) : step(s, Math.floor(rand(d) * 5));
-      return pack(s);
-    };
-    drive(a, 60, dice);
-    const b = unpack(pack(a));
-    assert.equal(drive(a, 120, { rng: 3 }), drive(b, 120, { rng: 3 }), `seed ${seed}`);
+    assert.ok(s.left > 100 && s.left < 240, `seed ${seed}: ${s.left} grains`);
+    assert.equal(s.grain.filter((g) => g === 2).length, 4);
   }
 });
 
-test('a locked charm is never dealt', () => {
-  const s = newRun(3, ['pouch', 'wax', 'iron', 'rock']);
-  s.quota = 0;
-  step(s, WAIT);
+test('salt loads shots, and a shot costs one', () => {
+  const s = lane();
+  for (let i = 9; i < 9 + grainsPerShot(s); i++) s.grain[cell(i, 9)] = 1;
+  const ev = run(s, 2, { dir: RIGHT, fire: false });
+  assert.equal(has(ev, 'grain').length, 5);
+  assert.equal(s.ammo, 6);
+  run(s, DT, { dir: RIGHT, fire: true });
+  assert.equal(s.ammo, 5);
+});
+
+test('the pouch has a limit, and an empty gun only clicks', () => {
+  const s = lane();
+  s.ammo = ammoMax(s);
+  for (let i = 9; i < 14; i++) s.grain[cell(i, 9)] = 1;
+  run(s, 2, { dir: RIGHT, fire: false });
+  assert.equal(s.ammo, ammoMax(s));
+  s.ammo = 0;
+  const ev = run(s, 0.5, { dir: RIGHT, fire: true });
+  assert.ok(has(ev, 'dry').length && !has(ev, 'shot').length);
+});
+
+test('a shot bursts a hunter, which spills souls and comes back later', () => {
+  const s = lane();
+  s.player.want = s.player.dir = RIGHT;
+  s.hunters = [hunter('hound', cell(13, 9))];
+  const ev = run(s, 0.4, { dir: RIGHT, fire: true });
+  assert.equal(has(ev, 'burst').length, 1);
+  assert.equal(s.hunters.length, 0);
+  assert.ok(s.souls.length + has(ev, 'soul').length === 3);
+  assert.equal(s.graves.length, 1);
+});
+
+test('a dread splits in two, twice, then is gone: seven bursts in all', () => {
+  const s = lane();
+  let bursts = 0;
+  s.dreads = [{ id: 1, size: 3, r: 1.15, x: 11, y: 9, vx: 0, vy: 0, hp: 1, flash: 0 }];
+  for (let i = 0; i < 400 && s.dreads.length; i++) {
+    s.phase = 'play';
+    s.player.safe = 1;
+    s.ammo = 5;
+    Object.assign(s.dreads[0], { x: 11, y: 9, vx: 0, vy: 0 });
+    s.dreads.slice(1).forEach((d, n) => Object.assign(d, { x: 3, y: 1 + n, vx: 0, vy: 0 }));
+    s.player.c = cell(8, 9); s.player.p = 0;
+    bursts += has(tick(s, { dir: RIGHT, fire: true }), 'burst').length;
+  }
+  assert.equal(bursts, 7);
+});
+
+test('a hallowed candle lets you devour hunters, each worth double the last', () => {
+  const s = lane();
+  s.fear = 5;
+  s.hunters = [hunter('hound', cell(9, 9)), hunter('shade', cell(11, 9))];
+  const points = has(run(s, 1.2, { dir: RIGHT, fire: false }), 'burst').map((e) => e.points / e.mult);
+  assert.deepEqual(points, [200, 400]);
+});
+
+test('being caught costs a candle and play resumes; the last one ends the run', () => {
+  const s = lane();
+  s.hp = 2;
+  s.hunters = [hunter('hound', cell(9, 9))];
+  run(s, 1);
+  assert.deepEqual([s.hp, s.phase], [1, 'dying']);
+  for (let i = 0; i < 200; i++) tick(s, STILL);
+  assert.equal(s.phase, 'play');
+  s.player.safe = 0;
+  s.hunters = [hunter('hound', s.player.c)];
+  tick(s, STILL);
+  for (let i = 0; i < 100; i++) tick(s, STILL);
+  assert.equal(s.phase, 'dead');
+});
+
+test('the side gates wrap', () => {
+  const s = lane();
+  s.player.c = cell(W - 1, 9);
+  run(s, 0.3, { dir: RIGHT, fire: false });
+  assert.ok(at(s.player)[0] < 3, `at ${at(s.player)}`);
+});
+
+test('turning into a hedge is remembered until there is an opening', () => {
+  const s = lane();
+  s.wall[cell(11, 8)] = 0;
+  s.wall[cell(11, 7)] = 0;
+  run(s, 0.9, { dir: UP, fire: false });
+  assert.equal(s.player.c % W, 11);
+  assert.ok(at(s.player)[1] < 9);
+});
+
+test('clearing the salt ends the night, and the charm taken is kept', () => {
+  const s = lane();
+  s.left = 1;
+  s.grain[cell(9, 9)] = 1;
+  const ev = run(s, 1, { dir: RIGHT, fire: false });
+  assert.equal(has(ev, 'dawn').length, 1);
+  for (let i = 0; i < 120; i++) tick(s, STILL);
   assert.equal(s.phase, 'charm');
-  assert.ok(s.offer.length === 3 && s.offer.every((id) => s.deck.includes(id)));
+  const id = s.offer[0];
+  assert.ok(takeCharm(s, id));
+  assert.deepEqual([s.night, s.charms[id], s.phase], [2, 1, 'ready']);
+});
+
+test('endless nights go on when there are no charms left to offer', () => {
+  const s = newRun(1);
+  for (const id of Object.keys(CHARMS)) s.charms[id] = CHARMS[id].max;
+  s.phase = 'won';
+  assert.ok(keepVigil(s));
+  s.offer = [];
+  assert.ok(takeCharm(s, null));
+  assert.equal(s.phase, 'ready');
+});
+
+test('a run survives being written down, to the last tick', () => {
+  for (let seed = 1; seed < 12; seed++) {
+    const drive = (s, n, dice) => {
+      let input = STILL;
+      for (let i = 0; i < n; i++) {
+        if (s.phase === 'charm') takeCharm(s, s.offer[0]);
+        if (i % 12 === 0) input = { dir: Math.floor(rand(dice) * 4), fire: rand(dice) < 0.4 };
+        tick(s, input);
+      }
+      return JSON.stringify(s);
+    };
+    const a = newRun(seed);
+    a.hp = 50;
+    drive(a, 900, { rng: seed });
+    const b = JSON.parse(JSON.stringify(a));
+    assert.equal(drive(a, 900, { rng: 9 }), drive(b, 900, { rng: 9 }), `seed ${seed}`);
+  }
+});
+
+test('an empty gun fills itself slowly, so nobody is ever stuck without a shot', () => {
+  const s = lane();
+  s.ammo = 0;
+  run(s, 1);
+  assert.equal(s.ammo, 0);
+  run(s, 5);
+  assert.equal(s.ammo, 1);
+  run(s, 10);
+  assert.equal(s.ammo, 1);
+});
+
+test('souls are worth salt', () => {
+  const s = lane(), [x, y] = at(s.player);
+  s.souls = Array.from({ length: grainsPerShot(s) }, (_, id) => ({ id, x, y, vx: 0, vy: 0, t: 5 }));
+  run(s, 0.1);
+  assert.equal(s.ammo, 6);
+});
+
+test('a night that drags on quickens the dead until they outrun you', () => {
+  const pace = (time) => {
+    const s = lane();
+    s.time = time;
+    s.late = true;
+    s.hunters = [hunter('shade', cell(2, 9), { dir: RIGHT })];
+    s.player.c = cell(14, 9);
+    run(s, 1);
+    return at(s.hunters[0])[0] - 2;
+  };
+  assert.ok(pace(400) > pace(30) * 1.5);
 });

@@ -1,61 +1,87 @@
-// Keys, swipes and drags become actions. Holding repeats, but never walks you into harm.
-import { UP, RIGHT, DOWN, LEFT, WAIT, NEXT } from './grid.js';
+// Keys, touch and gamepads become { dir, fire } for the engine, read once a tick.
+import { UP, RIGHT, DOWN, LEFT } from './maze.js';
 
-const KEYS = {
-  ArrowUp: UP, KeyW: UP, KeyK: UP, ArrowRight: RIGHT, KeyD: RIGHT, KeyL: RIGHT,
-  ArrowDown: DOWN, KeyS: DOWN, KeyJ: DOWN, ArrowLeft: LEFT, KeyA: LEFT, KeyH: LEFT, Space: WAIT, Period: WAIT,
-};
-const FIRST = 190, EVERY = 105;
+const DIRS = { ArrowUp: UP, KeyW: UP, ArrowRight: RIGHT, KeyD: RIGHT, ArrowDown: DOWN, KeyS: DOWN, ArrowLeft: LEFT, KeyA: LEFT };
+const FIRE = ['Space', 'KeyJ', 'KeyX', 'KeyZ', 'ControlLeft', 'ShiftLeft', 'ShiftRight'];
+const SWIPE = 16, TAP_MS = 150;
 
-export function listen({ canvas, act, command, cellAt, keeper }) {
-  const held = [];
-  let timer = 0;
-  const stop = () => { clearTimeout(timer); timer = 0; };
-  const repeat = () => {
-    if (held.length && act(held.at(-1), true)) timer = setTimeout(repeat, EVERY);
-  };
+export function listen({ stage, trigger, command }) {
+  const held = [], firing = new Set();
+  let wish = -1, tapped = 0;
+  const pull = (who) => { firing.add(who); tapped = performance.now() + TAP_MS; };
+  const steer = (d) => { wish = d; };
+  const drop = () => { held.length = 0; firing.clear(); wish = -1; tapped = 0; };
 
   addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.metaKey || e.altKey) return;
     if (command(e.code, e)) { e.preventDefault(); return; }
-    const a = KEYS[e.code];
-    if (a === undefined || e.target.tagName === 'BUTTON') return;
+    const d = DIRS[e.code], shoot = FIRE.includes(e.code);
+    if (d === undefined && !shoot) return;
+    if (shoot && e.target.tagName === 'BUTTON') return; // let a focused button have its space bar
     e.preventDefault();
     if (e.repeat) return;
-    if (!held.includes(a)) held.push(a);
-    stop();
-    act(a, false);
-    timer = setTimeout(repeat, FIRST);
+    if (shoot) pull(e.code);
+    else { held.push(d); steer(d); }
   });
   addEventListener('keyup', (e) => {
-    const i = held.indexOf(KEYS[e.code]);
-    if (i >= 0) held.splice(i, 1);
-    if (!held.length) stop();
+    firing.delete(e.code);
+    const i = held.lastIndexOf(DIRS[e.code]);
+    if (i < 0) return;
+    held.splice(i, 1);
+    if (held.length) steer(held.at(-1));
   });
-  addEventListener('blur', () => { held.length = 0; stop(); });
+  addEventListener('blur', drop);
 
-  // Touch: swipe for one step, keep dragging to keep walking, tap a neighbour to step, tap yourself to wait.
-  let from = null, moved = false;
-  canvas.addEventListener('pointerdown', (e) => {
-    from = [e.clientX, e.clientY];
-    moved = false;
-    canvas.setPointerCapture(e.pointerId);
+  // One thumb is enough: swipe to turn, keep dragging to turn again, tap to fire, hold still to keep firing.
+  // A second finger anywhere, or the trigger, fires while you steer.
+  const fingers = new Map();
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) return;
+    const first = fingers.size === 0, f = { x: e.clientX, y: e.clientY, steered: false };
+    fingers.set(e.pointerId, f);
+    if (!first) { pull(e.pointerId); return; }
+    f.timer = setTimeout(() => { if (!f.steered) pull(e.pointerId); }, 200);
   });
-  canvas.addEventListener('pointermove', (e) => {
-    if (!from) return;
-    const dx = e.clientX - from[0], dy = e.clientY - from[1], reach = moved ? canvas.clientWidth / 13 : 20;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < reach) return;
-    act(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? RIGHT : LEFT) : (dy > 0 ? DOWN : UP), moved);
-    moved = true;
-    from = [e.clientX, e.clientY];
+  addEventListener('pointermove', (e) => {
+    const f = fingers.get(e.pointerId);
+    if (!f || (firing.has(e.pointerId) && fingers.size > 1)) return;
+    const dx = e.clientX - f.x, dy = e.clientY - f.y;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE) return;
+    steer(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? RIGHT : LEFT) : (dy > 0 ? DOWN : UP));
+    f.steered = true;
+    f.x = e.clientX;
+    f.y = e.clientY;
   });
-  canvas.addEventListener('pointerup', (e) => {
-    const c = from && !moved ? cellAt(e.clientX, e.clientY) : -1;
-    from = null;
-    if (c < 0) return;
-    const dir = NEXT[keeper()].indexOf(c);
-    if (c === keeper()) act(WAIT, false);
-    else if (dir >= 0) act(dir, false);
-  });
-  canvas.addEventListener('pointercancel', () => { from = null; });
+  const lift = (e) => {
+    const f = fingers.get(e.pointerId);
+    if (!f) return;
+    clearTimeout(f.timer);
+    if (!f.steered && e.type === 'pointerup') tapped = performance.now() + TAP_MS;
+    fingers.delete(e.pointerId);
+    firing.delete(e.pointerId);
+  };
+  addEventListener('pointerup', lift);
+  addEventListener('pointercancel', lift);
+
+  trigger.addEventListener('pointerdown', (e) => { e.preventDefault(); pull('trigger'); });
+  for (const type of ['pointerup', 'pointercancel', 'pointerleave']) trigger.addEventListener(type, () => firing.delete('trigger'));
+
+  function pad() {
+    const p = navigator.getGamepads?.().find(Boolean);
+    if (!p) return false;
+    const [x = 0, y = 0] = p.axes, on = (i) => p.buttons[i]?.pressed;
+    if (Math.max(Math.abs(x), Math.abs(y)) > 0.5) steer(Math.abs(x) > Math.abs(y) ? (x > 0 ? RIGHT : LEFT) : (y > 0 ? DOWN : UP));
+    [12, 15, 13, 14].forEach((b, d) => { if (on(b)) steer(d); });
+    return [0, 1, 2, 3, 5, 7].some(on);
+  }
+
+  return {
+    read() {
+      const button = pad(), dir = wish;
+      wish = held.length ? held.at(-1) : -1;
+      return { dir, fire: button || firing.size > 0 || performance.now() < tapped };
+    },
+    spent() { tapped = 0; }, // one tap, one shot; holding keeps firing
+    drop,
+  };
 }

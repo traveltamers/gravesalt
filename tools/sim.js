@@ -2,34 +2,33 @@
 // Plays the game on spare cores and reports how it feels from the numbers.
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
-import { newRun } from '../src/engine.js';
-import { SKILL, playOut } from '../src/bot.js';
+import { newRun, LAST_NIGHT } from '../src/engine.js';
+import { playOut } from '../src/bot.js';
 
 if (isMainThread) await main(); else work();
 
 function work() {
-  const { counter, total, skills, deadline } = workerData;
+  const { counter, total, skills, deadline } = workerData, games = total / skills.length;
   for (;;) {
     const i = Atomics.add(counter, 0, 1);
     if (i >= total || Date.now() > deadline) break;
-    // Longest games first, so no core is left finishing one alone at the end.
-    const games = total / skills.length, skill = skills[skills.length - 1 - Math.floor(i / games)], seed = (i % games) + 1;
-    const t = Date.now(), sizes = {}, hurtBy = {};
-    const s = playOut(newRun(seed), SKILL[skill], {
-      onEvents: (ev) => ev.forEach((e) => {
-        if (e.type === 'circle') sizes[Math.min(e.n, 6)] = (sizes[Math.min(e.n, 6)] || 0) + 1;
-        if (e.type === 'hurt') hurtBy[e.ghost] = (hurtBy[e.ghost] || 0) + 1;
-      }),
-    });
-    parentPort.postMessage({ skill, seed, phase: s.phase, night: s.night, turns: s.turn, score: s.score, killer: s.killer, sizes, hurtBy, ms: Date.now() - t });
+    const skill = skills[skills.length - 1 - Math.floor(i / games)], seed = (i % games) + 1; // longest first
+    const t = Date.now(), tally = {}, bump = (k, n = 1) => { tally[k] = (tally[k] || 0) + n; };
+    const s = newRun(seed);
+    const secs = playOut(s, skill, { onEvents: (ev) => ev.forEach((e) => {
+      if (e.type === 'caught') bump('by ' + e.ghost);
+      if (e.type === 'burst') bump(e.devoured ? 'devoured' : 'shot ' + e.ghost + (e.size || ''));
+      if (['soul', 'relic', 'relicOut', 'dry', 'dawn'].includes(e.type)) bump(e.type);
+      if (e.type === 'dawn' && e.unhurt) bump('unhurt');
+    }) });
+    parentPort.postMessage({ skill, seed, phase: s.phase, night: s.night, secs, score: s.score, fired: s.shotsFired, hit: s.shotsHit, mult: s.bestMult, tally, ms: Date.now() - t });
   }
 }
 
 async function main() {
-  const games = Number(process.argv[2] || 24), seconds = Number(process.argv[3] || 50);
+  const games = Number(process.argv[2] || 24), seconds = Number(process.argv[3] || 40);
   const skills = (process.argv[4] || 'novice,decent,expert').split(',');
-  const counter = new Int32Array(new SharedArrayBuffer(4)), total = games * skills.length;
-  const began = Date.now(), out = [];
+  const counter = new Int32Array(new SharedArrayBuffer(4)), total = games * skills.length, began = Date.now(), out = [];
   await Promise.all(Array.from({ length: Math.max(1, availableParallelism() - 2) }, () => new Promise((done, fail) => {
     const w = new Worker(new URL(import.meta.url), { workerData: { counter, total, skills, deadline: began + seconds * 1000 } });
     w.on('message', (m) => out.push(m));
@@ -42,11 +41,16 @@ async function main() {
 
 function report(skill, runs) {
   if (!runs.length) return console.log(skill, 'no games finished');
-  const mid = (f) => runs.map(f).sort((a, b) => a - b)[runs.length >> 1];
-  const tally = (f) => runs.reduce((t, r) => { for (const [k, v] of Object.entries(f(r))) t[k] = (t[k] || 0) + v; return t; }, {});
-  console.log(`\n${skill}: ${runs.length} games, won ${Math.round(100 * runs.filter((r) => r.phase === 'won').length / runs.length)}%, unfinished ${runs.filter((r) => r.phase === 'play').length}`);
-  console.log('  median night', mid((r) => r.night), ' turns', mid((r) => r.turns), ' score', mid((r) => r.score), ' turns/night', (runs.reduce((a, r) => a + r.turns, 0) / runs.reduce((a, r) => a + r.night, 0)).toFixed(0));
-  console.log('  died on night', JSON.stringify(tally((r) => (r.phase === 'dead' ? { [r.night]: 1 } : {}))));
-  console.log('  circle sizes ', JSON.stringify(tally((r) => r.sizes)));
-  console.log('  hurt by      ', JSON.stringify(tally((r) => r.hurtBy)));
+  const mid = (f) => runs.map(f).sort((a, b) => a - b)[runs.length >> 1], sum = (f) => runs.reduce((a, r) => a + f(r), 0);
+  const died = {}, tally = {};
+  for (const r of runs) {
+    if (r.phase === 'dead') died[r.night] = (died[r.night] || 0) + 1;
+    for (const [k, v] of Object.entries(r.tally)) tally[k] = (tally[k] || 0) + v;
+  }
+  const nights = sum((r) => r.night);
+  console.log(`\n${skill}: ${runs.length} runs, finished night ${LAST_NIGHT} ${Math.round(100 * runs.filter((r) => r.phase === 'won').length / runs.length)}%, timed out ${runs.filter((r) => !['won', 'dead'].includes(r.phase)).length}`);
+  console.log(`  median night ${mid((r) => r.night)}, minutes ${(mid((r) => r.secs) / 60).toFixed(1)}, seconds/night ${(sum((r) => r.secs) / nights).toFixed(0)}, score ${mid((r) => r.score)}, best vigil x${mid((r) => r.mult)}`);
+  console.log(`  shots/night ${(sum((r) => r.fired) / nights).toFixed(0)}, accuracy ${Math.round(100 * sum((r) => r.hit) / Math.max(1, sum((r) => r.fired)))}%`);
+  console.log('  died on night', JSON.stringify(died));
+  console.log('  per night    ', Object.entries(tally).sort().map(([k, v]) => `${k} ${(v / nights).toFixed(1)}`).join(', '));
 }

@@ -1,105 +1,63 @@
-// What each spirit is and how it decides its next move. Every decision is made one turn
-// ahead and shown to the player, so a ghost never does anything it did not announce.
-import { NEXT, N, dist } from './grid.js';
+// Who haunts the yard. Hunters run the paths; dreads drift straight through the hedges.
+import { W, H, NEXT, DX, DY, LEFT, RIGHT, xOf, yOf, cell } from './maze.js';
+import { randInt } from './rng.js';
 
 export const GHOSTS = {
-  shade:   { name: 'Shade',   hint: 'Drifts toward you every other turn.' },
-  wisp:    { name: 'Wisp',    hint: 'Flies straight and turns back when blocked. Ignores you.' },
-  gnawer:  { name: 'Gnawer',  hint: 'Eats your salt. Seal it before it opens your line.' },
-  hound:   { name: 'Hound',   hint: 'Runs at you for three turns, then pants for two.' },
-  twin:    { name: 'Twin',    hint: 'Seal both in one circle, or the other calls it back.' },
-  watcher: { name: 'Watcher', hint: 'Waits. Cross its line of sight and it lunges three tiles.' },
-  sexton:  { name: 'The Sexton', hint: 'Must be sealed three times. Digs up the dead.', boss: 3 },
-  king:    { name: 'The Hollow King', hint: 'Must be sealed five times. His breath scatters salt.', boss: 5 },
+  hound:   { name: 'Hound',   from: 1, speed: 1.0,  hp: 1, hint: 'Comes straight for you, faster as the salt runs low.' },
+  shade:   { name: 'Shade',   from: 1, speed: 0.94, hp: 1, hint: 'Goes where you are about to be.' },
+  gnawer:  { name: 'Gnawer',  from: 3, speed: 0.66, hp: 3, hint: 'Slow and thick. Takes three shots.' },
+  twin:    { name: 'Twin',    from: 4, speed: 0.96, hp: 1, hint: 'Comes at you from the far side.' },
+  watcher: { name: 'Watcher', from: 6, speed: 0.62, hp: 2, hint: 'Creeps, until it sees you down a path. Then it does not creep.' },
+  dread:   { name: 'Dread',   from: 1, hint: 'Drifts through hedges. Shoot it and it splits, and splits again.' },
+  sexton:  { name: 'The Sexton', boss: 16, hint: 'Digs up the dead as fast as you put them down.' },
+  king:    { name: 'The Hollow King', boss: 34, hint: 'Breathes out wisps. Keep moving.' },
+};
+export const HUNTERS = ['hound', 'shade', 'gnawer', 'twin', 'watcher'];
+
+// Dreads by size: 3 is the big one, 1 is a wisp.
+export const DREAD = {
+  3: { r: 1.15, speed: 1.25, points: 50, souls: 1 },
+  2: { r: 0.74, speed: 1.9, points: 80, souls: 1 },
+  1: { r: 0.42, speed: 2.7, points: 120, souls: 2 },
 };
 
-const queue = new Int16Array(N), field = new Int16Array(N);
+const CORNER = { hound: cell(15, 1), shade: cell(1, 1), gnawer: cell(1, 17), twin: cell(15, 17), watcher: cell(8, 9) };
 
-// Steps to `goal` from every cell, walking only where a ghost can walk. Stops once every ghost
-// is reached: the neighbours a ghost might step to are nearer, so they are already filled in.
-export function distanceField(s, goal) {
-  const d = field.fill(-1); // reused: valid until the next call
-  let head = 0, tail = 0, unmet = s.ghosts.length;
-  d[goal] = 0;
-  queue[tail++] = goal;
-  while (head < tail) {
-    const c = queue[head++];
-    for (const g of s.ghosts) if (g.c === c) unmet--;
-    if (!unmet) break;
-    for (const n of NEXT[c]) {
-      if (n < 0 || d[n] >= 0 || s.stone[n] || s.saltAt[n]) continue;
-      d[n] = d[c] + 1;
-      queue[tail++] = n;
+function aim(s, g) {
+  const p = s.player, px = xOf(p.c), py = yOf(p.c);
+  if (s.scatter) return CORNER[g.type];
+  if (g.type === 'shade') return clampCell(px + 4 * DX[p.dir], py + 4 * DY[p.dir]);
+  if (g.type === 'twin') return clampCell(2 * px - 8, 2 * py - 9); // the far side of you from the middle
+  return p.c;
+}
+const clampCell = (x, y) => cell(Math.min(W - 1, Math.max(0, x)), Math.min(H - 1, Math.max(0, y)));
+
+// Can it look down a straight path and see you?
+export function sees(s, g) {
+  for (let d = 0; d < 4; d++) {
+    let c = g.c;
+    for (let i = 0; i < 9; i++) {
+      c = NEXT[c][d];
+      if (c < 0 || s.wall[c]) break;
+      if (c === s.player.c) return true;
     }
   }
-  return d;
+  return false;
 }
 
-function chase(s, g, field) {
-  let best = -1, bestScore = Infinity;
-  for (let i = 0; i < 4; i++) {
-    const dir = (g.dir + i) % 4, n = NEXT[g.c][dir];
-    if (n < 0 || s.stone[n] || s.saltAt[n]) continue;
-    // Cut off by salt? Press toward the keeper anyway, as the crow flies.
-    const score = field[n] >= 0 ? field[n] : 100 + dist(n, s.pc);
-    if (score < bestScore) { bestScore = score; best = dir; }
+// At each junction a hunter takes the way that looks nearest its aim, and never doubles back.
+export function choose(s, g) {
+  const back = (g.dir + 2) % 4;
+  const ways = [0, 1, 2, 3].filter((d) => d !== back && NEXT[g.c][d] >= 0 && !s.wall[NEXT[g.c][d]]);
+  if (!ways.length) return back;
+  if (s.fear > 0) return ways[randInt(s, ways.length)];
+  const t = aim(s, g);
+  let best = ways[0], near = Infinity;
+  for (const d of ways) {
+    const n = NEXT[g.c][d], gap = (xOf(n) - xOf(t)) ** 2 + (yOf(n) - yOf(t)) ** 2;
+    if (gap < near) { near = gap; best = d; }
   }
-  if (best < 0) return [];
-  const here = field[g.c] >= 0 ? field[g.c] : 100 + dist(g.c, s.pc);
-  if (bestScore >= here) return [];
-  g.dir = best;
-  return [NEXT[g.c][best]];
+  return best;
 }
 
-function drift(s, g) {
-  for (const turn of [0, 2, 1, 3]) {
-    const dir = (g.dir + turn) % 4, n = NEXT[g.c][dir];
-    if (n < 0 || s.stone[n] || s.saltAt[n]) continue;
-    g.dir = dir;
-    return [n];
-  }
-  return [];
-}
-
-function gnaw(s, g, field) {
-  if (!s.salt.length) return chase(s, g, field);
-  let target = -1, near = Infinity;
-  for (const c of s.salt) if (dist(c, g.c) < near) { near = dist(c, g.c); target = c; }
-  let best = -1, bestDist = near;
-  for (let dir = 0; dir < 4; dir++) {
-    const n = NEXT[g.c][dir];
-    if (n >= 0 && !s.stone[n] && dist(n, target) < bestDist) { bestDist = dist(n, target); best = dir; }
-  }
-  if (best < 0) return drift(s, g);
-  g.dir = best;
-  return [NEXT[g.c][best]];
-}
-
-function lunge(s, g) {
-  for (let dir = 0; dir < 4; dir++) {
-    let c = g.c, seen = false;
-    for (let i = 0; i < 12 && !seen; i++) {
-      c = NEXT[c][dir];
-      if (c < 0 || s.stone[c]) break;
-      seen = c === s.pc;
-    }
-    if (!seen) continue;
-    g.dir = dir;
-    const path = [];
-    for (let p = NEXT[g.c][dir], i = 0; i < 3 && p >= 0 && !s.stone[p]; i++, p = NEXT[p][dir]) path.push(p);
-    return path;
-  }
-  return [];
-}
-
-export function decide(s, g, field) {
-  if (g.stun > 0) return [];
-  switch (g.type) {
-    case 'wisp': return drift(s, g);
-    case 'gnawer': return g.clock % 3 === 2 ? [] : gnaw(s, g, field);
-    case 'hound': return g.clock % 5 < 3 ? chase(s, g, field) : [];
-    case 'watcher': return g.clock % 2 ? lunge(s, g) : [];
-    case 'king': return g.clock % 3 ? chase(s, g, field) : [];
-    default: return g.clock % 2 ? chase(s, g, field) : [];
-  }
-}
+export const isGate = (c, d) => (d === LEFT && xOf(c) === 0) || (d === RIGHT && xOf(c) === W - 1);

@@ -1,39 +1,39 @@
 # GRAVESALT
 
-**Ghosts can't cross salt. Walk a circle around them.**
+**Gather the salt. Shoot the dead.**
 
 Play it in a browser: https://traveltamers.github.io/gravesalt/
 
-You keep a graveyard. Every step you take pours a line of salt behind you, and the
-oldest end of the line blows away. There is no attack button. When a ghost can no
-longer walk out of the shape you have drawn, it is banished.
+A graveyard maze chase. You run the hedge paths picking up salt, and salt is your
+ammunition. Hunters come after you along the paths. Dreads drift straight through the
+hedges, and when you shoot one it splits, and splits again. Clear every grain and the
+night is over.
 
-One ghost in a circle is worth 10. Five in a circle is worth 150. The ring that holds
-five takes far longer to walk, and they are all coming for you while you walk it.
-
-![A keeper has nearly closed a line of salt around two hounds and a shade](shot.jpg)
+![The keeper runs between hedges while mist dreads drift overhead](shot.jpg)
 
 ## How to play
 
-| | |
-|---|---|
-| Walk | Arrow keys, WASD, HJKL, swipe, or drag |
-| Wait | Space (costs one tile of salt) |
-| Take a charm | 1, 2, 3 or tap |
-| Spirits you have met | Esc |
-| Sound | M |
+| | Keys | Touch |
+|---|---|---|
+| Run | Arrow keys or WASD | Swipe |
+| Fire | Space (or J, X, Z), hold to keep firing | Tap, hold, or the Fire button |
+| Take a charm | 1, 2, 3 | Tap |
+| Pause | Esc or P | Pause |
+| Sound | M | Sound |
 
-- The game is turn-based. Nothing moves until you do.
-- A chevron shows where each ghost will go next. Ghosts never do anything they have not announced.
-- A gold tile closes a circle. A red cross costs you a candle.
-- Gravestones count as part of a circle. The fence does not.
-- Circles close together in time build a vigil, which multiplies everything.
-- A corpse candle burns for a while in the open. Seal it along with a ghost and the circle pays double.
-- A circle of four or more relights a candle.
-- Deeds unlock new charms for later runs.
-- Ten nights, two of them led by something worse. Then, if you like, forever.
+A gamepad works too.
+
+- Five grains make a shot. Burst ghosts drop souls, and souls are worth a grain each.
+- A hallowed candle in each corner turns the yard around: for a few seconds you can run the dead down, and each one is worth double the last.
+- Keep bursting things to build a vigil, which multiplies everything up to nine times.
+- One relic wanders the yard each night. Catch it and it stays in your reliquary for good. There are sixteen.
+- Take one charm between nights: shots that turn corners, a lantern that circles you, and so on. Deeds add new ones to the deck.
+- Ten nights. Something worse leads the fifth and the tenth. Then, if you like, forever.
 
 "Tonight's yard" gives everyone the same graveyard for the day.
+
+The first version was a slower game about walking circles of salt around ghosts. It is
+still here, under the tag `circles`.
 
 ## Running it
 
@@ -42,23 +42,23 @@ There is nothing to build and nothing to install.
 ```
 node tools/serve.js     # http://localhost:8137
 node --test             # the rules
-node tools/sim.js 10 45 # bots play 10 games per skill level, at most 45 s
+node tools/sim.js 24 35 # bots play 24 games per skill level, at most 35 s
 ```
 
 ## How it is put together
 
 | File | What it does |
 |---|---|
-| `src/engine.js` | The rules. `step(state, action)` returns a list of events. No DOM, no clock. |
-| `src/ghosts.js` | What each spirit is and how it chooses its next move |
-| `src/charms.js` | The charms |
-| `src/view.js`, `src/sprites.js` | Canvas drawing. Every figure is drawn in code. |
-| `src/audio.js` | Every sound, synthesised |
-| `src/input.js`, `src/main.js` | Controls, menus, the game loop |
-| `src/deeds.js` | Deeds, which unlock charms |
+| `src/engine.js` | The rules. `tick(state, input)` advances a sixtieth of a second and returns a list of events. No DOM. |
+| `src/maze.js` | Grows a symmetrical maze with no dead ends |
+| `src/ghosts.js` | What each ghost is and how it chooses its way |
+| `src/charms.js`, `src/relics.js`, `src/deeds.js` | Charms, relics, and the deeds that unlock charms |
+| `src/view.js`, `src/sprites.js`, `src/relicart.js` | Canvas drawing. Every figure is drawn in code. |
+| `src/audio.js` | Every sound and the music, synthesised |
+| `src/input.js`, `src/main.js`, `src/store.js` | Controls, menus, the game loop, saving |
 | `src/bot.js`, `tools/sim.js` | Bots of three skill levels, used to balance the game. One plays behind the title. |
 
-Runs are deterministic: the same seed and the same moves give the same game.
+Runs are deterministic: the same seed and the same inputs give the same game.
 
 ## License
 

@@ -1,11 +1,13 @@
-import { newRun, step, forecast, takeCharm, keepVigil, vigilMax, canMove, bossFor, pack, unpack } from './engine.js';
+import { newRun, tick, takeCharm, keepVigil, bossFor, multOf, vigilMax, ammoMax, grainsPerShot, DT } from './engine.js';
 import { CHARMS, count } from './charms.js';
 import { GHOSTS } from './ghosts.js';
+import { RELICS } from './relics.js';
 import { DEEDS, deckFor, tally, nextDeed } from './deeds.js';
-import { plan, chooseCharm, SKILL } from './bot.js';
+import { Bot, chooseCharm } from './bot.js';
 import { hashSeed } from './rng.js';
 import { View } from './view.js';
-import { drawGhost } from './sprites.js';
+import { drawGhost, drawDread } from './sprites.js';
+import { drawRelic } from './relicart.js';
 import { listen } from './input.js';
 import { load, save } from './store.js';
 import * as audio from './audio.js';
@@ -13,93 +15,115 @@ import * as audio from './audio.js';
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
   const node = Object.assign(document.createElement(tag), props);
-  node.append(...kids);
+  node.append(...kids.filter((k) => k !== ''));
   return node;
 };
-const NUMERALS = [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+const NUMERALS = [[50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
 const roman = (n) => NUMERALS.reduce((o, [v, r]) => { while (n >= v) { o += r; n -= v; } return o; }, '');
-const fmt = (n) => n.toLocaleString('en');
+const fmt = (n) => Math.round(n).toLocaleString('en');
 const today = () => {
   const d = new Date(), two = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 };
+const found = () => Object.keys(RELICS).filter((id) => keep.relics[id]);
 
 const keep = load();
 const view = new View($('yard'));
-let s = newRun(Date.now() & 0x7fffffff);
-let hints = null, busyUntil = 0, daily = null, target = 0, lastFrame = 0, shownScore = 0, panelKeys = {}, newDeeds = [], bests = [], demo = null;
+let s = null;          // the run in hand, or null
+let demo = null;       // the yard that plays itself behind the title
+let run = {};          // what belongs to the run but not to the rules: daily, target, deeds, finds, counted
+let after = 0, owed = 0, freeze = 0, lastFrame = 0, shownScore = 0, panelKeys = {};
 
 // ---------------------------------------------------------------- playing
 
-// What each of the five actions would do, from what is already announced on the board.
-function look() {
-  hints = [0, 1, 2, 3, 4].map((a) => {
-    if (s.phase !== 'play' || !canMove(s, a)) return null;
-    const ev = step(forecast(s), a), ring = ev.find((e) => e.type === 'circle');
-    return { hurt: ev.some((e) => e.type === 'hurt' || e.type === 'veil'), n: ring?.n || 0, inside: ring?.inside || [] };
-  });
+const running = () => s && $('panel').hidden;
+const keepRun = () => { keep.run = s && !['dead', 'won'].includes(s.phase) ? { state: s, ...run } : null; save(keep); };
+
+function advance(dt, now) {
+  if (freeze > 0) { freeze -= dt; return; }
+  owed = Math.min(owed + dt, 0.1);
+  while (owed >= DT && running() && freeze <= 0) {
+    owed -= DT;
+    const ev = tick(s, controls.read());
+    if (ev.length) answer(ev, now);
+  }
 }
 
-// Returns true while a held key may keep going.
-function act(a, repeating) {
-  if (!$('panel').hidden || s.phase !== 'play' || performance.now() < busyUntil) return false;
-  audio.wake();
-  if (!canMove(s, a) || (repeating && (!hints[a] || hints[a].hurt))) return false;
-  const night = s.night, ev = step(s, a);
+const PAUSE = { caught: 0.28, candle: 0.1, bossDown: 0.35, relic: 0.12 };
+function answer(ev, now) {
   audio.play(ev);
-  view.react(ev, s, performance.now() / 1000);
-  s.ghosts.forEach((g) => meet(g.type));
-  teach(ev);
-  look();
-  hud(ev);
-  audio.setMood(s.chain, s.hp === 1 && s.phase === 'play');
-  for (const e of ev) if (e.type === 'circle') bests[night - 1] = Math.max(bests[night - 1] || 0, e.n);
+  view.now = now;
+  view.react(ev, s);
+  for (const e of ev) {
+    if (!view.calm) freeze = Math.max(freeze, PAUSE[e.type] || (e.type === 'burst' ? (e.devoured ? 0.16 : e.size === 3 ? 0.05 : 0.025) : 0));
+    if (e.type === 'shot' || e.type === 'dry') controls.spent();
+    if (e.type === 'rise') meet(e.ghost);
+    if (e.type === 'late') whisper('The night grows long. The dead are quickening.', 3500);
+    if (e.type === 'relicOut') whisper(`${RELICS[e.id].name} is loose in the yard.`, 3000);
+    if (e.type === 'relic') gain(e.id);
+    if (e.type === 'dawn') whisper(`Dawn. ${e.unhurt ? 'Never caught. ' : ''}+${fmt(e.bonus)}`, 1800);
+  }
   const won = tally(ev, s, keep);
-  newDeeds.push(...won);
-  if (won.length) whisper(`${DEEDS[won[0]].text}. ${CHARMS[won[0]].name} joins the deck.`, 5200);
-  keep.run = s.phase === 'play' || s.phase === 'charm' ? { state: pack(s), daily, target, newDeeds, bests } : null;
+  if (won.length) { run.deeds.push(...won); whisper(`${DEEDS[won[0]].text}. ${CHARMS[won[0]].name} joins the deck.`, 4200); }
+  teach(ev);
+  if (['dead', 'won', 'charm'].includes(s.phase)) {
+    if (s.phase !== 'charm') record(); // at once: the tab may not be there in a second
+    keepRun();
+    clearTimeout(after);
+    after = setTimeout({ dead: over, won: victory, charm: offer }[s.phase], s.phase === 'dead' ? 500 : 60);
+  }
+}
+
+function gain(id) {
+  const first = !keep.relics[id];
+  keep.relics[id] = (keep.relics[id] || 0) + 1;
+  if (first) run.finds.push(id);
   save(keep);
-  const pause = { dead: 1300, charm: 1000, won: 1400 }[s.phase];
-  if (pause) setTimeout({ dead: over, charm: offer, won: victory }[s.phase], pause);
-  const hurt = ev.some((e) => e.type === 'hurt');
-  if (hurt) busyUntil = performance.now() + 220;
-  return !hurt && !pause;
+  whisper(first ? `${RELICS[id].name}, for the reliquary.` : `Another ${RELICS[id].name}.`, 3200);
 }
 
 function begin(seed, day = null) {
-  audio.wake();
-  daily = day;
-  newDeeds = [];
-  bests = [];
-  s = day ? newRun(seed) : newRun(seed, deckFor(keep)); // everyone gets the same deck in tonight's yard
-  target = day ? keep.daily[day]?.score || 0 : keep.best;
-  shownScore = -1;
-  view.reset();
-  closePanel();
-  look();
-  hud([]);
+  if (keep.run && !s) bury();
+  run = { daily: day, target: day ? keep.daily[day]?.score || 0 : keep.best, deeds: [], finds: [], counted: 0 };
+  s = newRun(seed, day ? undefined : deckFor(keep)); // everyone has the same deck in tonight's yard
+  enter();
   lesson = keep.taught ? DONE : 0;
-  if (lesson) announce(); else whisper('Walk with the arrow keys, or swipe. Salt falls behind you.');
+  if (lesson) announce(); else whisper('Arrow keys, or swipe, to run. Gather the salt.');
+}
+
+// A saved run being replaced still counts for what it had earned.
+function bury() {
+  const old = keep.run;
+  keep.run = null;
+  if (Number.isFinite(old.state?.score)) settle(old.state, old);
 }
 
 function resume() {
-  let saved;
-  try { saved = unpack(keep.run.state); } catch { keep.run = null; title(); return; }
-  audio.wake();
-  ({ daily, target, newDeeds, bests = [] } = keep.run);
-  s = saved;
-  shownScore = -1;
-  lesson = DONE;
-  view.reset();
-  closePanel();
-  look();
-  hud([]);
+  const { state, ...rest } = keep.run;
+  try {
+    if (!Array.isArray(state.wall) || !state.player || !Number.isFinite(state.score)) throw new Error('not a run');
+    s = state;
+    run = { daily: null, target: 0, counted: 0, ...rest, deeds: rest.deeds || [], finds: rest.finds || [] };
+    if (s.phase === 'play') { s.phase = 'ready'; s.clock = 1.4; }
+    lesson = DONE;
+    enter();
+  } catch { keep.run = null; s = null; save(keep); title(); return; }
   if (s.phase === 'charm') offer(); else announce();
+}
+
+function enter() {
+  audio.wake();
+  clearTimeout(after);
+  view.reset();
+  controls.drop();
+  closePanel();
+  owed = freeze = 0;
+  shownScore = -1;
 }
 
 function announce() {
   const boss = bossFor(s.night);
-  whisper(`Night ${roman(s.night)}. ${boss ? `${GHOSTS[boss].name} walks.` : `${s.quota} to lay to rest.`}`, 2400);
+  whisper(`Night ${roman(s.night)}. ${boss ? `${GHOSTS[boss].name} walks.` : 'Gather every grain.'}`, 2200);
 }
 
 // ---------------------------------------------------------------- a first night, taught by doing
@@ -116,86 +140,89 @@ function whisper(text, ms = 0) {
 
 function teach(ev) {
   if (lesson === DONE) return;
-  const hurt = ev.some((e) => e.type === 'hurt'), circled = ev.some((e) => e.type === 'circle');
-  if (lesson === 0 && s.turn >= 4) { lesson = 1; whisper('Ghosts cannot cross salt. Walk a ring around one.'); }
-  if (lesson === 1 && hurt) whisper('A red cross marks a step that will cost a candle.');
-  if (lesson <= 1 && circled) {
-    lesson = DONE;
-    keep.taught = true;
-    save(keep);
-    whisper('Sealed. Catch several in one circle and it pays far more.', 5200);
-  }
+  const saw = (type) => ev.some((e) => e.type === type);
+  if (lesson === 0 && saw('load')) { lesson = 1; whisper('Salt is your shot. Space, or tap, to fire.'); }
+  else if (lesson === 1 && saw('burst')) { lesson = 2; whisper('Scoop up the souls before they fade.', 3500); }
+  else if (lesson === 2 && saw('candle')) { lesson = DONE; whisper('Now they run from you. Go and get them.', 3500); }
+  if (lesson === DONE || s.night > 1) { lesson = DONE; keep.taught = true; save(keep); }
 }
 
 function meet(type) {
   if (keep.seen.includes(type)) return;
   keep.seen.push(type);
   save(keep);
-  if (type !== 'shade') whisper(`${GHOSTS[type].name}. ${GHOSTS[type].hint}`, 5200);
+  if (lesson === DONE) whisper(`${GHOSTS[type].name}. ${GHOSTS[type].hint}`, 4200);
 }
 
 // ---------------------------------------------------------------- reading the game
 
 const FLAME = '<path d="M7.500 1C12 7 11 13 7.500 13.500 4 13 3 7 7.500 1Z" fill="#f2a541"/>';
-const candle = (lit) => `<svg viewBox="0 0 15 36" aria-hidden="true"><rect x="4" y="15" width="7" height="19" fill="${lit ? '#ece5d3' : '#35423f'}"/>${lit ? FLAME : ''}</svg>`;
+const CANDLE = `<svg viewBox="0 0 15 36" aria-hidden="true"><rect x="4" y="15" width="7" height="19" fill="#ece5d3"/>${FLAME}</svg>`;
+const shown = {};
+const put = (id, key, set) => { if (shown[id] !== key) { shown[id] = key; set($(id)); } }; // touch the page only when it changes
 
-function hud(ev) {
-  const boss = bossFor(s.night);
-  $('night').textContent = `Night ${roman(s.night)}`;
-  $('quota').textContent = boss ? GHOSTS[boss].name : `${Math.max(0, s.quota)} to lay to rest`;
-  $('candles').innerHTML = Array.from({ length: s.hpMax }, (_, i) => candle(i < s.hp)).join('');
-  $('candles').setAttribute('aria-label', `${s.hp} of ${s.hpMax} candles`);
-  $('vigil').classList.toggle('on', s.vigil > 0);
-  $('vigil').firstElementChild.style.setProperty('--left', `${(100 * s.vigil) / vigilMax(s)}%`);
-  $('vigil').lastElementChild.textContent = `vigil ×${s.chain}`;
-  $('worn').textContent = Object.entries(s.charms).map(([id, n]) => CHARMS[id].name + (n > 1 ? ` ${roman(n)}` : '')).join(', ');
-  if (!ev.some((e) => e.type === 'circle')) return;
-  $('score').classList.remove('bump');
-  void $('score').offsetWidth; // restart the animation
-  $('score').classList.add('bump');
+function hud() {
+  const boss = s.boss, mult = multOf(s), cap = ammoMax(s);
+  put('night', s.night, (n) => { n.textContent = `Night ${roman(s.night)}`; });
+  put('quota', boss ? GHOSTS[boss.type].name : s.left, (n) => { n.textContent = boss ? GHOSTS[boss.type].name : `${s.left} salt`; });
+  put('candles', s.hp, (n) => { n.innerHTML = s.hp > 5 ? `${CANDLE}<b>×${s.hp}</b>` : CANDLE.repeat(Math.max(0, s.hp)); n.setAttribute('aria-label', `${s.hp} candles`); });
+  put('vigil', s.vigil > 0 && mult > 1 ? Math.ceil(60 * s.vigil) : 0, (n) => {
+    n.classList.toggle('on', s.vigil > 0 && mult > 1);
+    n.firstElementChild.style.setProperty('--left', `${(100 * s.vigil) / vigilMax(s)}%`);
+    n.lastElementChild.textContent = `vigil ×${mult}`;
+  });
+  put('shots', `${s.ammo}/${cap}/${s.loose}`, (n) => {
+    n.classList.toggle('empty', s.ammo === 0);
+    n.innerHTML = Array.from({ length: cap }, (_, i) => `<i style="--full:${i < s.ammo ? 1 : i === s.ammo ? s.loose / grainsPerShot(s) : 0}"></i>`).join('');
+    n.setAttribute('aria-label', `${s.ammo} shots`);
+  });
+  put('worn', JSON.stringify(s.charms), (n) => { n.textContent = worn().join(', '); });
+  if (shownScore !== s.score) {
+    shownScore = shownScore < 0 ? s.score : shownScore + Math.ceil((s.score - shownScore) / 5);
+    $('score').textContent = fmt(shownScore);
+  }
 }
+const worn = () => Object.entries(s.charms).map(([id, n]) => CHARMS[id].name + (n > 1 ? ` ${roman(n)}` : ''));
 
 // ---------------------------------------------------------------- panels
 
 function panel(keys, ...kids) {
   panelKeys = keys;
   $('panel').className = '';
-  $('panel').replaceChildren(...kids);
+  $('panel').replaceChildren(...kids.filter((k) => k !== ''));
   $('panel').hidden = false;
+  $('panel').scrollTop = 0;
   whisper('');
 }
 function closePanel() { $('panel').hidden = true; demo = null; panelKeys = {}; }
 
 const button = (text, onclick, className = '') => el('button', { type: 'button', onclick, className }, text);
+const row = (...kids) => el('div', { className: 'row' }, ...kids);
 const fresh = () => begin((Math.random() * 2 ** 31) | 0);
 const playDaily = () => begin(hashSeed('gravesalt ' + today()), today());
 
 function title() {
+  clearTimeout(after);
+  if (s) { keepRun(); s = null; }
   const d = keep.daily[today()], go = keep.run ? resume : fresh;
-  demo = { s: newRun((Math.random() * 1e9) | 0), wait: 0.6 };
-  demo.s.night = 3; // enough going on to show what the game is
+  demo = newDemo();
   view.reset();
   panel({ Enter: go, Space: go, KeyN: playDaily },
-    el('div', {}, el('h1', {}, 'Gravesalt'), el('p', {}, 'Ghosts can’t cross salt. Walk a circle around them.')),
+    el('div', {}, el('h1', {}, 'Gravesalt'), el('p', {}, 'Gather the salt. Shoot the dead.')),
     el('div', {},
-    keep.run ? button('Continue', resume, 'go') : button('Begin', fresh, 'go'),
-    el('div', { className: 'row' },
-      keep.run ? button('New run', fresh) : '',
-      button(d ? `Tonight’s yard: ${fmt(d.score)}` : 'Tonight’s yard', playDaily),
-      button('Deeds', () => deeds(title)),
-      button('Spirits', () => spirits(title))),
-    keep.best ? el('p', {}, `Best ${fmt(keep.best)}, night ${roman(keep.bestNight)}`) : ''));
+      button(keep.run ? 'Continue' : 'Begin', go, 'go'),
+      row(keep.run ? button('New run', fresh) : '', button(d ? `Tonight’s yard: ${fmt(d.score)}` : 'Tonight’s yard', playDaily)),
+      row(button(`Reliquary ${found().length}/${Object.keys(RELICS).length}`, () => reliquary(title)), button('Deeds', () => deeds(title)), button('The dead', () => spirits(title))),
+      keep.best ? el('p', {}, `Best ${fmt(keep.best)}, night ${roman(keep.bestNight)}`) : ''));
   $('panel').className = 'title';
 }
 
 function offer() {
-  const list = el('div', { className: 'charms' }), keys = {};
+  const list = el('div', { className: 'charms' }), keys = { Escape: paused };
   const take = (id) => {
     if (!takeCharm(s, id)) return;
-    view.reset();
-    closePanel();
-    look();
-    hud([]);
+    keepRun();
+    enter();
     announce();
   };
   s.offer.forEach((id, i) => {
@@ -206,25 +233,26 @@ function offer() {
       el('strong', {}, CHARMS[id].name + (have ? ` ${roman(have + 1)}` : '')),
       el('span', {}, CHARMS[id].text)));
   });
-  panel({ ...keys, Escape: paused }, el('h2', {}, 'Dawn'), el('p', {}, `Night ${roman(s.night)} is over. Take one charm.`), list);
+  const none = !s.offer.length;
+  if (none) keys.Enter = keys.Space = () => take(null);
+  panel(keys, el('h2', {}, 'Dawn'), el('p', {}, none ? 'You already wear every charm there is.' : 'Take one charm into the next night.'), none ? button('Go on', () => take(null), 'go') : list);
 }
 
-function record() {
-  keep.runs++;
-  keep.run = null;
-  keep.banished += s.banished;
-  keep.taught = true;
-  if (s.score > keep.best) { keep.best = s.score; keep.bestNight = s.night; }
-  if (daily && s.score > (keep.daily[daily]?.score || 0)) keep.daily = { [daily]: { score: s.score, night: s.night } };
+// Best, tonight's yard, and lifetime counts. Safe to call again for the same run: only the new part is added.
+function settle(state, of) {
+  if (!of.counted) keep.runs++;
+  keep.banished += Math.max(0, state.banished - (of.counted || 0));
+  of.counted = Math.max(1, state.banished);
+  if (state.score > keep.best) { keep.best = state.score; keep.bestNight = state.night; }
+  if (of.daily && state.score > (keep.daily[of.daily]?.score || 0)) keep.daily = { [of.daily]: { score: state.score, night: state.night } };
   save(keep);
 }
+const record = () => { keep.taught = true; if (s.phase === 'won') keep.wins++; settle(s, run); };
 
-// The biggest circle of each night, in order. Gives nothing about the yard away.
-const CIRCLED = '⓪①②③④⑤⑥⑦⑧⑨';
 const tale = () => [
-  `GRAVESALT${daily ? ' ' + daily : ''}`,
-  Array.from({ length: s.night }, (_, i) => CIRCLED[Math.min(bests[i] || 0, 9)]).join('') + (s.phase === 'dead' ? '💀' : '🕯️'),
-  `Night ${roman(s.night)}, score ${fmt(s.score)}`,
+  `GRAVESALT${run.daily ? ' ' + run.daily : ''}`,
+  `Night ${roman(s.night)}, ${fmt(s.score)} points`,
+  `${s.banished} laid to rest, best vigil ×${s.bestMult}${s.relics.length ? `, ${s.relics.length} relic${s.relics.length > 1 ? 's' : ''}` : ''}`,
   'https://traveltamers.github.io/gravesalt/',
 ].join('\n');
 
@@ -234,34 +262,47 @@ async function share(e) {
 }
 
 function over() {
-  const beat = s.score > target, taker = `${GHOSTS[s.killer].boss ? '' : 'A '}${GHOSTS[s.killer].boss ? GHOSTS[s.killer].name : s.killer} took you on night ${roman(s.night)}`;
-  record();
-  const again = () => (daily ? playDaily() : fresh());
+  const beat = s.score > run.target, killer = GHOSTS[s.killer];
+  const taker = `${killer.boss ? killer.name : `A ${s.killer}`} took you on night ${roman(s.night)}`;
+  const again = () => { const day = run.daily; s = null; day ? playDaily() : fresh(); };
   panel({ Enter: again, Space: again, KeyR: again, Escape: title },
-    el('h2', {}, beat && target ? 'Your best yet' : 'The candles are out'),
+    el('h2', {}, beat && run.target ? 'Your best yet' : 'The candles are out'),
     el('p', { className: 'big' }, fmt(s.score)),
-    el('p', {}, beat ? `${taker}.` : `${taker}, ${fmt(target - s.score)} short of your best.`),
-    el('p', {}, `${s.banished} laid to rest. Biggest circle: ${s.best}.`),
-    ...deedLines(),
+    el('p', {}, run.target > s.score ? `${taker}, ${fmt(run.target - s.score)} short of your best.` : `${taker}.`),
+    el('p', {}, `${s.banished} laid to rest. Best vigil ×${s.bestMult}. ${Math.round((100 * s.shotsHit) / Math.max(1, s.shotsFired))}% of shots hit.`),
+    ...spoils(),
     button('Again', again, 'go'),
-    el('div', { className: 'row' }, button('Copy result', share), button('Title', title)));
+    row(button('Copy result', share), button('Title', title)));
 }
 
 // What this run earned, and one thing to reach for in the next.
-function deedLines() {
+function spoils() {
   const next = nextDeed(keep);
   return [
-    newDeeds.length ? el('p', { className: 'earned' }, `New in the deck: ${newDeeds.map((id) => CHARMS[id].name).join(', ')}.`) : '',
+    run.finds.length ? relicRow(run.finds) : '',
+    run.deeds.length ? el('p', { className: 'earned' }, `New in the deck: ${run.deeds.map((id) => CHARMS[id].name).join(', ')}.`) : '',
     next ? el('p', {}, `${DEEDS[next].text} to earn ${CHARMS[next].name}.`) : '',
   ];
 }
 
+function victory() {
+  const stay = () => { keepVigil(s); keepRun(); offer(); };
+  panel({ Enter: stay, Escape: title },
+    el('h2', {}, 'The yard is quiet'),
+    el('p', { className: 'big' }, fmt(s.score)),
+    el('p', {}, `The Hollow King is under the ground. ${s.banished} laid to rest, best vigil ×${s.bestMult}.`),
+    ...spoils(),
+    button('Keep the vigil', stay, 'go'),
+    row(button('Copy result', share), button('Title', title)));
+}
+
 function paused() {
-  const back = s.phase === 'charm' ? offer : closePanel, worn = Object.entries(s.charms);
-  panel({ Escape: back, Enter: back }, el('h2', {}, 'Night ' + roman(s.night)),
-    worn.length ? el('dl', {}, ...worn.flatMap(([id, n]) => [el('dt', {}, CHARMS[id].name + (n > 1 ? ` ${roman(n)}` : '')), el('dd', {}, CHARMS[id].text)])) : el('p', {}, 'You wear no charms yet.'),
+  const back = s.phase === 'charm' ? offer : () => { closePanel(); controls.drop(); };
+  const charms = Object.entries(s.charms);
+  panel({ Escape: back, Enter: back, Space: back, KeyP: back }, el('h2', {}, 'Night ' + roman(s.night)),
+    charms.length ? el('dl', {}, ...charms.flatMap(([id, n]) => [el('dt', {}, CHARMS[id].name + (n > 1 ? ` ${roman(n)}` : '')), el('dd', {}, CHARMS[id].text)])) : el('p', {}, 'Arrows or swipe to run. Space or tap to fire.'),
     button('Back to the yard', back, 'go'),
-    el('div', { className: 'row' }, button('Spirits', () => spirits(paused)), button('Deeds', () => deeds(paused)), button('Title', title)));
+    row(button('The dead', () => spirits(paused)), button('Deeds', () => deeds(paused)), button('Title', title)));
 }
 
 function deeds(back) {
@@ -272,30 +313,33 @@ function deeds(back) {
     })), button('Back', back, 'go'));
 }
 
-function victory() {
-  record();
-  keep.wins++;
-  save(keep);
-  const stay = () => { keepVigil(s); offer(); };
-  panel({ Enter: stay, Escape: title },
-    el('h2', {}, 'The yard is quiet'),
-    el('p', { className: 'big' }, fmt(s.score)),
-    el('p', {}, `The Hollow King is under the salt. ${s.banished} laid to rest, biggest circle ${s.best}.`),
-    button('Keep the vigil', stay, 'go'),
-    el('div', { className: 'row' }, button('Copy result', share), button('Title', title)));
+function picture(size, paint) {
+  const cv = el('canvas', { width: size * 2, height: size * 2 });
+  cv.style.width = cv.style.height = size + 'px';
+  paint(cv.getContext('2d'), size);
+  return cv;
+}
+const relicPic = (id, size = 56) => picture(size, (g, c) => drawRelic(g, id, c, c, size * 1.7, !keep.relics[id]));
+const relicRow = (ids) => el('div', { className: 'row finds' }, ...ids.map((id) => el('figure', {}, relicPic(id, 48), el('figcaption', {}, RELICS[id].name))));
+
+function reliquary(back) {
+  const note = el('p', { className: 'note' }, found().length ? 'Touch a relic to read its label.' : 'One relic wanders the yard each night. Catch it before it leaves.');
+  const shelf = el('div', { className: 'shelf' }, ...Object.keys(RELICS).map((id) => {
+    const have = keep.relics[id] || 0;
+    const b = el('button', { type: 'button', onclick: () => { note.textContent = have ? `${RELICS[id].name}. ${RELICS[id].text}${have > 1 ? ` You have ${have}.` : ''}` : `Not found yet. Seen from night ${roman(Math.max(1, RELICS[id].from - 1))}.`; } }, relicPic(id));
+    b.setAttribute('aria-label', have ? RELICS[id].name : 'Not found yet');
+    return b;
+  }));
+  panel({ Escape: back }, el('h2', {}, 'Reliquary'), shelf, note, button('Back', back, 'go'));
 }
 
 function spirits(back) {
   const list = el('ul');
-  for (const id of Object.keys(GHOSTS).filter((k) => keep.seen.includes(k))) {
-    const cv = el('canvas', { width: 96, height: 96 });
-    cv.style.width = cv.style.height = '48px';
-    drawGhost(cv.getContext('2d'), id, 48, 54, 74, 1, { still: true, awake: true });
-    list.append(el('li', {}, cv, el('div', {}, el('strong', {}, GHOSTS[id].name), el('span', {}, GHOSTS[id].hint))));
+  for (const id of Object.keys(GHOSTS).filter((k) => k === 'dread' || keep.seen.includes(k))) {
+    const pic = picture(48, (g, c) => (id === 'dread' ? drawDread(g, { size: 3, r: 0.46, id: 3, x: 0 }, c, c, 88, 1, false) : drawGhost(g, id, c, c + 6, GHOSTS[id].boss ? 58 : 80, 1, { still: true, awake: true })));
+    list.append(el('li', {}, pic, el('div', {}, el('strong', {}, GHOSTS[id].name), el('span', {}, GHOSTS[id].hint))));
   }
-  panel({ Escape: back, Enter: back }, el('h2', {}, 'Spirits'),
-    el('div', { className: 'spirits' }, keep.seen.length ? list : el('p', {}, 'You have not met any yet.')),
-    button('Back', back, 'go'));
+  panel({ Escape: back, Enter: back }, el('h2', {}, 'The dead'), el('div', { className: 'spirits' }, list), button('Back', back, 'go'));
 }
 
 // ---------------------------------------------------------------- wiring
@@ -303,15 +347,15 @@ function spirits(back) {
 const showMute = () => { audio.setMuted(keep.muted); $('b-mute').textContent = keep.muted ? 'Sound off' : 'Sound on'; };
 const mute = () => { keep.muted = !keep.muted; showMute(); save(keep); };
 const onTap = (id, fn) => $(id).addEventListener('click', (e) => { e.currentTarget.blur(); fn(); });
+const canPause = () => running() && ['play', 'ready', 'dying', 'clear'].includes(s.phase);
 onTap('b-mute', mute);
-onTap('b-wait', () => act(4, false));
-onTap('b-help', () => { if ($('panel').hidden && s.phase === 'play') paused(); });
+onTap('b-pause', () => { if (canPause()) paused(); });
 showMute();
 
 function command(code, e) {
   if (code === 'KeyM') { mute(); return true; }
   if ($('panel').hidden) {
-    if (code !== 'Escape' || s.phase !== 'play') return false;
+    if ((code !== 'Escape' && code !== 'KeyP') || !canPause()) return false;
     paused();
     return true;
   }
@@ -320,37 +364,45 @@ function command(code, e) {
   panelKeys[code]();
   return true;
 }
-listen({ canvas: $('yard'), act, command, cellAt: (x, y) => view.cellAt(x, y), keeper: () => s.pc });
+const controls = listen({ stage: $('app'), trigger: $('b-fire'), command });
 addEventListener('resize', () => view.resize());
+addEventListener('blur', () => { if (canPause()) paused(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && s) { if (canPause()) paused(); keepRun(); } });
+addEventListener('pagehide', () => { if (s) keepRun(); });
 
 // Behind the title, a keeper who knows what they are doing.
-function playDemo(now, dt) {
-  demo.wait -= dt;
-  if (demo.wait > 0) return;
-  demo.wait = 0.21;
-  const d = demo.s;
-  if (d.phase === 'charm') takeCharm(d, chooseCharm(d, SKILL.demo, d));
-  else if (d.phase !== 'play') demo.s = newRun((Math.random() * 1e9) | 0);
-  else view.react(step(d, plan(d, SKILL.demo)?.moves[0] ?? 4), d, now);
+function newDemo() {
+  const d = newRun((Math.random() * 1e9) | 0);
+  for (const id of ['cross', 'quick', 'shards', 'coarse']) d.charms[id] = 1;
+  return { s: d, bot: new Bot('expert', d.seed), owed: 0 };
+}
+function playDemo(dt) {
+  demo.owed = Math.min(demo.owed + dt, 0.1);
+  for (; demo.owed >= DT; demo.owed -= DT) {
+    const d = demo.s;
+    if (d.phase === 'charm') takeCharm(d, chooseCharm(d, 'expert', d));
+    else if (d.phase === 'dead' || d.phase === 'won') { demo = newDemo(); return; }
+    else view.react(tick(d, demo.bot.look(d)), d);
+  }
 }
 
 function frame(ms) {
-  const now = ms / 1000, dt = Math.min(0.05, now - lastFrame);
+  const now = ms / 1000, dt = Math.min(0.1, now - lastFrame);
   lastFrame = now;
-  if (shownScore !== s.score) {
-    shownScore += Math.ceil((s.score - shownScore) / 6);
-    $('score').textContent = fmt(shownScore);
-  }
-  if (demo) playDemo(now, dt);
-  view.draw(demo ? demo.s : s, now, dt, $('panel').hidden ? hints : null);
+  if (demo) playDemo(dt);
+  else if (running()) advance(dt, now);
+  const scene = demo ? demo.s : s;
+  if (s) {
+    hud();
+    audio.setMood({ playing: running() && s.phase === 'play', rush: 1 - s.left / s.total, fear: s.fear > 0, boss: Boolean(s.boss), last: s.hp === 1, mult: multOf(s) });
+  } else audio.setMood({ playing: false });
+  if (scene) view.draw(scene, now, freeze > 0 ? 0 : dt);
   requestAnimationFrame(frame);
 }
 
 await document.fonts.ready;
 view.resize();
-look();
-hud([]);
 title();
 requestAnimationFrame(frame);
 if ('serviceWorker' in navigator && location.hostname !== 'localhost') navigator.serviceWorker.register('sw.js').catch(() => {});
-if (location.hash === '#test') window.game = { get s() { return s; }, get hints() { return hints; }, act, begin, view, look, hud, offer };
+if (location.hash === '#test') window.game = { get s() { return s; }, get run() { return run; }, keep, view, begin, advance, hud, offer, title, reliquary, tick, frame };

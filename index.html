@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#0d1418">
-<meta name="description" content="Ghosts can't cross salt. Draw the circle. A turn-based graveyard game you can learn in ten seconds.">
+<meta name="description" content="Gather the salt. Shoot the dead. A graveyard maze chase for the browser.">
 <title>GRAVESALT</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="app.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta property="og:title" content="GRAVESALT">
-<meta property="og:description" content="Ghosts can't cross salt. Walk a circle around them.">
+<meta property="og:description" content="Gather the salt. Shoot the dead.">
 <meta property="og:image" content="https://traveltamers.github.io/gravesalt/card.jpg">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
@@ -28,9 +28,10 @@
     <p id="whisper" role="status"></p>
   </div>
   <footer id="foot">
+    <div id="shots" role="img"></div>
     <div id="vigil"><i></i><b></b></div>
     <div id="worn"></div>
-    <nav><button id="b-wait" type="button">Wait</button><button id="b-help" type="button">Pause</button><button id="b-mute" type="button">Sound</button></nav>
+    <nav><button id="b-pause" type="button">Pause</button><button id="b-mute" type="button">Sound</button><button id="b-fire" type="button">Fire</button></nav>
   </footer>
   <section id="panel" hidden></section>
 </main>

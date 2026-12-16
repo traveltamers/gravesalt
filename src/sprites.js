@@ -1,9 +1,7 @@
 // Every figure is drawn from code, in a box one unit wide centred on the origin.
-import { GHOSTS } from './ghosts.js';
-
 export const HUE = {
   shade: '#c9d3df', wisp: '#6fd0e8', gnawer: '#a9c65a', hound: '#e06a52',
-  twin: '#e39bc0', watcher: '#e8c95a', sexton: '#b79ae0', king: '#f4f0e2',
+  twin: '#e39bc0', watcher: '#e8c95a', sexton: '#b79ae0', king: '#f4f0e2', dread: '#7fc4d8',
 };
 
 function sheet(g, w, h, wave, t) {
@@ -80,49 +78,78 @@ const DRAW = {
 
 export function drawGhost(g, type, x, y, size, t, o = {}) {
   g.save();
-  g.translate(x, y + (o.still ? 0 : Math.sin(t * 2.4 + (o.seed || 0)) * size * 0.035));
-  const big = GHOSTS[type].boss ? 1.25 : 1;
-  g.scale(size * big * (o.sx || 1), size * big * (o.sy || 1));
-  g.globalAlpha *= o.alpha ?? 1;
-  g.fillStyle = o.white ? '#fff' : HUE[type];
+  g.translate(x + (o.scared ? Math.sin(t * 30 + o.seed) * size * 0.02 : 0), y + (o.still ? 0 : Math.sin(t * 4 + (o.seed || 0)) * size * 0.03));
+  g.scale(size, size);
+  g.fillStyle = o.white ? '#ffffff' : o.tint || HUE[type];
   DRAW[type](g, t + (o.seed || 0), o);
   g.restore();
 }
 
-export function drawKeeper(g, x, y, size, t, o = {}) {
+// A dread is a lump of grave mist, slowly turning, with too many faces in it.
+export function drawDread(g, d, x, y, u, t, scared) {
+  const r = d.r * u * 1.12, turn = t * (0.5 + 0.25 * (4 - d.size)) * (d.id % 2 ? 1 : -1), lumps = 7 + d.size * 2;
   g.save();
   g.translate(x, y);
-  g.scale(size * (o.flip ? -1 : 1), size);
-  const bob = Math.abs(Math.sin((o.walk || 0) * Math.PI)) * 0.06;
-  g.translate(0, -bob);
-  g.fillStyle = '#0008'; dot(g, 0, 0.36 + bob, 0.24, 0.07);
-  g.fillStyle = '#7a4a2b'; // coat
-  g.beginPath(); g.moveTo(-0.22, 0.34); g.quadraticCurveTo(-0.2, -0.08, 0, -0.1); g.quadraticCurveTo(0.2, -0.08, 0.22, 0.34); g.fill();
-  g.fillStyle = '#eec9a0'; dot(g, 0.02, -0.15, 0.12);
-  g.fillStyle = '#2c2018'; g.beginPath(); g.ellipse(0, -0.22, 0.25, 0.055, 0, 0, 7); g.fill(); g.fillRect(-0.13, -0.42, 0.26, 0.21);
-  g.fillStyle = '#b5432f'; g.fillRect(-0.13, -0.28, 0.26, 0.045);
-  g.fillStyle = INK; dot(g, 0.07, -0.14, 0.018);
-  g.fillStyle = '#ece5d3'; dot(g, -0.2, 0.15, 0.09, 0.11); // salt sack
-  g.strokeStyle = '#2c2018'; g.lineWidth = 0.04; g.beginPath(); g.moveTo(0.14, 0.06); g.lineTo(0.3, 0.02); g.stroke();
-  const f = 1 + Math.sin(t * 11) * 0.12;
-  g.fillStyle = '#ece5d3'; g.fillRect(0.27, -0.06, 0.06, 0.12);
-  g.fillStyle = '#f2a541'; dot(g, 0.3, -0.12, 0.04, 0.075 * f);
-  g.fillStyle = '#fff1c9'; dot(g, 0.3, -0.1, 0.02, 0.04 * f);
+  const body = g.createRadialGradient(0, 0, r * 0.1, 0, 0, r);
+  const [inner, outer] = scared ? ['rgba(70,96,170,.95)', 'rgba(95,127,214,.75)'] : ['rgba(30,62,76,.95)', 'rgba(127,196,216,.72)'];
+  body.addColorStop(0, inner);
+  body.addColorStop(0.72, inner);
+  body.addColorStop(1, outer);
+  g.fillStyle = d.flash > 0 ? '#ffffff' : body;
+  g.strokeStyle = scared ? '#a9bdf2' : '#c9eef7';
+  g.lineWidth = u * 0.05;
+  g.lineJoin = 'round';
+  g.beginPath();
+  for (let i = 0; i <= lumps * 4; i++) {
+    const a = (i / (lumps * 4)) * 6.2832, wob = 1 + 0.085 * Math.sin(a * lumps + d.id) + 0.05 * Math.sin(a * 3 + t * 2 + d.id);
+    g.lineTo(Math.cos(a + turn) * r * wob * 0.94, Math.sin(a + turn) * r * wob * 0.94);
+  }
+  g.closePath();
+  g.fill();
+  g.stroke();
+  const faces = d.size === 3 ? [[0, -0.06, 0.5], [-0.5, 0.34, 0.3], [0.5, 0.3, 0.27], [0.36, -0.52, 0.22]] : d.size === 2 ? [[0, 0, 0.6], [0.48, 0.34, 0.28]] : [[0, 0, 0.8]];
+  for (const [fx, fy, k] of faces) face(g, fx * r, fy * r, k * r, scared);
   g.restore();
 }
 
-export function drawStone(g, x, y, size, kind) {
+function face(g, x, y, k, scared) {
+  g.fillStyle = '#0a1216';
+  dot(g, x - k * 0.34, y - k * 0.14, k * 0.17, k * 0.28);
+  dot(g, x + k * 0.34, y - k * 0.14, k * 0.17, k * 0.28);
+  if (scared) { g.strokeStyle = '#0a1216'; g.lineWidth = k * 0.1; g.beginPath(); for (let i = 0; i < 5; i++) g.lineTo(x + (i - 2) * k * 0.2, y + k * (0.5 + (i % 2) * 0.14)); g.stroke(); }
+  else dot(g, x, y + k * 0.5, k * 0.2, k * 0.27);
+}
+
+const COAT = '#8a5230', HAT = '#2c2018', BAND = '#c2452f', SKIN = '#eec9a0';
+export function drawKeeper(g, x, y, size, t, o = {}) {
+  const left = o.dir === 3, up = o.dir === 0, down = o.dir === 2, step = Math.sin((o.walk || 0) * 2);
   g.save();
   g.translate(x, y);
-  g.scale(size, size);
-  g.fillStyle = '#0006'; dot(g, 0.04, 0.37, 0.36, 0.09);
-  g.fillStyle = '#56645f';
-  g.beginPath();
-  if (kind === 0) { g.moveTo(-0.28, 0.38); g.lineTo(-0.28, -0.12); g.arc(0, -0.12, 0.28, Math.PI, 0); g.lineTo(0.28, 0.38); }
-  else if (kind === 1) { for (const [px, py] of [[-0.09, 0.38], [-0.09, 0], [-0.3, 0], [-0.3, -0.18], [-0.09, -0.18], [-0.09, -0.44], [0.09, -0.44], [0.09, -0.18], [0.3, -0.18], [0.3, 0], [0.09, 0], [0.09, 0.38]]) g.lineTo(px, py); }
-  else { g.moveTo(-0.34, 0.38); g.lineTo(-0.3, -0.2); g.lineTo(-0.1, -0.34); g.lineTo(0.12, -0.26); g.lineTo(0.3, -0.36); g.lineTo(0.34, 0.38); }
-  g.fill();
-  g.strokeStyle = '#7d8d86'; g.lineWidth = 0.035; g.stroke();
-  if (kind !== 1) { g.strokeStyle = '#37423f'; g.lineWidth = 0.04; for (const ly of [-0.04, 0.09, 0.2]) { g.beginPath(); g.moveTo(-0.15, ly); g.lineTo(0.15 - ly * 0.3, ly); g.stroke(); } }
+  g.scale(left ? -size : size, size);
+  g.fillStyle = '#0007'; dot(g, 0, 0.36, 0.24, 0.07);
+  g.translate(0, -Math.abs(step) * 0.045);
+  g.strokeStyle = HAT; g.lineWidth = 0.09; g.lineCap = 'round'; // boots
+  for (const k of [-1, 1]) { g.beginPath(); g.moveTo(k * 0.08, 0.2); g.lineTo(k * 0.08 + step * k * 0.07, 0.34); g.stroke(); }
+  if (up) gun(g, 0.12, -0.08, -Math.PI / 2, o.empty);
+  g.fillStyle = COAT;
+  g.beginPath(); g.moveTo(-0.21, 0.27); g.quadraticCurveTo(-0.2, -0.1, 0, -0.12); g.quadraticCurveTo(0.2, -0.1, 0.21, 0.27); g.fill();
+  g.fillStyle = '#ece5d3'; dot(g, up ? 0 : -0.19, 0.12, 0.1, 0.12); // the sack of salt
+  g.fillStyle = up ? '#4a3626' : SKIN; dot(g, down || up ? 0 : 0.03, -0.16, 0.12, 0.12);
+  g.fillStyle = INK;
+  if (down) { dot(g, -0.045, -0.14, 0.018); dot(g, 0.045, -0.14, 0.018); } else if (!up) dot(g, 0.085, -0.15, 0.018);
+  g.fillStyle = HAT; dot(g, 0, -0.23, 0.25, 0.055); g.fillRect(-0.13, -0.42, 0.26, 0.2);
+  g.fillStyle = BAND; g.fillRect(-0.13, -0.29, 0.26, 0.05);
+  if (down) gun(g, 0.1, 0.06, Math.PI / 2, o.empty);
+  else if (!up && !o.out) gun(g, 0.06, 0.07, 0, o.empty);
+  g.restore();
+}
+
+function gun(g, x, y, turn, empty) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(turn);
+  g.fillStyle = '#5a3a22'; g.fillRect(-0.12, -0.035, 0.2, 0.08);
+  g.fillStyle = empty ? '#5d6668' : '#c8d0d1';
+  g.beginPath(); g.moveTo(0.05, -0.035); g.lineTo(0.3, -0.045); g.lineTo(0.4, -0.1); g.lineTo(0.4, 0.1); g.lineTo(0.3, 0.045); g.lineTo(0.05, 0.035); g.fill();
   g.restore();
 }

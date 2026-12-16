@@ -1,89 +1,109 @@
-// Players for measuring balance, and for the title screen. They see only what a person sees: the board, the announced
-// moves and the graves already glowing. forecast() hides future spawns from them.
-import { step, forecast, canMove, takeCharm, saltMax } from './engine.js';
-import { NEXT, dist } from './grid.js';
+// Players for measuring balance, and for the title screen. They react late and aim badly on purpose.
+import { NEXT, N, DX, DY, xOf, yOf, flood } from './maze.js';
+import { at, tick, takeCharm } from './engine.js';
 import { rand } from './rng.js';
 
+// react: seconds between looks. dread: how wide a berth it gives. slip: how often it presses nothing useful.
 export const SKILL = {
-  novice: { depth: 5, width: 10, blunder: 0.12, greed: 0.2, commit: 1 },
-  decent: { depth: 8, width: 26, blunder: 0.03, greed: 0.6, commit: 2 },
-  demo: { depth: 7, width: 12, blunder: 0, greed: 1, commit: 1 },
-  expert: { depth: 11, width: 36, blunder: 0, greed: 1, commit: 3 },
+  novice: { react: 0.42, berth: 1.2, slip: 0.16, shy: 2, aim: 4, trigger: 0.35 },
+  decent: { react: 0.2, berth: 1.6, slip: 0.04, shy: 3, aim: 7, trigger: 0.75 },
+  expert: { react: 0.07, berth: 1.9, slip: 0, shy: 4, aim: 10, trigger: 1 },
 };
-const LIKES = ['pouch', 'brine', 'echo', 'iron', 'wax', 'veil', 'tallow', 'rock', 'wound', 'bell', 'fence', 'seal', 'tithe', 'rosary', 'lone', 'still'];
+const LIKES = ['shards', 'cross', 'lantern', 'bounce', 'pierce', 'quick', 'coarse', 'rear', 'wax', 'magnet', 'boots', 'iron', 'pouch', 'wick', 'toll', 'rosary'];
 
-function value(s, base, k) {
-  if (s.phase === 'dead') return -1e6;
-  let v = (s.hp - base.hp) * 60 + (s.banished - base.banished) * 25 + (base.quota - s.quota) * 15;
-  v += k.greed * 12 * Math.sqrt(Math.max(0, s.score - base.score) / s.night);
-  if (s.phase !== 'play') return v + 40;
-  let near = 99;
-  for (const g of s.ghosts) {
-    let walls = 0;
-    for (const n of NEXT[g.c]) if (n < 0 || s.stone[n] || s.saltAt[n]) walls++;
-    v += walls * 2.2;
-    near = Math.min(near, dist(g.c, s.pc));
+function dangers(s, k) {
+  const bad = new Uint8Array(N);
+  if (s.fear > 1) return bad;
+  for (const g of s.hunters) {
+    const far = flood(s.wall, g.c);
+    for (let c = 0; c < N; c++) if (far[c] >= 0 && far[c] <= k.shy - 1) bad[c] = 1;
   }
-  if (s.ghosts.length) v -= near * 1.2;
-  return v + Math.min(s.salt.length, saltMax(s)) * 0.15;
+  const loose = [...s.dreads, ...(s.boss ? [s.boss] : [])];
+  for (const g of loose) for (const t of [0, 0.35, 0.8]) {
+    const x = g.x + g.vx * t, y = g.y + g.vy * t;
+    for (let c = 0; c < N; c++) if (Math.hypot(xOf(c) - x, yOf(c) - y) < g.r + k.berth - 0.8) bad[c] = 1;
+  }
+  return bad;
 }
 
-// Two 26-bit hashes side by side: the same board reached by different routes is searched once.
-function fingerprint(s) {
-  let a = s.pc + 1, b = s.ghosts.length + 7;
-  const mix = (n) => { a = (Math.imul(a, 31) + n + 1) | 0; b = Math.imul(b ^ (n + 1), 16777619); };
-  for (const c of s.salt) mix(c);
-  mix(200);
-  for (const g of s.ghosts) mix(g.c);
-  return (a & 0x3ffffff) * 0x4000000 + (b & 0x3ffffff);
-}
-
-export function plan(s, k) {
-  let beam = [{ s: forecast(s), moves: [], v: 0 }], best = null;
-  for (let d = 0; d < k.depth; d++) {
-    const next = new Map();
-    for (const node of beam) {
-      if (node.s.phase !== 'play') continue;
-      for (let a = 0; a < 5; a++) {
-        if (!canMove(node.s, a)) continue;
-        const t = forecast(node.s);
-        step(t, a);
-        const v = value(t, s, k) - d * 0.8;
-        const entry = { s: t, moves: [...node.moves, a], v };
-        if (!best || v > best.v) best = entry;
-        const key = fingerprint(t);
-        if (!next.has(key) || next.get(key).v < v) next.set(key, entry);
-      }
+// The first step of the shortest safe walk to something worth having.
+function seek(s, from, bad) {
+  const want = (c) => s.grain[c] || s.souls.some((o) => Math.hypot(o.x - xOf(c), o.y - yOf(c)) < 1) || s.relic?.c === c || (s.fear > 1.5 && s.hunters.some((g) => g.c === c));
+  const first = new Int8Array(N).fill(-1), queue = [from];
+  first[from] = 4;
+  for (let i = 0; i < queue.length; i++) {
+    const c = queue[i];
+    if (c !== from && want(c)) return first[c];
+    for (let d = 0; d < 4; d++) {
+      const n = NEXT[c][d];
+      if (n < 0 || s.wall[n] || bad[n] || first[n] >= 0) continue;
+      first[n] = c === from ? d : first[c];
+      queue.push(n);
     }
-    beam = [...next.values()].sort((a, b) => b.v - a.v).slice(0, k.width);
-    if (!beam.length) break;
+  }
+  return -1;
+}
+
+function flee(s, from) {
+  let best = -1, safest = -1;
+  for (let d = 0; d < 4; d++) {
+    const n = NEXT[from][d];
+    if (n < 0 || s.wall[n]) continue;
+    let near = 99;
+    for (const g of s.hunters) near = Math.min(near, flood(s.wall, g.c)[n]);
+    for (const g of [...s.dreads, ...(s.boss ? [s.boss] : [])]) near = Math.min(near, Math.hypot(g.x - xOf(n), g.y - yOf(n)) - g.r);
+    if (near > safest) { safest = near; best = d; }
   }
   return best;
 }
 
-// One decision: a short list of moves to make before looking again.
-export function think(s, k, dice) {
-  if (rand(dice) < k.blunder) return [Math.floor(rand(dice) * 4)];
-  const best = plan(s, k);
-  return best ? best.moves.slice(0, k.commit) : [4];
+// Is there something to hit if I fire this way?
+function lined(s, dir, reach) {
+  const [px, py] = at(s.player);
+  let range = 0;
+  for (let c = s.player.c; range < reach; range++) { c = NEXT[c][dir]; if (c < 0 || s.wall[c]) break; }
+  const ahead = (x, y, r) => {
+    const along = (x - px) * DX[dir] + (y - py) * DY[dir], off = Math.abs((x - px) * DY[dir]) + Math.abs((y - py) * DX[dir]);
+    return along > 0 && along < range + r && off < r;
+  };
+  return s.hunters.some((g) => ahead(...at(g), 0.5)) || [...s.dreads, ...(s.boss ? [s.boss] : [])].some((g) => ahead(g.x, g.y, g.r));
 }
 
-export function chooseCharm(s, k, dice) {
-  if (k.blunder > 0.1) return s.offer[Math.floor(rand(dice) * s.offer.length)];
+export class Bot {
+  constructor(skill, seed = 1) { this.k = SKILL[skill]; this.dice = { rng: seed }; this.wait = 0; this.input = { dir: -1, fire: false }; }
+
+  look(s) {
+    this.wait -= 1 / 60;
+    if (this.wait > 0 || s.phase !== 'play') return this.input;
+    const { k, dice } = this;
+    this.wait = k.react * (0.7 + 0.6 * rand(dice));
+    if (rand(dice) < k.slip) { this.input = { dir: Math.floor(rand(dice) * 4), fire: false }; return this.input; }
+    const p = s.player, from = p.p > 0.5 ? NEXT[p.c][p.dir] : p.c, bad = dangers(s, k);
+    let dir = seek(s, from, bad), fire = false;
+    if (dir < 0 || dir > 3) dir = flee(s, from);
+    if (s.ammo > 0 && s.fear <= 0) {
+      const shot = [p.dir, dir, 0, 1, 2, 3].find((d) => d >= 0 && NEXT[from][d] >= 0 && !s.wall[NEXT[from][d]] && lined(s, d, d === p.dir ? k.aim : k.aim * 0.6));
+      if (shot !== undefined && rand(dice) < k.trigger) { dir = shot; fire = true; }
+    }
+    this.input = { dir, fire };
+    return this.input;
+  }
+}
+
+export function chooseCharm(s, skill, dice) {
+  if (!s.offer.length) return null;
+  if (skill === 'novice') return s.offer[Math.floor(rand(dice) * s.offer.length)];
   return s.offer.slice().sort((a, b) => LIKES.indexOf(a) - LIKES.indexOf(b))[0];
 }
 
-export function playOut(s, k, { maxTurns = 1500, onEvents } = {}) {
-  const dice = { rng: s.seed ^ 0x5bd1e995 };
-  while (s.turn < maxTurns) {
-    if (s.phase === 'charm') { takeCharm(s, chooseCharm(s, k, dice)); continue; }
-    if (s.phase !== 'play') break;
-    const moves = think(s, k, dice);
-    for (const a of moves) {
-      const ev = step(s, canMove(s, a) ? a : 4);
-      onEvents?.(ev, s);
-      if (s.phase !== 'play' || ev.some((e) => e.type === 'hurt' || e.type === 'rise')) break;
-    }
+export function playOut(s, skill, { maxTime = 1500, onEvents } = {}) {
+  const bot = new Bot(skill, s.seed ^ 0x5bd1e995);
+  let clock = 0;
+  while (s.phase !== 'dead' && s.phase !== 'won' && clock < maxTime) {
+    if (s.phase === 'charm') { takeCharm(s, chooseCharm(s, skill, bot.dice)); continue; }
+    clock += 1 / 60;
+    const ev = tick(s, bot.look(s));
+    if (ev.length) onEvents?.(ev, s);
   }
-  return s;
+  return clock;
 }
