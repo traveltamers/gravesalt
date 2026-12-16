@@ -273,3 +273,22 @@ test('a charm unlocked tonight is on offer at the next dawn, once', () => {
   assert.deepEqual(s.fresh, []);
   assert.ok(s.deck.includes('toll'));
 });
+
+test('candles are optional, and one left unlit is worth something at dawn', () => {
+  const s = lane();
+  s.left = 1;
+  s.grain[cell(9, 9)] = 1;
+  s.grain[cell(2, 9)] = 2;
+  const [dawn] = has(run(s, 1, { dir: RIGHT, fire: false }), 'dawn');
+  assert.equal(dawn.unlit, 1);
+});
+
+test('dawn comes soon after a boss falls, whatever salt is left', () => {
+  const s = lane();
+  s.left = 1;
+  s.grain[cell(1, 9)] = 1;
+  s.boss = { id: 1, boss: true, type: 'sexton', size: 4, r: 1.35, x: 12, y: 9, vx: 0, vy: 0, hp: 1, max: 16, flash: 0, act: 9 };
+  assert.equal(has(fireOne(s), 'bossDown').length, 1);
+  assert.equal(s.phase, 'play');
+  assert.equal(has(run(s, 3), 'dawn').length, 1);
+});

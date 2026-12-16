@@ -37,9 +37,11 @@ let after = 0, owed = 0, freeze = 0, lastFrame = 0, shownScore = 0, panelKeys = 
 // ---------------------------------------------------------------- playing
 
 const running = () => s && $('panel').hidden;
-const keepRun = () => { keep.run = s && !['dead', 'won'].includes(s.phase) ? { state: s, ...run } : null; save(keep); };
+const slot = (day) => (day ? 'nightly' : 'run'); // tonight's yard is kept apart from your own run
+const keepRun = () => { keep[slot(run.daily)] = s && !['dead', 'won'].includes(s.phase) ? { state: s, ...run } : null; save(keep); };
 
 function advance(dt, now) {
+  runNotes(dt);
   if (freeze > 0) { freeze -= dt; return; }
   owed = Math.min(owed + dt, 0.1);
   while (owed >= DT && running() && freeze <= 0) {
@@ -58,17 +60,20 @@ function answer(ev, now) {
     if (!view.calm) freeze = Math.max(freeze, PAUSE[e.type] || (e.type === 'burst' ? (e.devoured ? 0.16 : e.size === 3 ? 0.05 : 0.025) : 0));
     if (e.type === 'shot' || e.type === 'dry') controls.spent();
     if (e.type === 'rise') meet(e.ghost);
-    if (e.type === 'late') whisper('The night grows long. The dead are quickening.', 3500);
+    if (e.type === 'go') view.banner = null;
+    if (e.type === 'late') note('The night grows long. The dead are quickening.');
+    if (e.type === 'burst' && e.size === 3) meet('dread');
+    if (e.type === 'bossDown') note(`${GHOSTS[e.ghost].name} is laid to rest.`);
     if (e.type === 'strange') learn(e.kind);
-    if (e.type === 'relicOut') whisper(`${RELICS[e.id].name} is loose in the yard.`, 3000);
+    if (e.type === 'relicOut') note(`A relic: ${RELICS[e.id].name}. Catch it before it goes.`);
     if (e.type === 'relic') gain(e.id);
-    if (e.type === 'dawn') whisper(`Dawn. ${e.unhurt ? 'Never caught. ' : ''}+${fmt(e.bonus)}`, 1800);
+    if (e.type === 'dawn') view.banner = { title: 'Dawn', sub: `+${fmt(e.bonus)}${e.unhurt ? ', never caught' : ''}${e.unlit ? `, ${e.unlit} candle${e.unlit > 1 ? 's' : ''} saved` : ''}` };
   }
   const won = tally(ev, s, keep);
   if (won.length) {
     run.deeds.push(...won);
     if (!run.daily) won.forEach((id) => unlock(s, id)); // tonight's yard is the same for everyone
-    whisper(`New charm unlocked: ${CHARMS[won[0]].name}.${run.daily ? '' : ' Yours to choose at dawn.'}`, 4200);
+    note(`New charm unlocked: ${CHARMS[won[0]].name}.${run.daily ? '' : ' Yours to choose at dawn.'}`);
   }
   teach(ev);
   if (['dead', 'won', 'charm'].includes(s.phase)) {
@@ -84,35 +89,33 @@ function gain(id) {
   keep.relics[id] = (keep.relics[id] || 0) + 1;
   if (first) run.finds.push(id);
   save(keep);
-  whisper(first ? `${RELICS[id].name}, for the reliquary.` : `Another ${RELICS[id].name}.`, 3200);
+  note(first ? `${RELICS[id].name} is yours to keep.` : `Another ${RELICS[id].name}.`);
 }
 
 function begin(seed, day = null) {
-  if (keep.run && !s) bury();
+  bury(slot(day));
   run = { daily: day, target: day ? keep.daily[day]?.score || 0 : keep.best, deeds: [], finds: [], counted: 0 };
   s = newRun(seed, day ? undefined : deckFor(keep)); // everyone has the same deck in tonight's yard
   enter();
-  lesson = keep.taught ? DONE : 0;
-  if (lesson) announce(); else whisper('Arrow keys, or swipe, to run. Gather the salt.');
+  announce();
 }
 
 // A saved run being replaced still counts for what it had earned.
-function bury() {
-  const old = keep.run;
-  keep.run = null;
-  if (Number.isFinite(old.state?.score)) settle(old.state, old);
+function bury(where) {
+  const old = keep[where];
+  keep[where] = null;
+  if (Number.isFinite(old?.state?.score) && old.state.score > 0) settle(old.state, old);
 }
 
-function resume() {
-  const { state, ...rest } = keep.run;
+function resume(where) {
+  const { state, ...rest } = keep[where];
   try {
     if (!Array.isArray(state.wall) || !state.player || !Number.isFinite(state.score)) throw new Error('not a run');
     s = state;
     run = { daily: null, target: 0, counted: 0, ...rest, deeds: rest.deeds || [], finds: rest.finds || [] };
     if (s.phase === 'play') { s.phase = 'ready'; s.clock = 1.4; }
-    lesson = DONE;
     enter();
-  } catch { keep.run = null; s = null; save(keep); title(); return; }
+  } catch { keep[where] = null; s = null; save(keep); title(); return; }
   if (s.phase === 'charm') offer(); else announce();
 }
 
@@ -128,28 +131,54 @@ function enter() {
 
 function announce() {
   const boss = bossFor(s.night);
-  whisper(`Night ${roman(s.night)}. ${boss ? `${GHOSTS[boss].name} walks.` : 'Gather every grain.'}`, 2200);
+  view.banner = { title: `Night ${roman(s.night)}`, sub: boss ? `${GHOSTS[boss].name} walks` : '' };
+  if (boss) tell(boss, `${GHOSTS[boss].name}. ${GHOSTS[boss].hint}`);
 }
 
-// ---------------------------------------------------------------- a first night, taught by doing
+// ---------------------------------------------------------------- things worth saying
+// One line of text has to serve for everything, so notes wait their turn. Each gets at least two
+// seconds. Underneath them all is the lesson you are on, which stays until you have done it.
 
-const DONE = 99;
-let lesson = DONE, whisperTimer = 0;
+const LESSONS = [
+  ['load', 'Arrow keys, or swipe, to run. Gather the salt.'],
+  ['burst', 'Salt is your shot. Press Space, or tap, to fire.'],
+  ['soul', 'Souls reload your gun. Catch them before they fade.'],
+  ['candle', 'Reach a corner candle, and the dead run from you.'],
+];
+let notes = [], current = null, written = '';
 
-function whisper(text, ms = 0) {
-  clearTimeout(whisperTimer);
-  $('whisper').textContent = text;
+function note(text, key = null) {
+  if (!notes.some((n) => n.text === text)) notes.push({ text, key, left: 3.6, age: 0 });
+}
+const tell = (key, text) => { if (!keep.seen.includes(key)) note(text, key); }; // once ever, counted only when shown
+
+function runNotes(dt) {
+  if (current) {
+    current.age += dt;
+    if (current.age > (notes.length ? 2.2 : current.left)) current = null;
+  }
+  for (const n of notes) n.left -= n.key ? 0 : dt * 0.4; // passing news goes stale in the queue
+  notes = notes.filter((n) => n.left > 1);
+  if (!current && notes.length) {
+    current = notes.shift();
+    if (current.key) { keep.seen.push(current.key); save(keep); }
+  }
+  write(current?.text || LESSONS.find(([type]) => !keep.learned.includes(type))?.[1] || '');
+}
+
+function write(text) {
+  if (text === written) return;
+  written = text;
+  if (text) $('whisper').textContent = text; // an ending note fades with its words still in it
   $('whisper').classList.toggle('on', Boolean(text));
-  if (ms) whisperTimer = setTimeout(() => $('whisper').classList.remove('on'), ms);
 }
 
 function teach(ev) {
-  if (lesson === DONE) return;
-  const saw = (type) => ev.some((e) => e.type === type);
-  if (lesson === 0 && saw('load')) { lesson = 1; whisper('Salt is your shot. Space, or tap, to fire.'); }
-  else if (lesson === 1 && saw('burst')) { lesson = 2; whisper('Scoop up the souls before they fade.', 3500); }
-  else if (lesson === 2 && saw('candle')) { lesson = DONE; whisper('Now they run from you. Go and get them.', 3500); }
-  if (lesson === DONE || s.night > 1) { lesson = DONE; keep.taught = true; save(keep); }
+  for (const { type } of ev) {
+    if (keep.learned.includes(type) || !LESSONS.some((l) => l[0] === type)) continue;
+    keep.learned.push(type);
+    save(keep);
+  }
 }
 
 const STRANGE_SALT = {
@@ -157,24 +186,14 @@ const STRANGE_SALT = {
   moon: 'Moon salt. Shots that fly over hedges and through the dead.',
   storm: 'Storm salt. Shots that leap from one to the next.',
 };
-function learn(kind) {
-  if (keep.seen.includes(kind)) return;
-  keep.seen.push(kind);
-  save(keep);
-  whisper(STRANGE_SALT[kind], 4200);
-}
+const learn = (kind) => tell(kind, STRANGE_SALT[kind]);
 
-function meet(type) {
-  if (keep.seen.includes(type)) return;
-  keep.seen.push(type);
-  save(keep);
-  if (lesson === DONE) whisper(`${GHOSTS[type].name}. ${GHOSTS[type].hint}`, 4200);
-}
+// Nobody needs a lecture on hounds before they can fire.
+const meet = (type) => { if (keep.learned.includes('burst')) tell(type, `${GHOSTS[type].name}. ${GHOSTS[type].hint}`); };
 
 // ---------------------------------------------------------------- reading the game
 
-const FLAME = '<path d="M7.500 1C12 7 11 13 7.500 13.500 4 13 3 7 7.500 1Z" fill="#f2a541"/>';
-const CANDLE = `<svg viewBox="0 0 15 36" aria-hidden="true"><rect x="4" y="15" width="7" height="19" fill="#ece5d3"/>${FLAME}</svg>`;
+const HAT = '<svg viewBox="0 0 30 24" aria-hidden="true"><path d="M8 18V5q7-4 14 0v13z" fill="#8a6647"/><path d="M8 12h14v4H8z" fill="#d8503f"/><ellipse cx="15" cy="18.5" rx="14" ry="3.5" fill="#a57c57"/></svg>';
 const shown = {};
 const put = (id, key, set) => { if (shown[id] !== key) { shown[id] = key; set($(id)); } }; // touch the page only when it changes
 
@@ -182,7 +201,7 @@ function hud() {
   const boss = s.boss, mult = multOf(s), cap = ammoMax(s);
   put('night', s.night, (n) => { n.textContent = `Night ${roman(s.night)}`; });
   put('quota', boss ? GHOSTS[boss.type].name : s.left, (n) => { n.textContent = boss ? GHOSTS[boss.type].name : `${s.left} salt`; });
-  put('candles', s.hp, (n) => { n.innerHTML = s.hp > 5 ? `${CANDLE}<b>×${s.hp}</b>` : CANDLE.repeat(Math.max(0, s.hp)); n.setAttribute('aria-label', `${s.hp} candles`); });
+  put('candles', s.hp, (n) => { n.innerHTML = s.hp > 5 ? `${HAT}<b>×${s.hp}</b>` : HAT.repeat(Math.max(0, s.hp)); n.setAttribute('aria-label', `${s.hp} lives`); });
   put('vigil', s.vigil > 0 && mult > 1 ? Math.ceil(60 * s.vigil) : 0, (n) => {
     n.classList.toggle('on', s.vigil > 0 && mult > 1);
     n.firstElementChild.style.setProperty('--left', `${(100 * s.vigil) / vigilMax(s)}%`);
@@ -210,26 +229,39 @@ function panel(keys, ...kids) {
   $('panel').replaceChildren(...kids.filter((k) => k !== ''));
   $('panel').hidden = false;
   $('panel').scrollTop = 0;
-  whisper('');
+  $('panel').inert = false;
 }
-function closePanel() { $('panel').hidden = true; demo = null; panelKeys = {}; }
+// Panels that open by themselves ignore you for a moment, or the shot you were firing would press a button.
+function settlePanel() {
+  $('panel').inert = true;
+  setTimeout(() => { $('panel').inert = false; }, 700);
+}
+function closePanel() { $('panel').hidden = true; $('panel').inert = false; demo = null; panelKeys = {}; }
 
 const button = (text, onclick, className = '') => el('button', { type: 'button', onclick, className }, text);
 const row = (...kids) => el('div', { className: 'row' }, ...kids);
 const fresh = () => begin((Math.random() * 2 ** 31) | 0);
-const playDaily = () => begin(hashSeed('gravesalt ' + today()), today());
+const playDaily = () => (keep.nightly?.daily === today() ? resume('nightly') : begin(hashSeed('gravesalt ' + today()), today()));
+// Throwing away a run takes two presses.
+const replace = (e) => {
+  const b = e.currentTarget, sure = `End night ${roman(keep.run.state?.night || 1)}?`;
+  if (b.textContent === sure) fresh(); else b.textContent = sure;
+};
 
 function title() {
   clearTimeout(after);
   if (s) { keepRun(); s = null; }
-  const d = keep.daily[today()], go = keep.run ? resume : fresh;
+  notes = [];
+  current = null;
+  write('');
+  const d = keep.daily[today()], go = keep.run ? () => resume('run') : fresh, tonight = keep.nightly?.daily === today();
   demo = newDemo();
   view.reset();
   panel({ Enter: go, Space: go, KeyN: playDaily },
     el('div', {}, el('h1', {}, 'Gravesalt'), el('p', {}, 'Gather the salt. Shoot the dead.')),
     el('div', {},
-      button(keep.run ? 'Continue' : 'Begin', go, 'go'),
-      row(keep.run ? button('New run', fresh) : '', button(d ? `Tonight’s yard: ${fmt(d.score)}` : 'Tonight’s yard', playDaily)),
+      button(keep.run ? `Continue night ${roman(keep.run.state?.night || 1)}` : 'Begin', go, 'go'),
+      row(keep.run ? button('New run', replace) : '', button(tonight ? `Tonight’s yard, night ${roman(keep.nightly.state?.night || 1)}` : d ? `Tonight’s yard: ${fmt(d.score)}` : 'Tonight’s yard', playDaily)),
       row(button(`Reliquary ${found().length}/${Object.keys(RELICS).length}`, () => reliquary(title)), button('Deeds', () => deeds(title)), button('The dead', () => spirits(title))),
       keep.best ? el('p', {}, `Best ${fmt(keep.best)}, night ${roman(keep.bestNight)}`) : ''));
   $('panel').className = 'title';
@@ -254,6 +286,7 @@ function offer() {
   const none = !s.offer.length;
   if (none) keys.Enter = keys.Space = () => take(null);
   panel(keys, el('h2', {}, 'Dawn'), el('p', {}, none ? 'You already wear every charm there is.' : 'Choose a charm. You keep it until this run ends.'), none ? button('Go on', () => take(null), 'go') : list);
+  settlePanel();
 }
 
 // Best, tonight's yard, and lifetime counts. Safe to call again for the same run: only the new part is added.
@@ -265,7 +298,7 @@ function settle(state, of) {
   if (of.daily && state.score > (keep.daily[of.daily]?.score || 0)) keep.daily = { [of.daily]: { score: state.score, night: state.night } };
   save(keep);
 }
-const record = () => { keep.taught = true; if (s.phase === 'won') keep.wins++; settle(s, run); };
+const record = () => { if (s.phase === 'won') keep.wins++; settle(s, run); };
 
 const tale = () => [
   `GRAVESALT${run.daily ? ' ' + run.daily : ''}`,
@@ -282,15 +315,17 @@ async function share(e) {
 function over() {
   const beat = s.score > run.target, killer = GHOSTS[s.killer];
   const taker = `${killer.boss ? killer.name : `A ${s.killer}`} took you on night ${roman(s.night)}`;
-  const again = () => { const day = run.daily; s = null; day ? playDaily() : fresh(); };
+  const again = () => { run.daily ? playDaily() : fresh(); }, same = () => begin(s.seed);
+  const close = s.boss && killer.boss ? ` ${killer.name} had ${s.boss.hp} of ${s.boss.max} left.` : '';
   panel({ Enter: again, Space: again, KeyR: again, Escape: title },
-    el('h2', {}, beat && run.target ? 'Your best yet' : 'The candles are out'),
+    el('h2', {}, beat && run.target ? 'Your best yet' : 'The dead have you'),
     el('p', { className: 'big' }, fmt(s.score)),
-    el('p', {}, run.target > s.score ? `${taker}, ${fmt(run.target - s.score)} short of your best.` : `${taker}.`),
+    el('p', {}, run.target > s.score ? `${taker}, ${fmt(run.target - s.score)} short of your best.${close}` : `${taker}.${close}`),
     el('p', {}, `${s.banished} laid to rest. Best vigil ×${s.bestMult}. ${Math.round((100 * s.shotsHit) / Math.max(1, s.shotsFired))}% of shots hit.`),
     ...spoils(),
     button('Again', again, 'go'),
-    row(button('Copy result', share), button('Title', title)));
+    row(run.daily ? '' : button('Same yard', same), button('Copy result', share), button('Title', title)));
+  settlePanel();
 }
 
 // What this run earned, and one thing to reach for in the next.
@@ -299,7 +334,7 @@ function spoils() {
   return [
     run.finds.length ? relicRow(run.finds) : '',
     run.deeds.length ? el('p', { className: 'earned' }, `New charm${run.deeds.length > 1 ? 's' : ''} unlocked: ${run.deeds.map((id) => CHARMS[id].name).join(', ')}. From now on you may be offered ${run.deeds.length > 1 ? 'them' : 'it'} at dawn.`) : '',
-    next ? el('p', {}, `Next unlock: ${DEEDS[next].text.toLowerCase()} for the charm ${CHARMS[next].name}.`) : '',
+    next ? el('p', {}, `Next charm: ${CHARMS[next].name}. ${DEEDS[next].text}${DEEDS[next].so ? ` (${DEEDS[next].so({ s, keep })})` : ''}.`) : '',
   ];
 }
 
@@ -310,15 +345,17 @@ function victory() {
     el('p', { className: 'big' }, fmt(s.score)),
     el('p', {}, `The Hollow King is under the ground. ${s.banished} laid to rest, best vigil ×${s.bestMult}.`),
     ...spoils(),
-    button('Keep the vigil', stay, 'go'),
+    button(`Stay for night ${roman(s.night + 1)}`, stay, 'go'),
     row(button('Copy result', share), button('Title', title)));
+  settlePanel();
 }
 
 function paused() {
   const back = s.phase === 'charm' ? offer : () => { closePanel(); controls.drop(); };
   const charms = Object.entries(s.charms);
   panel({ Escape: back, Enter: back, Space: back, KeyP: back }, el('h2', {}, 'Night ' + roman(s.night)),
-    charms.length ? el('dl', {}, ...charms.flatMap(([id, n]) => [el('dt', {}, CHARMS[id].name + (n > 1 ? ` ${roman(n)}` : '')), el('dd', {}, CHARMS[id].text)])) : el('p', {}, 'Arrows or swipe to run. Space or tap to fire.'),
+    charms.length ? el('dl', {}, ...charms.flatMap(([id, n]) => [el('dt', {}, CHARMS[id].name + (n > 1 ? ` ${roman(n)}` : '')), el('dd', {}, CHARMS[id].text)])) : '',
+    el('p', {}, 'Arrows or swipe to run. Space or tap to fire.'),
     button('Back to the yard', back, 'go'),
     row(button('The dead', () => spirits(paused)), button('Deeds', () => deeds(paused)), button('Title', title)));
 }
@@ -373,6 +410,7 @@ showMute();
 
 function command(code, e) {
   if (code === 'KeyM') { mute(); return true; }
+  if ($('panel').inert) return Boolean(panelKeys[code]);
   if ($('panel').hidden) {
     if ((code !== 'Escape' && code !== 'KeyP') || !canPause()) return false;
     paused();

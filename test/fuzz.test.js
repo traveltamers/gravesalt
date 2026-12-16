@@ -22,7 +22,7 @@ test('fuzz: 60 chaotic runs keep every creature on the board and every count hon
       tick(s, input);
       if (i % 10) continue;
       const where = `seed ${seed} night ${s.night} tick ${i}`;
-      assert.equal(s.left, s.grain.filter(Boolean).length, `grain count, ${where}`);
+      assert.equal(s.left, s.grain.filter((g) => g && g !== 2).length, `grain count, ${where}`);
       assert.ok(!s.wall[s.player.c], `keeper in a hedge, ${where}`);
       assert.ok(s.hunters.every((g) => !s.wall[g.c] && g.hp > 0), `hunter, ${where}`);
       assert.ok(s.ammo >= 0 && Number.isFinite(s.score), `sums, ${where}`);

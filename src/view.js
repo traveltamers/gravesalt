@@ -24,6 +24,7 @@ export class View {
     this.floats = [];
     this.rings = [];
     this.bolts = [];
+    this.banner = null;
     this.shake = 0;
     this.red = 0;
     this.kick = 0;
@@ -90,6 +91,7 @@ export class View {
     this.drawLight(s, now);
     this.drawParts(now, dt);
     this.drawFloats(now);
+    if (this.banner) this.drawBanner();
     g.restore();
     this.drawPain(s, now, dt);
   }
@@ -175,7 +177,9 @@ export class View {
 
   drawGrain(s, now) {
     const { g, u } = this;
+    const few = s.left <= 6 && !s.boss; // the last few grains call out, so nobody has to hunt for them
     for (let c = 0; c < N; c++) {
+      if (few && (s.grain[c] === 1 || s.grain[c] > 2)) this.glow(this.px(xOf(c)), this.px(yOf(c)), u * (0.8 + 0.25 * Math.sin(now * 6)), 'rgba(255,248,230,.6)');
       if (s.grain[c] === 2) { this.drawCandle(this.px(xOf(c)), this.px(yOf(c)), now + c); continue; }
       if (!s.grain[c]) continue;
       if (s.grain[c] > 2) { this.drawStrange(s.grain[c], this.px(xOf(c)), this.px(yOf(c)), now + c); continue; }
@@ -276,11 +280,11 @@ export class View {
     const { g, u } = this, b = s.boss, x = this.px(b.x), y = this.px(b.y);
     this.glow(x, y, u * 3, 'rgba(183,154,224,.22)');
     drawGhost(g, b.type, x, y, u * 2.15, now, { white: b.flash > 0, awake: true });
-    const w = u * 3, p = b.hp / b.max;
+    const w = u * 3, p = b.hp / b.max, bx = Math.min(Math.max(x, w / 2 + u * 0.2), this.canvas.width - w / 2 - u * 0.2), by = Math.min(y + u * 1.42, this.canvas.height - u * 0.4);
     g.fillStyle = '#05090bcc';
-    g.fillRect(x - w / 2 - u * 0.06, y + u * 1.42, w + u * 0.12, u * 0.26);
+    g.fillRect(bx - w / 2 - u * 0.06, by, w + u * 0.12, u * 0.26);
     g.fillStyle = '#f2a541';
-    g.fillRect(x - w / 2, y + u * 1.48, w * p, u * 0.14);
+    g.fillRect(bx - w / 2, by + u * 0.06, w * p, u * 0.14);
   }
 
   drawKeeperAt(s, now, dt) {
@@ -403,6 +407,21 @@ export class View {
     g.globalAlpha = 1;
   }
 
+  drawBanner() {
+    const { g, u } = this, x = this.canvas.width / 2, y = this.px(7.4);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.lineJoin = 'round';
+    g.strokeStyle = '#0a0f12';
+    for (const [text, size, at, color] of [[this.banner.title, 2.5, y, '#ece5d3'], [this.banner.sub, 0.85, y + u * 1.75, '#f2a541']]) {
+      g.font = `${size * u}px "Fell SC"`;
+      g.lineWidth = u * 0.35;
+      g.strokeText(text, x, at);
+      g.fillStyle = color;
+      g.fillText(text, x, at);
+    }
+  }
+
   drawPain(s, now, dt) {
     const { g } = this, { width: w, height: h } = this.canvas;
     const dread = s.hp === 1 && s.phase === 'play' ? 0.22 + 0.12 * Math.sin(now * 6.6) : 0, red = Math.max(this.red, dread);
@@ -467,7 +486,7 @@ const REACT = {
   breath(e) { this.ring(e.x, e.y, 3.5, '#bfe9f5'); },
   toll() { this.ring(8, 9, 14, '#f2a541'); this.jolt(0.5); },
   bossDown(e) { for (const r of [3, 6, 10]) this.ring(e.x, e.y, r, '#f2a541'); this.burst(e.x, e.y, 120, HUE[e.ghost], 10, 1.6); this.jolt(0.9); },
-  extra(e, s) { const [x, y] = at(s.player); this.say('a candle for you', x, y, 0.6, '#f2a541'); },
+  extra(e, s) { const [x, y] = at(s.player); this.say('an extra life', x, y, 0.6, '#f2a541'); },
   caught(e, s) { const [x, y] = at(s.player); this.red = 1; this.jolt(0.7); this.burst(x, y, 44, '#d8503f', 7); this.ring(x, y, 4, '#d8503f'); },
   dawn() { this.ring(8, 9, 16, '#fff3d0'); },
 };

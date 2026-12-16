@@ -34,6 +34,8 @@ export function newRun(seed, deck = Object.keys(CHARMS)) {
   return s;
 }
 
+const isSalt = (g) => g === 1 || g > 2; // everything but the corner candles has to be gathered
+
 function startNight(s) {
   s.night++;
   s.wall = growMaze(s);
@@ -41,7 +43,7 @@ function startNight(s) {
   for (const c of CANDLES) s.grain[c] = 2;
   s.grain[START] = 0;
   scatterStrange(s);
-  s.left = s.grain.filter(Boolean).length;
+  s.left = s.grain.filter(isSalt).length;
   s.total = s.left;
   s.hunters = [];
   s.dreads = [];
@@ -54,6 +56,7 @@ function startNight(s) {
   s.time = 0;
   s.hurtTonight = false;
   s.late = false;
+  s.sweep = 0;
   s.ammo = Math.max(s.ammo, 6);
   cast(s).forEach((type, i) => bury(s, type, i * (s.night === 1 ? 14 : 1.5) + rand(s))); // the first night begins gently
   const big = bossFor(s.night) ? 1 : Math.min(1 + Math.floor(s.night / 2), 5);
@@ -142,7 +145,7 @@ function take(s, c, ev) {
   const what = s.grain[c];
   if (!what) return;
   s.grain[c] = 0;
-  s.left--;
+  if (what !== 2) s.left--;
   if (what === 2) {
     s.score += 50;
     s.fear = fearMax(s);
@@ -458,6 +461,8 @@ function fellBoss(s, b, ev) {
   spill(s, b.x, b.y, 16);
   burstAll(s, ev);
   s.graves = [];
+  s.sweep = 3; // a moment to gather the souls, then dawn, however much salt is left
+  s.player.safe = 4;
   ev.push({ type: 'bossDown', x: b.x, y: b.y, ghost: b.type });
 }
 
@@ -604,17 +609,21 @@ export function tick(s, input) {
   if (s.fear > 0 && (s.fear -= DT) <= 0) { s.fear = 0; ev.push({ type: 'fearOver' }); }
   if (s.vigil > 0 && (s.vigil -= DT) <= 0) { s.vigil = 0; s.chain = 0; ev.push({ type: 'vigilOver' }); }
   if (s.extras < EXTRA.length && s.score >= EXTRA[s.extras]) { s.extras++; s.hp++; ev.push({ type: 'extra' }); }
+  if (s.sweep > 0 && (s.sweep -= DT) <= 0) s.left = 0;
   if (s.left <= 0 && !s.boss) endNight(s, ev);
   return ev;
 }
 
+// A corner candle left unlit is worth something at dawn, so lighting one is a choice.
 function endNight(s, ev) {
-  const bonus = 200 * s.night + (s.hurtTonight ? 0 : 500) + 10 * s.ammo;
+  const unlit = s.grain.filter((g) => g === 2).length;
+  const bonus = 200 * s.night + (s.hurtTonight ? 0 : 500) + 10 * s.ammo + 250 * unlit;
+  s.grain = s.grain.map(() => 0);
   s.score += bonus;
   s.phase = 'clear';
   s.clock = 1.6;
   s.shots = [];
-  ev.push({ type: 'dawn', night: s.night, bonus, unhurt: !s.hurtTonight });
+  ev.push({ type: 'dawn', night: s.night, bonus, unlit, unhurt: !s.hurtTonight });
 }
 
 function passOn(s, ev) {
