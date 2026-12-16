@@ -198,3 +198,19 @@ test('a night that drags on quickens the dead until they outrun you', () => {
   };
   assert.ok(pace(400) > pace(30) * 1.5);
 });
+
+test('no phase ever changes in silence, or the page would never know to open a panel', () => {
+  for (const night of [1, 10]) {
+    const s = lane();
+    Object.assign(s, { night, left: 1, boss: null });
+    s.grain[cell(9, 9)] = 1;
+    const passed = [];
+    for (let t = 0; t < 5; t += DT) {
+      const was = s.phase, ev = tick(s, { dir: RIGHT, fire: false });
+      if (s.phase === was) continue;
+      passed.push(s.phase);
+      assert.ok(ev.length, `${was} became ${s.phase} with no event`);
+    }
+    assert.deepEqual(passed, ['clear', night === 10 ? 'won' : 'charm']);
+  }
+});

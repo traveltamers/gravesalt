@@ -553,6 +553,7 @@ function passOn(s, ev) {
   }
   s.offer = dealCharms(s);
   s.phase = s.night === LAST_NIGHT && !s.endless ? 'won' : 'charm';
+  ev.push({ type: s.phase }); // the page opens its panels on events, so every change of phase has one
 }
 
 function dealCharms(s) {
