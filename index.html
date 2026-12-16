@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0d1418">
+<meta name="description" content="Ghosts can't cross salt. Draw the circle. A turn-based graveyard game you can learn in ten seconds.">
+<title>GRAVESALT</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app">
+  <header id="hud">
+    <div class="left"><span id="night"></span><span id="quota"></span></div>
+    <div id="score" aria-live="off">0</div>
+    <div id="candles"></div>
+  </header>
+  <div id="stage">
+    <canvas id="yard" aria-label="The graveyard"></canvas>
+    <p id="whisper" role="status"></p>
+  </div>
+  <footer id="foot">
+    <div id="vigil"><i></i><b></b></div>
+    <div id="worn"></div>
+    <nav><button id="b-wait" type="button">Wait</button><button id="b-help" type="button">Spirits</button><button id="b-mute" type="button">Sound</button></nav>
+  </footer>
+  <section id="panel" hidden></section>
+</main>
+<noscript>GRAVESALT needs JavaScript.</noscript>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

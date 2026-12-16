@@ -1,0 +1,59 @@
+@font-face { font-family: Fell; src: url(fonts/IMFeENrm28P.ttf); font-display: block; }
+@font-face { font-family: Fell; font-style: italic; src: url(fonts/IMFeENit28P.ttf); font-display: block; }
+@font-face { font-family: "Fell SC"; src: url(fonts/IMFeENsc28P.ttf); font-display: block; }
+/* Fell's old-style 10 reads as IO, so numerals come from Averia. */
+@font-face { font-family: Fell; src: url(fonts/AveriaSerifLibre-Regular.ttf); unicode-range: U+30-39, U+2B, U+D7; font-display: block; }
+@font-face { font-family: "Fell SC"; src: url(fonts/AveriaSerifLibre-Regular.ttf); unicode-range: U+30-39, U+2B, U+D7; font-display: block; }
+:root { --ink: #0d1418; --soil: #16211f; --bone: #ece5d3; --dim: #9aa39a; --flame: #f2a541; --blood: #d8503f; }
+* { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; background: var(--ink); color: var(--bone); overflow: hidden; overscroll-behavior: none; }
+body { font: 18px/1.35 Fell, Georgia, serif; touch-action: none; user-select: none; -webkit-user-select: none; }
+#app { height: 100dvh; max-width: 760px; margin: 0 auto; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; position: relative;
+  padding: max(10px, env(safe-area-inset-top)) 12px max(10px, env(safe-area-inset-bottom)); }
+#hud { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; min-height: 52px; }
+#hud .left { display: flex; flex-direction: column; line-height: 1.15; }
+#night { font-family: "Fell SC"; font-size: 20px; }
+#quota { color: var(--dim); font-size: 16px; }
+#score { font-size: 40px; line-height: 1; font-variant-numeric: lining-nums tabular-nums; }
+#score.bump { animation: bump .28s ease-out; }
+@keyframes bump { 35% { transform: scale(1.22); color: var(--flame); } }
+#candles { justify-self: end; display: flex; gap: 5px; }
+#candles svg { width: 15px; height: 36px; }
+#stage { position: relative; display: grid; place-items: center; min-height: 0; }
+#yard { display: block; touch-action: none; }
+#whisper { position: absolute; left: 0; right: 0; bottom: 3%; text-align: center; font-style: italic; font-size: 21px; pointer-events: none; opacity: 0; transition: opacity .35s; text-shadow: 0 0 10px var(--ink), 0 0 4px var(--ink), 0 1px 2px var(--ink); }
+#whisper.on { opacity: 1; }
+#foot { display: grid; gap: 8px; min-height: 84px; }
+#vigil { height: 22px; position: relative; display: flex; align-items: center; gap: 10px; visibility: hidden; }
+#vigil.on { visibility: visible; }
+#vigil i { flex: 1; height: 3px; background: linear-gradient(90deg, var(--flame) var(--left, 0%), #2a3835 var(--left, 0%)); }
+#vigil b { font-weight: normal; color: var(--flame); min-width: 92px; text-align: right; }
+#worn { position: absolute; }
+#foot nav { display: flex; justify-content: space-between; align-items: center; }
+button { font: inherit; color: var(--bone); background: none; border: 0; cursor: pointer; min-height: 44px; padding: 4px 12px; touch-action: manipulation; }
+#foot button { color: var(--dim); }
+button:hover, button:focus-visible { color: var(--flame) !important; outline: none; }
+button:focus-visible { text-decoration: underline; text-underline-offset: 5px; }
+#panel { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 20px; text-align: center; overflow-y: auto; touch-action: pan-y;
+  background: radial-gradient(ellipse at center, #0d1418f2 45%, #0d1418c4); animation: rise .3s ease-out; }
+#panel[hidden] { display: none; }
+@keyframes rise { from { opacity: 0; } }
+#panel h1 { font: 400 clamp(52px, 15vw, 104px)/.95 "Fell SC"; }
+#panel h2 { font: 400 38px/1.05 "Fell SC"; }
+#panel p { max-width: 34ch; color: var(--dim); }
+#panel .big { font-size: 64px; line-height: 1; color: var(--bone); }
+#panel .go { font-size: 26px; color: var(--flame); padding: 8px 22px; }
+#panel .row { display: flex; gap: 6px 18px; flex-wrap: wrap; justify-content: center; }
+.charms { display: grid; gap: 10px; width: min(420px, 86vw); }
+.charms button { display: grid; grid-template-columns: 34px 1fr; column-gap: 12px; text-align: left; padding: 12px 14px; background: #1a2725; border: 1px solid #31433f; border-radius: 3px; }
+.charms button kbd { grid-row: span 2; align-self: center; font: 28px/1 "Fell SC"; color: var(--flame); text-align: center; }
+.charms button strong { font: 400 23px/1.1 "Fell SC"; }
+.charms button span { color: var(--dim); font-size: 17px; }
+.charms button:hover, .charms button:focus-visible { border-color: var(--flame); text-decoration: none; }
+.spirits { display: grid; gap: 12px; text-align: left; width: min(440px, 86vw); }
+.spirits li { list-style: none; display: grid; grid-template-columns: 48px 1fr; gap: 14px; align-items: center; line-height: 1.2; }
+.spirits ul { padding: 0; }
+.spirits strong { font: 400 21px/1 "Fell SC"; display: block; }
+.spirits span { color: var(--dim); }
+@media (max-height: 620px) { #foot { min-height: 60px; gap: 2px; } #score { font-size: 32px; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
