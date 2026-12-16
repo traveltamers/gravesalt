@@ -81,7 +81,7 @@ export class View {
     for (const h of s.hunters) this.drawHunter(s, h, now);
     this.drawKeeperAt(s, now, dt);
     this.drawShots(s);
-    for (const d of s.dreads) this.twice(d.x, d.r, (x) => drawDread(g, d, x, this.px(d.y), u, now, s.fear > 0));
+    for (const d of s.dreads) this.twice(d.x, d.r, (x) => drawDread(g, d, x, this.px(d.y), u, now, this.harmless(s, now)));
     if (s.boss) this.drawBoss(s, now);
     this.drawSouls(s, now);
     this.drawLight(s, now);
@@ -229,11 +229,14 @@ export class View {
     });
   }
 
+  // Lit while they cannot hurt you; for the last two seconds their true colours gutter through.
+  // Bosses are never harmless, so they never light up.
+  harmless(s, now) { return s.fear > 0 && (s.fear > 2 || Math.sin(now * 18) > 0); }
+
   drawHunter(s, h, now) {
     const { g, u } = this, [x, y] = at(h);
-    const scared = s.fear > 0, ending = scared && s.fear < 2 && Math.sin(now * 18) > 0;
     this.twice(x, 0.6, (sx) => drawGhost(g, h.type, sx, this.px(y - 0.08), u * 1.22, now, {
-      seed: h.id, flip: h.dir === 3, white: h.flash > 0 || ending, tint: scared ? '#5f7fd6' : null, scared, awake: h.awake || h.type !== 'watcher', dir: h.dir,
+      seed: h.id, flip: h.dir === 3, white: h.flash > 0, lit: this.harmless(s, now), awake: h.awake || h.type !== 'watcher', dir: h.dir,
     }));
     if (h.hp > 1 || h.type === 'gnawer') this.pips(x, y + 0.5, h.hp, '#ece5d3');
   }
@@ -247,7 +250,7 @@ export class View {
   drawBoss(s, now) {
     const { g, u } = this, b = s.boss, x = this.px(b.x), y = this.px(b.y);
     this.glow(x, y, u * 3, 'rgba(183,154,224,.22)');
-    drawGhost(g, b.type, x, y, u * 2.15, now, { white: b.flash > 0, tint: s.fear > 0 ? '#5f7fd6' : null, awake: true });
+    drawGhost(g, b.type, x, y, u * 2.15, now, { white: b.flash > 0, awake: true });
     const w = u * 3, p = b.hp / b.max;
     g.fillStyle = '#05090bcc';
     g.fillRect(x - w / 2 - u * 0.06, y + u * 1.42, w + u * 0.12, u * 0.26);
@@ -397,7 +400,7 @@ const REACT = {
     this.burst(e.x, e.y, 8, '#ffffff', 4);
     this.ring(e.x, e.y, big ? 2.6 : 1.5, color);
     this.jolt(big ? 0.34 : 0.18);
-    this.say(e.points.toLocaleString('en'), e.x, e.y, Math.min(1.3, 0.62 + e.mult * 0.06 + (e.devoured || 0) * 0.1), e.devoured ? '#8fb0ff' : '#fff3d0');
+    this.say(e.points.toLocaleString('en'), e.x, e.y, Math.min(1.3, 0.62 + e.mult * 0.06 + (e.devoured || 0) * 0.1), e.devoured ? '#ffd07a' : '#fff3d0');
   },
   soul(e) { this.burst(e.x, e.y, 5, '#7ae8aa', 2.4, 0.7); },
   relic(e) {

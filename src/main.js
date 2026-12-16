@@ -387,6 +387,7 @@ function playDemo(dt) {
 }
 
 function frame(ms) {
+  requestAnimationFrame(frame); // first, so one bad frame cannot stop the rest
   const now = ms / 1000, dt = Math.min(0.1, now - lastFrame);
   lastFrame = now;
   if (demo) playDemo(dt);
@@ -397,7 +398,6 @@ function frame(ms) {
     audio.setMood({ playing: running() && s.phase === 'play', rush: 1 - s.left / s.total, fear: s.fear > 0, boss: Boolean(s.boss), last: s.hp === 1, mult: multOf(s) });
   } else audio.setMood({ playing: false });
   if (scene) view.draw(scene, now, freeze > 0 ? 0 : dt);
-  requestAnimationFrame(frame);
 }
 
 await document.fonts.ready;

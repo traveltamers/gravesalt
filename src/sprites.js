@@ -4,6 +4,8 @@ export const HUE = {
   twin: '#e39bc0', watcher: '#e8c95a', sexton: '#b79ae0', king: '#f4f0e2', dread: '#7fc4d8',
 };
 
+const LIT = '#ffd07a';
+
 function sheet(g, w, h, wave, t) {
   g.beginPath();
   g.moveTo(-w, h);
@@ -78,25 +80,33 @@ const DRAW = {
 
 export function drawGhost(g, type, x, y, size, t, o = {}) {
   g.save();
-  g.translate(x + (o.scared ? Math.sin(t * 30 + o.seed) * size * 0.02 : 0), y + (o.still ? 0 : Math.sin(t * 4 + (o.seed || 0)) * size * 0.03));
+  g.translate(x + (o.lit ? Math.sin(t * 30 + o.seed) * size * 0.02 : 0), y + (o.still ? 0 : Math.sin(t * 4 + (o.seed || 0)) * size * 0.03));
   g.scale(size, size);
-  g.fillStyle = o.white ? '#ffffff' : o.tint || HUE[type];
+  if (o.lit) { // candlelight shines through the harmless dead
+    const glow = g.createRadialGradient(0, 0, 0, 0, 0, 0.62);
+    glow.addColorStop(0, 'rgba(242,165,65,.7)');
+    glow.addColorStop(1, 'rgba(242,165,65,0)');
+    g.fillStyle = glow;
+    g.fillRect(-0.62, -0.62, 1.24, 1.24);
+    g.globalAlpha = 0.88;
+  }
+  g.fillStyle = o.white ? '#ffffff' : o.lit ? LIT : HUE[type];
   DRAW[type](g, t + (o.seed || 0), o);
   g.restore();
 }
 
 // A dread is a lump of grave mist, slowly turning, with too many faces in it.
-export function drawDread(g, d, x, y, u, t, scared) {
+export function drawDread(g, d, x, y, u, t, lit) {
   const r = d.r * u * 1.12, turn = t * (0.5 + 0.25 * (4 - d.size)) * (d.id % 2 ? 1 : -1), lumps = 7 + d.size * 2;
   g.save();
   g.translate(x, y);
   const body = g.createRadialGradient(0, 0, r * 0.1, 0, 0, r);
-  const [inner, outer] = scared ? ['rgba(70,96,170,.95)', 'rgba(95,127,214,.75)'] : ['rgba(30,62,76,.95)', 'rgba(127,196,216,.72)'];
+  const [inner, outer] = lit ? ['rgba(255,208,122,.62)', 'rgba(190,104,34,.4)'] : ['rgba(30,62,76,.95)', 'rgba(127,196,216,.72)'];
   body.addColorStop(0, inner);
   body.addColorStop(0.72, inner);
   body.addColorStop(1, outer);
   g.fillStyle = d.flash > 0 ? '#ffffff' : body;
-  g.strokeStyle = scared ? '#a9bdf2' : '#c9eef7';
+  g.strokeStyle = lit ? LIT : '#c9eef7';
   g.lineWidth = u * 0.05;
   g.lineJoin = 'round';
   g.beginPath();
@@ -108,16 +118,21 @@ export function drawDread(g, d, x, y, u, t, scared) {
   g.fill();
   g.stroke();
   const faces = d.size === 3 ? [[0, -0.06, 0.5], [-0.5, 0.34, 0.3], [0.5, 0.3, 0.27], [0.36, -0.52, 0.22]] : d.size === 2 ? [[0, 0, 0.6], [0.48, 0.34, 0.28]] : [[0, 0, 0.8]];
-  for (const [fx, fy, k] of faces) face(g, fx * r, fy * r, k * r, scared);
+  for (const [fx, fy, k] of faces) face(g, fx * r, fy * r, k * r, lit);
   g.restore();
 }
 
-function face(g, x, y, k, scared) {
+function face(g, x, y, k, lit) {
   g.fillStyle = '#0a1216';
+  if (lit) { // wide eyed
+    for (const side of [-1, 1]) dot(g, x + side * k * 0.34, y - k * 0.14, k * 0.24);
+    g.fillStyle = LIT;
+    for (const side of [-1, 1]) dot(g, x + side * k * 0.34, y - k * 0.2, k * 0.08);
+    return;
+  }
   dot(g, x - k * 0.34, y - k * 0.14, k * 0.17, k * 0.28);
   dot(g, x + k * 0.34, y - k * 0.14, k * 0.17, k * 0.28);
-  if (scared) { g.strokeStyle = '#0a1216'; g.lineWidth = k * 0.1; g.beginPath(); for (let i = 0; i < 5; i++) g.lineTo(x + (i - 2) * k * 0.2, y + k * (0.5 + (i % 2) * 0.14)); g.stroke(); }
-  else dot(g, x, y + k * 0.5, k * 0.2, k * 0.27);
+  dot(g, x, y + k * 0.5, k * 0.2, k * 0.27);
 }
 
 const COAT = '#8a5230', HAT = '#2c2018', BAND = '#c2452f', SKIN = '#eec9a0';
