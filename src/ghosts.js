@@ -15,14 +15,17 @@ export const GHOSTS = {
 
 const queue = new Int16Array(N), field = new Int16Array(N);
 
-// Steps from every cell to `goal`, walking only where a ghost can walk.
+// Steps to `goal` from every cell, walking only where a ghost can walk. Stops once every ghost
+// is reached: the neighbours a ghost might step to are nearer, so they are already filled in.
 export function distanceField(s, goal) {
   const d = field.fill(-1); // reused: valid until the next call
-  let head = 0, tail = 0;
+  let head = 0, tail = 0, unmet = s.ghosts.length;
   d[goal] = 0;
   queue[tail++] = goal;
   while (head < tail) {
     const c = queue[head++];
+    for (const g of s.ghosts) if (g.c === c) unmet--;
+    if (!unmet) break;
     for (const n of NEXT[c]) {
       if (n < 0 || d[n] >= 0 || s.stone[n] || s.saltAt[n]) continue;
       d[n] = d[c] + 1;

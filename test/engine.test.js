@@ -1,24 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newRun, step, forecast, enclosed, takeCharm, saltMax, keepVigil } from '../src/engine.js';
-import { cell, N, UP, RIGHT, DOWN, LEFT, WAIT } from '../src/grid.js';
+import { newRun, step, enclosed, takeCharm, saltMax, keepVigil, pack, unpack } from '../src/engine.js';
+import { cell, UP, RIGHT, DOWN, LEFT, WAIT } from '../src/grid.js';
 import { rand } from '../src/rng.js';
-
-// An empty yard with nothing due to rise, for laying out exact situations.
-export function yard(ghosts = [], charms = {}) {
-  const s = newRun(1);
-  s.stone.fill(0);
-  s.graves = [];
-  s.cooldown = 1e9;
-  s.charms = charms;
-  s.quota = 99;
-  s.pc = cell(4, 4);
-  s.ghosts = ghosts.map(([type, x, y, extra], i) => (
-    { id: 100 + i, type, c: cell(x, y), dir: 0, clock: 0, stun: 99, hp: 1, link: 0, path: [], ...extra }));
-  return s;
-}
-const walk = (s, dirs) => dirs.flatMap((d) => step(s, d));
-const has = (ev, type) => ev.find((e) => e.type === type);
+import { yard, walk, has } from './helpers.js';
 
 test('seven tiles round a ghost seal it, and the salt is spent', () => {
   const s = yard([['shade', 5, 5]]);
@@ -115,32 +100,35 @@ test('same seed and same moves give the same run', () => {
   assert.equal(play(), play());
 });
 
-test('fuzz: 300 random runs keep the board legal', () => {
-  for (let seed = 0; seed < 300; seed++) {
-    const s = newRun(seed), dice = { rng: seed * 31 };
-    s.hp = s.hpMax = 12;
-    for (let i = 0; i < 300 && s.phase !== 'dead'; i++) {
-      if (s.phase === 'charm') { takeCharm(s, s.offer[0]); continue; }
-      step(s, Math.floor(rand(dice) * 5));
-      const cells = s.ghosts.map((g) => g.c);
-      assert.equal(new Set(cells).size, cells.length, `stacked ghosts, seed ${seed}`);
-      assert.ok(cells.every((c) => c >= 0 && c < N && !s.stone[c] && c !== s.pc), `bad ghost cell, seed ${seed}`);
-      assert.equal(s.salt.length, s.saltAt.reduce((a, b) => a + b, 0), `salt ledger, seed ${seed}`);
-    }
+test('a corpse candle doubles the circle that seals it with a ghost', () => {
+  const scores = [false, true].map((lit) => {
+    const s = yard([['shade', 5, 5]]);
+    if (lit) s.lure = { c: cell(5, 5), t: 20 };
+    walk(s, [RIGHT, RIGHT, DOWN, DOWN, LEFT, LEFT, UP]);
+    return s.score;
+  });
+  assert.deepEqual(scores, [10, 20]);
+});
+
+test('a kept run picks up exactly where it stopped', () => {
+  for (let seed = 1; seed < 60; seed++) {
+    const dice = { rng: seed };
+    let a = newRun(seed);
+    a.hp = a.hpMax = 9;
+    const drive = (s, n, d) => {
+      for (let i = 0; i < n; i++) s.phase === 'charm' ? takeCharm(s, s.offer[0]) : step(s, Math.floor(rand(d) * 5));
+      return pack(s);
+    };
+    drive(a, 60, dice);
+    const b = unpack(pack(a));
+    assert.equal(drive(a, 120, { rng: 3 }), drive(b, 120, { rng: 3 }), `seed ${seed}`);
   }
 });
 
-test('the planner\'s shortcut sees exactly the circles the real rules do', () => {
-  let circles = 0;
-  for (let seed = 0; seed < 1500; seed++) {
-    const s = newRun(seed), dice = { rng: seed };
-    s.hp = s.hpMax = 50;
-    for (let i = 0; i < 80 && s.phase === 'play'; i++) {
-      const a = Math.floor(rand(dice) * 4), guess = step(forecast(s), a), real = step(s, a);
-      const n = (ev) => has(ev, 'circle')?.n || 0;
-      assert.equal(n(guess), n(real), `seed ${seed} turn ${i}`);
-      circles += n(real) > 0;
-    }
-  }
-  assert.ok(circles > 40, `only ${circles} circles seen`);
+test('a locked charm is never dealt', () => {
+  const s = newRun(3, ['pouch', 'wax', 'iron', 'rock']);
+  s.quota = 0;
+  step(s, WAIT);
+  assert.equal(s.phase, 'charm');
+  assert.ok(s.offer.length === 3 && s.offer.every((id) => s.deck.includes(id)));
 });

@@ -1,12 +1,13 @@
-// Players for measuring balance. They see only what a person sees: the board, the announced
+// Players for measuring balance, and for the title screen. They see only what a person sees: the board, the announced
 // moves and the graves already glowing. forecast() hides future spawns from them.
-import { step, forecast, canMove, takeCharm, saltMax } from '../src/engine.js';
-import { NEXT, dist } from '../src/grid.js';
-import { rand } from '../src/rng.js';
+import { step, forecast, canMove, takeCharm, saltMax } from './engine.js';
+import { NEXT, dist } from './grid.js';
+import { rand } from './rng.js';
 
 export const SKILL = {
   novice: { depth: 5, width: 10, blunder: 0.12, greed: 0.2, commit: 1 },
   decent: { depth: 8, width: 26, blunder: 0.03, greed: 0.6, commit: 2 },
+  demo: { depth: 7, width: 12, blunder: 0, greed: 1, commit: 1 },
   expert: { depth: 11, width: 36, blunder: 0, greed: 1, commit: 3 },
 };
 const LIKES = ['pouch', 'brine', 'echo', 'iron', 'wax', 'veil', 'tallow', 'rock', 'wound', 'bell', 'fence', 'seal', 'tithe', 'rosary', 'lone', 'still'];
@@ -27,6 +28,16 @@ function value(s, base, k) {
   return v + Math.min(s.salt.length, saltMax(s)) * 0.15;
 }
 
+// Two 26-bit hashes side by side: the same board reached by different routes is searched once.
+function fingerprint(s) {
+  let a = s.pc + 1, b = s.ghosts.length + 7;
+  const mix = (n) => { a = (Math.imul(a, 31) + n + 1) | 0; b = Math.imul(b ^ (n + 1), 16777619); };
+  for (const c of s.salt) mix(c);
+  mix(200);
+  for (const g of s.ghosts) mix(g.c);
+  return (a & 0x3ffffff) * 0x4000000 + (b & 0x3ffffff);
+}
+
 export function plan(s, k) {
   let beam = [{ s: forecast(s), moves: [], v: 0 }], best = null;
   for (let d = 0; d < k.depth; d++) {
@@ -40,7 +51,7 @@ export function plan(s, k) {
         const v = value(t, s, k) - d * 0.8;
         const entry = { s: t, moves: [...node.moves, a], v };
         if (!best || v > best.v) best = entry;
-        const key = `${t.pc}|${t.salt.join()}|${t.ghosts.map((g) => g.c).join()}`;
+        const key = fingerprint(t);
         if (!next.has(key) || next.get(key).v < v) next.set(key, entry);
       }
     }

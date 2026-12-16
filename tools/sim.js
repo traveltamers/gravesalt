@@ -3,7 +3,7 @@
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import { newRun } from '../src/engine.js';
-import { SKILL, playOut } from './bot.js';
+import { SKILL, playOut } from '../src/bot.js';
 
 if (isMainThread) await main(); else work();
 

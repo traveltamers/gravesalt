@@ -90,6 +90,7 @@ export class View {
     if (this.shake > 0.004 && !this.calm) g.translate((Math.random() - 0.5) * this.shake * u, (Math.random() - 0.5) * this.shake * u);
     this.shake *= 0.86 ** (dt * 60);
     this.drawGraves(s, now);
+    this.drawLure(s, now);
     this.drawHints(s, now, hints);
     this.drawSalt(s);
     this.drawFlash(now);
@@ -167,6 +168,26 @@ export class View {
       g.globalAlpha = 1;
       this.text(Math.max(1, gr.t), x, y + u * 0.02, u * 0.34, HUE[gr.type]);
     }
+  }
+
+  drawLure(s, now) {
+    if (!s.lure) return;
+    const { g, u } = this, x = this.px(s.lure.c), y = this.py(s.lure.c), last = s.lure.t <= 5 ? 0.45 + 0.55 * Math.sin(now * 14) ** 2 : 1;
+    const glow = g.createRadialGradient(x, y - u * 0.1, 0, x, y - u * 0.1, u * 0.85);
+    glow.addColorStop(0, `rgba(122,232,170,${0.42 * last})`);
+    glow.addColorStop(1, 'rgba(122,232,170,0)');
+    g.fillStyle = glow;
+    g.fillRect(x - u, y - u, 2 * u, 2 * u);
+    g.fillStyle = '#d9e6d2';
+    g.fillRect(x - u * 0.07, y + u * 0.04, u * 0.14, u * 0.28);
+    const sway = Math.sin(now * 8) * 0.03 * u, h = u * (0.3 + 0.03 * Math.sin(now * 13));
+    g.fillStyle = `rgba(122,232,170,${last})`;
+    g.beginPath();
+    g.moveTo(x + sway, y - h);
+    g.quadraticCurveTo(x + u * 0.16, y - u * 0.02, x, y + u * 0.03);
+    g.quadraticCurveTo(x - u * 0.16, y - u * 0.02, x + sway, y - h);
+    g.fill();
+    if (s.lure.t <= 5) this.text(s.lure.t, x + u * 0.3, y + u * 0.25, u * 0.28, '#7ae8aa');
   }
 
   text(t, x, y, size, color) {
@@ -411,7 +432,8 @@ const REACT = {
     this.shake = Math.max(this.shake, 0.06 + 0.045 * Math.min(e.n, 7));
     for (const c of e.ring) this.burst(c, 4, '#fff6dc', 2.4, now);
     this.say(`+${e.points}`, e.inside, e.n > 2 ? 0.95 : 0.7, '#fff3d0', now, -0.55);
-    if (e.n > 1) this.say(PRAISE[Math.min(e.n, 6)], e.inside, 0.46, '#f2a541', now + 0.12, 0.1);
+    const praise = [PRAISE[Math.min(e.n, 6)], e.lure && 'doubled'].filter(Boolean).join(', ');
+    if (praise) this.say(praise, e.inside, 0.46, e.lure ? '#7ae8aa' : '#f2a541', now + 0.12, 0.1);
   },
   bossHit(e, now) { this.burst(e.c, 34, '#f2a541', 5, now); this.shake = 0.4; },
   hurt(e, now) {
@@ -424,6 +446,8 @@ const REACT = {
   heal(e, now) { this.say('a candle is relit', [e.c], 0.46, '#f2a541', now + 0.3, -0.4); },
   rise(e, now) { this.born.set(e.id, now); this.burst(e.c, 12, '#5b6b54', 2.2, now); },
   sealed(e, now) { this.burst(e.c, 14, '#fff6dc', 2.6, now); this.say('sealed', [e.c], 0.46, '#fff3d0', now); },
+  lure(e, now) { this.burst(e.c, 14, '#7ae8aa', 2, now); },
+  snuff(e, now) { this.burst(e.c, 8, '#8fa596', 1.2, now); },
   gnaw(e, now) { this.burst(e.c, 7, '#a9c65a', 1.8, now); },
   bump(e, now) { this.burst(e.c, 4, '#fff6dc', 1.5, now); },
   breath(e, now) { for (let i = 0; i < 24; i++) this.burst(Math.floor(Math.random() * N), 2, '#d8dfe2', 3.5, now); },

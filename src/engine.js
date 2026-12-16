@@ -7,6 +7,7 @@ import { CHARMS, count } from './charms.js';
 export const LAST_NIGHT = 10;
 export const VIGIL = 12;
 const RISE_TURNS = 4;
+const LURE_TURNS = 22;
 
 // When each spirit first walks, and how common it is from then on.
 const ROSTER = [['shade', 1, 10], ['wisp', 2, 6], ['gnawer', 3, 4], ['hound', 4, 5], ['twin', 6, 3], ['watcher', 7, 4]];
@@ -16,13 +17,14 @@ export const vigilMax = (s) => VIGIL + 6 * count(s, 'rosary');
 export const quotaFor = (night) => 3 + night;
 export const bossFor = (night) => (night % 10 === 5 ? 'sexton' : night % 10 === 0 ? 'king' : null);
 
-export function newRun(seed) {
+export function newRun(seed, deck = Object.keys(CHARMS)) {
   const s = {
     seed, rng: seed | 0, night: 0, turn: 0, nightTurn: 0, phase: 'play',
     pc: cell(5, 5), hp: 3, hpMax: 3, score: 0, chain: 0, vigil: 0,
     circles: 0, banished: 0, best: 0, quota: 0, veil: 0,
     stone: new Uint8Array(N), saltAt: new Uint8Array(N), salt: [],
-    ghosts: [], graves: [], unsure: true, cooldown: 0, nextId: 1, charms: {}, offer: [], killer: null,
+    ghosts: [], graves: [], unsure: true, cooldown: 0, nextId: 1, charms: {}, deck, offer: [], killer: null,
+    lure: null, lureWait: 0, hurtTonight: false,
   };
   startNight(s);
   return s;
@@ -32,6 +34,7 @@ export function newRun(seed) {
 export function forecast(s) {
   return {
     ...s, forecast: true, stone: s.stone, saltAt: s.saltAt.slice(), salt: s.salt.slice(),
+    lure: s.lure && { ...s.lure },
     ghosts: s.ghosts.map((g) => ({ ...g, path: g.path.slice() })), graves: s.graves.map((g) => ({ ...g })),
   };
 }
@@ -50,6 +53,9 @@ function startNight(s) {
   s.ghosts = [];
   s.graves = [];
   s.cooldown = 1;
+  s.lure = null;
+  s.lureWait = 8;
+  s.hurtTonight = false;
   s.pc = cell(5, 5);
   placeStones(s, 5 + randInt(s, 4));
   const boss = bossFor(s.night);
@@ -119,6 +125,19 @@ function stir(s, ev) {
     bury(s);
     s.cooldown = Math.max(1, 4 - Math.floor(s.night / 3));
   }
+}
+
+// A corpse candle: a light with nobody under it. Sealed along with a ghost, it doubles the circle.
+function flicker(s, ev) {
+  if (s.lure) {
+    if (s.lure.c === s.pc || --s.lure.t <= 0) { ev.push({ type: 'snuff', c: s.lure.c }); s.lure = null; s.lureWait = 10; }
+    return;
+  }
+  if (s.forecast || s.night < 2 || --s.lureWait > 0) return;
+  const inner = Array.from({ length: N }, (_, c) => c).filter((c) => !NEXT[c].includes(-1) && isFree(s, c) && dist(c, s.pc) >= 2);
+  if (!inner.length) return;
+  s.lure = { c: pick(s, inner), t: LURE_TURNS };
+  ev.push({ type: 'lure', c: s.lure.c });
 }
 
 function think(s) {
@@ -216,8 +235,10 @@ function closeCircle(s, ev) {
   s.vigil = vigilMax(s) + 1;
   s.circles++;
   s.best = Math.max(s.best, caught.length);
-  const points = circleScore(s, caught.length);
-  ev.push({ type: 'circle', inside, ring: s.salt.slice(), n: caught.length, points, chain: s.chain });
+  const lure = Boolean(s.lure) && inside.includes(s.lure.c);
+  const points = circleScore(s, caught.length) * (lure ? 2 : 1);
+  if (lure) { s.lure = null; s.lureWait = 10; }
+  ev.push({ type: 'circle', inside, ring: s.salt.slice(), n: caught.length, points, chain: s.chain, lure });
   for (const g of caught) banish(s, g, caught, ev);
   credit(s, caught.length, points, ev);
   if (caught.length >= (count(s, 'tallow') ? 3 : 4) && s.hp < s.hpMax) {
@@ -299,6 +320,7 @@ function touch(s, g, ev) {
     return;
   }
   s.hp--;
+  s.hurtTonight = true;
   s.chain = 0;
   s.vigil = 0;
   ev.push({ type: 'hurt', c: s.pc, id: g.id, ghost: g.type });
@@ -335,6 +357,7 @@ export function step(s, action) {
   if (s.phase === 'play') {
     if (s.vigil > 0 && --s.vigil === 0) { s.chain = 0; ev.push({ type: 'vigilOver' }); }
     stir(s, ev);
+    flicker(s, ev);
     think(s);
   }
   return ev;
@@ -353,7 +376,7 @@ function endNight(s, ev) {
 }
 
 function dealCharms(s) {
-  const open = Object.keys(CHARMS).filter((id) => count(s, id) < CHARMS[id].max);
+  const open = s.deck.filter((id) => count(s, id) < CHARMS[id].max);
   return shuffle(s, open).slice(0, 3);
 }
 
@@ -372,4 +395,16 @@ export function keepVigil(s) {
   s.phase = 'charm';
   if (!s.offer.length) s.offer = dealCharms(s);
   return true;
+}
+
+// ---------------------------------------------------------------- keeping a run for later
+
+export const pack = (s) => JSON.stringify({ ...s, stone: [...s.stone], saltAt: undefined });
+
+export function unpack(text) {
+  const s = JSON.parse(text);
+  s.stone = Uint8Array.from(s.stone);
+  s.saltAt = new Uint8Array(N);
+  for (const c of s.salt) s.saltAt[c] = 1;
+  return s;
 }

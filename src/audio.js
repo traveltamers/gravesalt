@@ -16,11 +16,39 @@ export function wake() {
   noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
   const d = noise.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  drone();
 }
+
+document.addEventListener('visibilitychange', () => {
+  if (ctx) document.hidden ? ctx.suspend() : ctx.resume();
+});
 
 export function setMuted(m) {
   muted = m;
   if (out) out.gain.setTargetAtTime(m ? 0 : 0.7, ctx.currentTime, 0.02);
+}
+
+// Music: a low breathing drone and the odd distant bell, livelier while a vigil lasts.
+let nextBell = 0, vigil = 0;
+export const setVigil = (chain) => { vigil = chain; };
+function drone() {
+  for (const [f, v] of [[49, 0.05], [49.4, 0.05], [73.5, 0.028], [98.3, 0.012]]) {
+    const o = ctx.createOscillator(), g = ctx.createGain(), lfo = ctx.createOscillator(), depth = ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.value = f;
+    g.gain.value = v;
+    lfo.frequency.value = 0.04 + Math.random() * 0.07;
+    depth.gain.value = v * 0.6;
+    lfo.connect(depth).connect(g.gain);
+    o.connect(g).connect(out);
+    o.start();
+    lfo.start();
+  }
+  setInterval(() => {
+    if (muted || document.hidden || ctx.currentTime < nextBell) return;
+    bell(note([0, 2, 3, 5, 7, 8, 10][Math.floor(Math.random() * 7)]) / (Math.random() < 0.5 ? 2 : 1), 0, 0.022, 3.5);
+    nextBell = ctx.currentTime + (1.2 + Math.random() * 4.5) / (1 + Math.min(vigil, 6) * 0.35);
+  }, 250);
 }
 
 function tone(freq, { at = 0, len = 0.3, vol = 0.15, type = 'sine', to = freq } = {}) {
@@ -68,6 +96,8 @@ const VOICE = {
   hurt: () => { tone(150, { len: 0.5, vol: 0.28, type: 'sawtooth', to: 38 }); hiss({ len: 0.3, vol: 0.2, freq: 500 }); },
   veil: () => { hiss({ len: 0.4, vol: 0.12, freq: 2400 }); bell(note(8), 0, 0.08); },
   heal: () => [7, 9, 12].forEach((n, i) => bell(note(n), 0.25 + i * 0.1, 0.09)),
+  lure: () => { bell(note(10), 0, 0.05, 2); bell(note(13), 0.12, 0.04, 2); },
+  snuff: () => hiss({ len: 0.25, vol: 0.05, freq: 2600 }),
   sealed: () => bell(note(9), 0, 0.09),
   bell: () => bell(131, 0.1, 0.3, 2.6),
   bossHit: () => { tone(70, { len: 0.9, vol: 0.3, type: 'sawtooth', to: 30 }); bell(note(3), 0.1, 0.2, 2); },

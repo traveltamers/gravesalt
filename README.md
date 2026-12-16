@@ -26,7 +26,9 @@ five takes far longer to walk, and they are all coming for you while you walk it
 - A gold tile closes a circle. A red cross costs you a candle.
 - Gravestones count as part of a circle. The fence does not.
 - Circles close together in time build a vigil, which multiplies everything.
+- A corpse candle burns for a while in the open. Seal it along with a ghost and the circle pays double.
 - A circle of four or more relights a candle.
+- Deeds unlock new charms for later runs.
 - Ten nights, two of them led by something worse. Then, if you like, forever.
 
 "Tonight's yard" gives everyone the same graveyard for the day.
@@ -51,7 +53,8 @@ node tools/sim.js 10 45 # bots play 10 games per skill level, at most 45 s
 | `src/view.js`, `src/sprites.js` | Canvas drawing. Every figure is drawn in code. |
 | `src/audio.js` | Every sound, synthesised |
 | `src/input.js`, `src/main.js` | Controls, menus, the game loop |
-| `tools/bot.js`, `tools/sim.js` | Bots of three skill levels, used to balance the game |
+| `src/deeds.js` | Deeds, which unlock charms |
+| `src/bot.js`, `tools/sim.js` | Bots of three skill levels, used to balance the game. One plays behind the title. |
 
 Runs are deterministic: the same seed and the same moves give the same game.
 
