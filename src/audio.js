@@ -29,8 +29,8 @@ export function setMuted(m) {
 }
 
 // Music: a low breathing drone and the odd distant bell, livelier while a vigil lasts.
-let nextBell = 0, vigil = 0;
-export const setVigil = (chain) => { vigil = chain; };
+let nextBell = 0, nextBeat = 0, vigil = 0, last = false;
+export const setMood = (chain, lastCandle) => { vigil = chain; last = lastCandle; };
 function drone() {
   for (const [f, v] of [[49, 0.05], [49.4, 0.05], [73.5, 0.028], [98.3, 0.012]]) {
     const o = ctx.createOscillator(), g = ctx.createGain(), lfo = ctx.createOscillator(), depth = ctx.createGain();
@@ -45,7 +45,13 @@ function drone() {
     lfo.start();
   }
   setInterval(() => {
-    if (muted || document.hidden || ctx.currentTime < nextBell) return;
+    if (muted || document.hidden) return;
+    if (last && ctx.currentTime > nextBeat) { // one candle left: your own heart
+      tone(58, { len: 0.16, vol: 0.2, to: 40 });
+      tone(52, { at: 0.2, len: 0.2, vol: 0.14, to: 36 });
+      nextBeat = ctx.currentTime + 0.95;
+    }
+    if (ctx.currentTime < nextBell) return;
     bell(note([0, 2, 3, 5, 7, 8, 10][Math.floor(Math.random() * 7)]) / (Math.random() < 0.5 ? 2 : 1), 0, 0.022, 3.5);
     nextBell = ctx.currentTime + (1.2 + Math.random() * 4.5) / (1 + Math.min(vigil, 6) * 0.35);
   }, 250);

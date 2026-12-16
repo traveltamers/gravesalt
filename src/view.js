@@ -91,7 +91,7 @@ export class View {
     this.shake *= 0.86 ** (dt * 60);
     this.drawGraves(s, now);
     this.drawLure(s, now);
-    this.drawHints(s, now, hints);
+    this.drawHints(s, now, hints, false);
     this.drawSalt(s);
     this.drawFlash(now);
     this.drawThreads(s, now);
@@ -102,9 +102,10 @@ export class View {
     for (const gh of s.ghosts) this.drawOne(s, gh, now);
     this.drawDying(now);
     this.drawLight(s, kx, ky, now);
+    this.drawHints(s, now, hints, true);
     this.drawParts(now, dt);
     this.drawFloats(now);
-    this.drawPain(dt);
+    this.drawPain(dt, s.hp === 1 && s.phase === 'play' ? 0.2 + 0.14 * Math.sin(now * 6.6) : 0);
   }
 
   paintGround(s) {
@@ -199,26 +200,30 @@ export class View {
     g.fillText(t, x, y);
   }
 
-  drawHints(s, now, hints) {
+  // Promises lie on the ground; dangers are drawn over everything.
+  drawHints(s, now, hints, danger) {
     if (!hints || s.phase !== 'play') return;
     const beat = 0.5 + 0.5 * Math.sin(now * 7);
     hints.forEach((h, dir) => {
       const c = dir === 4 ? s.pc : NEXT[s.pc][dir];
       if (c < 0 || !h) return;
-      if (h.hurt) this.drawCross(c, beat);
-      else if (h.n) this.drawPromise(c, h, beat);
+      if (h.hurt === danger && (h.hurt || h.n)) h.hurt ? this.drawCross(c, beat) : this.drawPromise(c, h, beat);
     });
   }
 
   drawCross(c, beat) {
     const { g, u } = this, x = this.px(c), y = this.py(c), r = u * 0.28;
-    g.strokeStyle = '#d8503f';
     g.lineCap = 'round';
-    g.lineWidth = u * 0.065;
-    g.globalAlpha = 0.65 + 0.3 * beat;
     g.beginPath();
     g.moveTo(x - r, y - r); g.lineTo(x + r, y + r);
     g.moveTo(x + r, y - r); g.lineTo(x - r, y + r);
+    g.globalAlpha = 0.55;
+    g.strokeStyle = '#0d1418';
+    g.lineWidth = u * 0.15;
+    g.stroke();
+    g.globalAlpha = 0.75 + 0.25 * beat;
+    g.strokeStyle = '#ff5a45';
+    g.lineWidth = u * 0.075;
     g.stroke();
     g.globalAlpha = 1;
   }
@@ -405,13 +410,14 @@ export class View {
     g.globalAlpha = 1;
   }
 
-  drawPain(dt) {
+  drawPain(dt, dread) {
     const { g } = this, size = this.canvas.width, mid = size / 2;
     g.setTransform(1, 0, 0, 1, 0, 0);
-    if (this.red < 0.02) return;
+    const red = Math.max(this.red, dread);
+    if (red < 0.02) return;
     const v = g.createRadialGradient(mid, mid, size * 0.25, mid, mid, size * 0.72);
     v.addColorStop(0, 'rgba(216,80,63,0)');
-    v.addColorStop(1, `rgba(216,80,63,${this.red * 0.7})`);
+    v.addColorStop(1, `rgba(216,80,63,${red * 0.7})`);
     g.fillStyle = v;
     g.fillRect(0, 0, size, size);
     this.red *= 0.9 ** (dt * 60);
@@ -431,7 +437,7 @@ const REACT = {
     this.hold = this.calm ? 0 : 0.05 + 0.025 * Math.min(e.n, 6);
     this.shake = Math.max(this.shake, 0.06 + 0.045 * Math.min(e.n, 7));
     for (const c of e.ring) this.burst(c, 4, '#fff6dc', 2.4, now);
-    this.say(`+${e.points}`, e.inside, e.n > 2 ? 0.95 : 0.7, '#fff3d0', now, -0.55);
+    this.say(`+${e.points.toLocaleString('en')}`, e.inside, e.n > 2 ? 0.95 : 0.7, '#fff3d0', now, -0.55);
     const praise = [PRAISE[Math.min(e.n, 6)], e.lure && 'doubled'].filter(Boolean).join(', ');
     if (praise) this.say(praise, e.inside, 0.46, e.lure ? '#7ae8aa' : '#f2a541', now + 0.12, 0.1);
   },

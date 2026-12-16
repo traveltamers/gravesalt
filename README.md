@@ -11,6 +11,8 @@ longer walk out of the shape you have drawn, it is banished.
 One ghost in a circle is worth 10. Five in a circle is worth 150. The ring that holds
 five takes far longer to walk, and they are all coming for you while you walk it.
 
+![A keeper has nearly closed a line of salt around two hounds and a shade](shot.jpg)
+
 ## How to play
 
 | | |

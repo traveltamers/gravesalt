@@ -18,6 +18,7 @@ const el = (tag, props = {}, ...kids) => {
 };
 const NUMERALS = [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
 const roman = (n) => NUMERALS.reduce((o, [v, r]) => { while (n >= v) { o += r; n -= v; } return o; }, '');
+const fmt = (n) => n.toLocaleString('en');
 const today = () => {
   const d = new Date(), two = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
@@ -26,7 +27,7 @@ const today = () => {
 const keep = load();
 const view = new View($('yard'));
 let s = newRun(Date.now() & 0x7fffffff);
-let hints = null, busyUntil = 0, daily = null, target = 0, lastFrame = 0, shownScore = 0, panelKeys = {}, newDeeds = [], demo = null;
+let hints = null, busyUntil = 0, daily = null, target = 0, lastFrame = 0, shownScore = 0, panelKeys = {}, newDeeds = [], bests = [], demo = null;
 
 // ---------------------------------------------------------------- playing
 
@@ -44,18 +45,19 @@ function act(a, repeating) {
   if (!$('panel').hidden || s.phase !== 'play' || performance.now() < busyUntil) return false;
   audio.wake();
   if (!canMove(s, a) || (repeating && (!hints[a] || hints[a].hurt))) return false;
-  const ev = step(s, a);
+  const night = s.night, ev = step(s, a);
   audio.play(ev);
   view.react(ev, s, performance.now() / 1000);
   s.ghosts.forEach((g) => meet(g.type));
   teach(ev);
   look();
   hud(ev);
-  audio.setVigil(s.chain);
+  audio.setMood(s.chain, s.hp === 1 && s.phase === 'play');
+  for (const e of ev) if (e.type === 'circle') bests[night - 1] = Math.max(bests[night - 1] || 0, e.n);
   const won = tally(ev, s, keep);
   newDeeds.push(...won);
   if (won.length) whisper(`${DEEDS[won[0]].text}. ${CHARMS[won[0]].name} joins the deck.`, 5200);
-  keep.run = s.phase === 'play' || s.phase === 'charm' ? { state: pack(s), daily, target, newDeeds } : null;
+  keep.run = s.phase === 'play' || s.phase === 'charm' ? { state: pack(s), daily, target, newDeeds, bests } : null;
   save(keep);
   const pause = { dead: 1300, charm: 1000, won: 1400 }[s.phase];
   if (pause) setTimeout({ dead: over, charm: offer, won: victory }[s.phase], pause);
@@ -68,6 +70,7 @@ function begin(seed, day = null) {
   audio.wake();
   daily = day;
   newDeeds = [];
+  bests = [];
   s = day ? newRun(seed) : newRun(seed, deckFor(keep)); // everyone gets the same deck in tonight's yard
   target = day ? keep.daily[day]?.score || 0 : keep.best;
   shownScore = -1;
@@ -83,7 +86,7 @@ function resume() {
   let saved;
   try { saved = unpack(keep.run.state); } catch { keep.run = null; title(); return; }
   audio.wake();
-  ({ daily, target, newDeeds } = keep.run);
+  ({ daily, target, newDeeds, bests = [] } = keep.run);
   s = saved;
   shownScore = -1;
   lesson = DONE;
@@ -156,11 +159,12 @@ function hud(ev) {
 
 function panel(keys, ...kids) {
   panelKeys = keys;
+  $('panel').className = '';
   $('panel').replaceChildren(...kids);
   $('panel').hidden = false;
   whisper('');
 }
-function closePanel() { $('panel').hidden = true; $('panel').className = ''; demo = null; panelKeys = {}; }
+function closePanel() { $('panel').hidden = true; demo = null; panelKeys = {}; }
 
 const button = (text, onclick, className = '') => el('button', { type: 'button', onclick, className }, text);
 const fresh = () => begin((Math.random() * 2 ** 31) | 0);
@@ -177,10 +181,10 @@ function title() {
     keep.run ? button('Continue', resume, 'go') : button('Begin', fresh, 'go'),
     el('div', { className: 'row' },
       keep.run ? button('New run', fresh) : '',
-      button(d ? `Tonight’s yard: ${d.score}` : 'Tonight’s yard', playDaily),
+      button(d ? `Tonight’s yard: ${fmt(d.score)}` : 'Tonight’s yard', playDaily),
       button('Deeds', () => deeds(title)),
       button('Spirits', () => spirits(title))),
-    keep.best ? el('p', {}, `Best ${keep.best}, night ${roman(keep.bestNight)}`) : ''));
+    keep.best ? el('p', {}, `Best ${fmt(keep.best)}, night ${roman(keep.bestNight)}`) : ''));
   $('panel').className = 'title';
 }
 
@@ -215,9 +219,13 @@ function record() {
   save(keep);
 }
 
+// The biggest circle of each night, in order. Gives nothing about the yard away.
+const CIRCLED = '⓪①②③④⑤⑥⑦⑧⑨';
 const tale = () => [
-  `GRAVESALT${daily ? ' ' + daily : ''}`, `Night ${roman(s.night)}, score ${s.score}`,
-  `${s.banished} laid to rest, best circle ${s.best}`,
+  `GRAVESALT${daily ? ' ' + daily : ''}`,
+  Array.from({ length: s.night }, (_, i) => CIRCLED[Math.min(bests[i] || 0, 9)]).join('') + (s.phase === 'dead' ? '💀' : '🕯️'),
+  `Night ${roman(s.night)}, score ${fmt(s.score)}`,
+  'https://traveltamers.github.io/gravesalt/',
 ].join('\n');
 
 async function share(e) {
@@ -226,16 +234,16 @@ async function share(e) {
 }
 
 function over() {
-  const beat = s.score > target, taker = `${GHOSTS[s.killer].name} took you on night ${roman(s.night)}`;
+  const beat = s.score > target, taker = `${GHOSTS[s.killer].boss ? '' : 'A '}${GHOSTS[s.killer].boss ? GHOSTS[s.killer].name : s.killer} took you on night ${roman(s.night)}`;
   record();
   const again = () => (daily ? playDaily() : fresh());
   panel({ Enter: again, Space: again, KeyR: again, Escape: title },
     el('h2', {}, beat && target ? 'Your best yet' : 'The candles are out'),
-    el('p', { className: 'big' }, s.score),
-    el('p', {}, beat ? `${taker}.` : `${taker}, ${target - s.score} short of your best.`),
+    el('p', { className: 'big' }, fmt(s.score)),
+    el('p', {}, beat ? `${taker}.` : `${taker}, ${fmt(target - s.score)} short of your best.`),
     el('p', {}, `${s.banished} laid to rest. Biggest circle: ${s.best}.`),
-    button('Again', again, 'go'),
     ...deedLines(),
+    button('Again', again, 'go'),
     el('div', { className: 'row' }, button('Copy result', share), button('Title', title)));
 }
 
@@ -243,7 +251,7 @@ function over() {
 function deedLines() {
   const next = nextDeed(keep);
   return [
-    ...newDeeds.map((id) => el('p', { className: 'earned' }, `New charm: ${CHARMS[id].name}. ${CHARMS[id].text}`)),
+    newDeeds.length ? el('p', { className: 'earned' }, `New in the deck: ${newDeeds.map((id) => CHARMS[id].name).join(', ')}.`) : '',
     next ? el('p', {}, `${DEEDS[next].text} to earn ${CHARMS[next].name}.`) : '',
   ];
 }
@@ -271,7 +279,7 @@ function victory() {
   const stay = () => { keepVigil(s); offer(); };
   panel({ Enter: stay, Escape: title },
     el('h2', {}, 'The yard is quiet'),
-    el('p', { className: 'big' }, s.score),
+    el('p', { className: 'big' }, fmt(s.score)),
     el('p', {}, `The Hollow King is under the salt. ${s.banished} laid to rest, biggest circle ${s.best}.`),
     button('Keep the vigil', stay, 'go'),
     el('div', { className: 'row' }, button('Copy result', share), button('Title', title)));
@@ -331,7 +339,7 @@ function frame(ms) {
   lastFrame = now;
   if (shownScore !== s.score) {
     shownScore += Math.ceil((s.score - shownScore) / 6);
-    $('score').textContent = shownScore;
+    $('score').textContent = fmt(shownScore);
   }
   if (demo) playDemo(now, dt);
   view.draw(demo ? demo.s : s, now, dt, $('panel').hidden ? hints : null);
@@ -344,4 +352,5 @@ look();
 hud([]);
 title();
 requestAnimationFrame(frame);
+if ('serviceWorker' in navigator && location.hostname !== 'localhost') navigator.serviceWorker.register('sw.js').catch(() => {});
 if (location.hash === '#test') window.game = { get s() { return s; }, get hints() { return hints; }, act, begin, view, look, hud, offer };

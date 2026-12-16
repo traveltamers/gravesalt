@@ -1,0 +1,15 @@
+{
+  "name": "GRAVESALT",
+  "short_name": "Gravesalt",
+  "description": "Ghosts can't cross salt. Walk a circle around them.",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0d1418",
+  "theme_color": "#0d1418",
+  "icons": [
+    { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
