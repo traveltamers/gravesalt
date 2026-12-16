@@ -9,7 +9,7 @@ import { View, STRANGE } from './view.js';
 import { drawGhost, drawDread } from './sprites.js';
 import { drawRelic } from './relicart.js';
 import { listen } from './input.js';
-import { load, save } from './store.js';
+import { load, save, KEY } from './store.js';
 import * as audio from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -60,7 +60,6 @@ function answer(ev, now) {
     if (!view.calm) freeze = Math.max(freeze, PAUSE[e.type] || (e.type === 'burst' ? (e.devoured ? 0.16 : e.size === 3 ? 0.05 : 0.025) : 0));
     if (e.type === 'shot' || e.type === 'dry') controls.spent();
     if (e.type === 'rise') meet(e.ghost);
-    if (e.type === 'go') view.banner = null;
     if (e.type === 'late') note('The night grows long. The dead are quickening.');
     if (e.type === 'burst' && e.size === 3) meet('dread');
     if (e.type === 'bossDown') note(`${GHOSTS[e.ghost].name} is laid to rest.`);
@@ -114,6 +113,7 @@ function resume(where) {
     s = state;
     run = { daily: null, target: 0, counted: 0, ...rest, deeds: rest.deeds || [], finds: rest.finds || [] };
     if (s.phase === 'play') { s.phase = 'ready'; s.clock = 1.4; }
+    s.drift ??= 20; // runs saved before dreads blew in
     enter();
   } catch { keep[where] = null; s = null; save(keep); title(); return; }
   if (s.phase === 'charm') offer(); else announce();
@@ -123,7 +123,7 @@ function enter() {
   audio.wake();
   clearTimeout(after);
   view.reset();
-  controls.drop();
+  controls.settle();
   closePanel();
   owed = freeze = 0;
   shownScore = -1;
@@ -131,7 +131,8 @@ function enter() {
 
 function announce() {
   const boss = bossFor(s.night);
-  view.banner = { title: `Night ${roman(s.night)}`, sub: boss ? `${GHOSTS[boss].name} walks` : '' };
+  view.banner = { title: `Night ${roman(s.night)}`, sub: boss ? `${GHOSTS[boss].name} walks` : s.fog ? 'Fog' : '' };
+  if (s.fog) tell('fog', 'Fog. You cannot see far, and neither can they.');
   if (boss) tell(boss, `${GHOSTS[boss].name}. ${GHOSTS[boss].hint}`);
 }
 
@@ -224,6 +225,7 @@ const worn = () => Object.entries(s.charms).map(([id, n]) => CHARMS[id].name + (
 // ---------------------------------------------------------------- panels
 
 function panel(keys, ...kids) {
+  freeze = 0; // or the yard behind would be stuck mid-shake
   panelKeys = keys;
   $('panel').className = '';
   $('panel').replaceChildren(...kids.filter((k) => k !== ''));
@@ -351,7 +353,7 @@ function victory() {
 }
 
 function paused() {
-  const back = s.phase === 'charm' ? offer : () => { closePanel(); controls.drop(); };
+  const back = s.phase === 'charm' ? offer : () => { closePanel(); controls.settle(); };
   const charms = Object.entries(s.charms);
   panel({ Escape: back, Enter: back, Space: back, KeyP: back }, el('h2', {}, 'Night ' + roman(s.night)),
     charms.length ? el('dl', {}, ...charms.flatMap(([id, n]) => [el('dt', {}, CHARMS[id].name + (n > 1 ? ` ${roman(n)}` : '')), el('dd', {}, CHARMS[id].text)])) : '',
@@ -409,11 +411,11 @@ onTap('b-pause', () => { if (canPause()) paused(); });
 showMute();
 
 function command(code, e) {
-  if (code === 'KeyM') { mute(); return true; }
+  if (code === 'KeyM') { if (!e.repeat) mute(); return true; }
   if ($('panel').inert) return Boolean(panelKeys[code]);
   if ($('panel').hidden) {
     if ((code !== 'Escape' && code !== 'KeyP') || !canPause()) return false;
-    paused();
+    if (!e.repeat) paused();
     return true;
   }
   const onButton = document.activeElement?.tagName === 'BUTTON' && (code === 'Enter' || code === 'Space');
@@ -422,7 +424,9 @@ function command(code, e) {
   return true;
 }
 const controls = listen({ stage: $('app'), trigger: $('b-fire'), command });
-addEventListener('resize', () => view.resize());
+new ResizeObserver(() => view.resize()).observe($('stage'));
+// Another tab has played on: what it saved is newer than what this one remembers.
+addEventListener('storage', (e) => { if (e.key && e.key !== KEY) return; Object.assign(keep, load()); s = null; showMute(); title(); });
 addEventListener('blur', () => { if (canPause()) paused(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && s) { if (canPause()) paused(); keepRun(); } });
 addEventListener('pagehide', () => { if (s) keepRun(); });

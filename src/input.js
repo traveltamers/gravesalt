@@ -2,7 +2,7 @@
 import { UP, RIGHT, DOWN, LEFT } from './maze.js';
 
 const DIRS = { ArrowUp: UP, KeyW: UP, ArrowRight: RIGHT, KeyD: RIGHT, ArrowDown: DOWN, KeyS: DOWN, ArrowLeft: LEFT, KeyA: LEFT };
-const FIRE = ['Space', 'KeyJ', 'KeyX', 'KeyZ', 'ControlLeft', 'ShiftLeft', 'ShiftRight'];
+const FIRE = ['Space', 'KeyJ', 'KeyX', 'KeyZ', 'ShiftLeft', 'ShiftRight'];
 const SWIPE = 16, TAP_MS = 150;
 
 export function listen({ stage, trigger, command }) {
@@ -39,12 +39,12 @@ export function listen({ stage, trigger, command }) {
     if (e.target.closest('button')) return;
     const first = fingers.size === 0, f = { x: e.clientX, y: e.clientY, steered: false };
     fingers.set(e.pointerId, f);
-    if (!first) { pull(e.pointerId); return; }
+    if (!first) { f.trigger = true; pull(e.pointerId); return; } // a second finger only ever fires
     f.timer = setTimeout(() => { if (!f.steered) pull(e.pointerId); }, 200);
   });
   addEventListener('pointermove', (e) => {
     const f = fingers.get(e.pointerId);
-    if (!f || (firing.has(e.pointerId) && fingers.size > 1)) return;
+    if (!f || f.trigger) return;
     const dx = e.clientX - f.x, dy = e.clientY - f.y;
     if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE) return;
     steer(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? RIGHT : LEFT) : (dy > 0 ? DOWN : UP));
@@ -56,7 +56,7 @@ export function listen({ stage, trigger, command }) {
     const f = fingers.get(e.pointerId);
     if (!f) return;
     clearTimeout(f.timer);
-    if (!f.steered && e.type === 'pointerup') tapped = performance.now() + TAP_MS;
+    if (!f.steered && e.type === 'pointerup' && !firing.has(e.pointerId)) tapped = performance.now() + TAP_MS;
     fingers.delete(e.pointerId);
     firing.delete(e.pointerId);
   };
@@ -67,10 +67,15 @@ export function listen({ stage, trigger, command }) {
   for (const type of ['pointerup', 'pointercancel', 'pointerleave']) trigger.addEventListener(type, () => firing.delete('trigger'));
 
   function pad() {
-    const p = navigator.getGamepads?.().find(Boolean);
-    if (!p) return false;
-    const [x = 0, y = 0] = p.axes, on = (i) => p.buttons[i]?.pressed;
-    if (Math.max(Math.abs(x), Math.abs(y)) > 0.5) steer(Math.abs(x) > Math.abs(y) ? (x > 0 ? RIGHT : LEFT) : (y > 0 ? DOWN : UP));
+    let fire = false;
+    for (const p of navigator.getGamepads?.() || []) if (p) fire = readPad(p) || fire;
+    return fire;
+  }
+  const centred = new Set(); // a stick is believed only once it has been seen at rest
+  function readPad(p) {
+    const [x = 0, y = 0] = p.axes, push = Math.max(Math.abs(x), Math.abs(y)), on = (i) => p.buttons[i]?.pressed;
+    if (push < 0.3) centred.add(p.index);
+    if (push > 0.5 && centred.has(p.index)) steer(Math.abs(x) > Math.abs(y) ? (x > 0 ? RIGHT : LEFT) : (y > 0 ? DOWN : UP));
     [12, 15, 13, 14].forEach((b, d) => { if (on(b)) steer(d); });
     return [0, 1, 2, 3, 5, 7].some(on);
   }
@@ -83,5 +88,6 @@ export function listen({ stage, trigger, command }) {
     },
     spent() { tapped = 0; }, // one tap, one shot; holding keeps firing
     drop,
+    settle() { tapped = 0; wish = held.length ? held.at(-1) : -1; }, // after a panel: forget taps, keep what is still held
   };
 }

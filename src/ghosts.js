@@ -45,12 +45,15 @@ export function sees(s, g) {
   return false;
 }
 
+// Fog hides you as well as them: past this far they only wander.
+const hears = (s, g) => Math.abs(xOf(g.c) - xOf(s.player.c)) + Math.abs(yOf(g.c) - yOf(s.player.c)) <= 8;
+
 // At each junction a hunter takes the way that looks nearest its aim, and never doubles back.
 export function choose(s, g) {
   const back = (g.dir + 2) % 4;
   const ways = [0, 1, 2, 3].filter((d) => d !== back && NEXT[g.c][d] >= 0 && !s.wall[NEXT[g.c][d]]);
   if (!ways.length) return back;
-  if (s.fear > 0) return ways[randInt(s, ways.length)];
+  if (s.fear > 0 || (s.fog && !hears(s, g))) return ways[randInt(s, ways.length)];
   const t = aim(s, g);
   let best = ways[0], near = Infinity;
   for (const d of ways) {

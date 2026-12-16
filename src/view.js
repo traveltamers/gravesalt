@@ -1,7 +1,8 @@
 // Draws the yard. Reads the game state; never changes it.
 import { W, H, N, NEXT, DX, DY, xOf, yOf, cell } from './maze.js';
-import { at, lanterns, fearMax, SALTS } from './engine.js';
+import { at, lanterns, SALTS } from './engine.js';
 import { drawGhost, drawDread, drawKeeper, HUE } from './sprites.js';
+import { Light } from './light.js';
 import { drawRelic } from './relicart.js';
 
 const PAD = 0.3; // tiles of border either side of the maze
@@ -25,6 +26,7 @@ export class View {
     this.rings = [];
     this.bolts = [];
     this.banner = null;
+    this.light = new Light(PAD);
     this.shake = 0;
     this.red = 0;
     this.kick = 0;
@@ -64,6 +66,7 @@ export class View {
 
   ring(x, y, r, color) { this.rings.push({ x, y, r, color, t: this.now }); }
   say(text, x, y, size, color) { this.floats.push({ text, x, y, size, color, t: this.now }); }
+  flash(x, y, r, life) { this.light.flash(x, y, r, life, this.now); }
   jolt(n) { if (!this.calm) this.shake = Math.max(this.shake, n); }
 
   // ------------------------------------------------------------ drawing
@@ -342,13 +345,16 @@ export class View {
   }
 
   drawLight(s, now) {
-    const { g, u } = this, [x, y] = at(s.player), lit = s.fear > 0 ? Math.min(1, s.fear / fearMax(s) + 0.35) : 0;
-    const r = u * (8.5 + lit * 5 + Math.sin(now * 9) * 0.08), l = g.createRadialGradient(this.px(x), this.px(y), u * 0.5, this.px(x), this.px(y), r);
-    l.addColorStop(0, `rgba(242,165,65,${0.12 + lit * 0.12})`);
-    l.addColorStop(0.5, `rgba(${lit ? '120,80,30' : '8,12,14'},.05)`);
-    l.addColorStop(1, `rgba(6,10,13,${0.38 - lit * 0.22})`);
-    g.fillStyle = l;
-    g.fillRect(-u, -u, this.canvas.width + 2 * u, this.canvas.height + 2 * u);
+    const { g, u } = this;
+    this.light.draw(g, s, now, this.canvas, this.harmless(s, now));
+    if (!s.fog || s.fear > 0) return;
+    const eyes = (x, y, gap, color) => { // all you see of them in the fog
+      g.fillStyle = color;
+      for (const side of [-1, 1]) { g.beginPath(); g.arc(this.px(x + side * gap), this.px(y - 0.1), u * 0.065, 0, 7); g.fill(); }
+    };
+    const [px, py] = at(s.player), hidden = (x, y) => Math.hypot(x - px, y - py) > 2.6;
+    for (const h of s.hunters) { const [x, y] = at(h); if (hidden(x, y)) eyes(x, y, 0.1, HUE[h.type]); }
+    for (const d of s.dreads) if (hidden(d.x, d.y)) eyes(d.x, d.y, d.r * 0.2, HUE.dread);
   }
 
   drawParts(now, dt) {
@@ -437,26 +443,30 @@ export class View {
 
 // How the yard answers each thing that happens. Called with the View as `this`.
 const REACT = {
+  go() { this.banner = null; },
   grain(e) { this.burst(xOf(e.c), yOf(e.c), 2, '#fbf7ea', 1.6, 0.6); },
   candle(e) {
+    this.flash(xOf(e.c), yOf(e.c), 11, 0.7);
     this.ring(xOf(e.c), yOf(e.c), 9, '#f2a541');
     this.burst(xOf(e.c), yOf(e.c), 30, '#f2a541', 6);
     this.jolt(0.25);
   },
   shot(e) {
     this.kick = 0.2;
+    this.flash(e.x + DX[e.dir] * 0.7, e.y + DY[e.dir] * 0.7, 3, 0.14);
     this.jolt(0.09);
     this.burst(e.x + DX[e.dir] * 0.6, e.y + DY[e.dir] * 0.6, 7, '#ffd98a', 4, 0.8);
   },
   strange(e) { const c = STRANGE[SALTS[e.kind]]; this.ring(xOf(e.c), yOf(e.c), 2.4, c); this.burst(xOf(e.c), yOf(e.c), 22, c, 5); },
   crystal(e) { this.ring(xOf(e.c), yOf(e.c), 2, '#fff8e6'); this.burst(xOf(e.c), yOf(e.c), 14, '#fff8e6', 3); },
-  blast(e) { this.ring(e.x, e.y, e.r, STRANGE[3]); this.ring(e.x, e.y, e.r * 0.6, '#fff1c9'); this.burst(e.x, e.y, 46, STRANGE[3], 9, 1.4); this.jolt(0.4); },
+  blast(e) { this.flash(e.x, e.y, 6.5, 0.6); this.ring(e.x, e.y, e.r, STRANGE[3]); this.ring(e.x, e.y, e.r * 0.6, '#fff1c9'); this.burst(e.x, e.y, 46, STRANGE[3], 9, 1.4); this.jolt(0.4); },
   leap(e) {
     const points = e.path.flatMap(([x, y], i) => {
       const n = e.path[i + 1];
       if (!n) return [[x, y]];
       return [0, 0.25, 0.5, 0.75].map((k) => [x + (n[0] - x) * k + (k && (Math.random() - 0.5) * 0.7), y + (n[1] - y) * k + (k && (Math.random() - 0.5) * 0.7)]);
     });
+    for (const [x, y] of e.path) this.flash(x, y, 3.5, 0.4);
     this.bolts.push({ points, t: this.now });
     this.jolt(0.25);
   },
@@ -465,6 +475,7 @@ const REACT = {
   bossHit(e) { this.burst(e.x, e.y, 10, '#f2a541', 5); this.jolt(0.12); },
   burst(e) {
     const big = e.size === 3 || e.devoured, color = HUE[e.ghost];
+    this.flash(e.x, e.y, big ? 4.5 : 3, 0.4);
     this.burst(e.x, e.y, big ? 34 : 20, color, big ? 8 : 5.5, big ? 1.4 : 1);
     this.burst(e.x, e.y, 8, '#ffffff', 4);
     this.ring(e.x, e.y, big ? 2.6 : 1.5, color);
@@ -485,7 +496,7 @@ const REACT = {
   dig(e) { this.burst(e.x, e.y, 18, '#5b6b54', 4); },
   breath(e) { this.ring(e.x, e.y, 3.5, '#bfe9f5'); },
   toll() { this.ring(8, 9, 14, '#f2a541'); this.jolt(0.5); },
-  bossDown(e) { for (const r of [3, 6, 10]) this.ring(e.x, e.y, r, '#f2a541'); this.burst(e.x, e.y, 120, HUE[e.ghost], 10, 1.6); this.jolt(0.9); },
+  bossDown(e) { this.flash(e.x, e.y, 22, 2); for (const r of [3, 6, 10]) this.ring(e.x, e.y, r, '#f2a541'); this.burst(e.x, e.y, 120, HUE[e.ghost], 10, 1.6); this.jolt(0.9); },
   extra(e, s) { const [x, y] = at(s.player); this.say('an extra life', x, y, 0.6, '#f2a541'); },
   caught(e, s) { const [x, y] = at(s.player); this.red = 1; this.jolt(0.7); this.burst(x, y, 44, '#d8503f', 7); this.ring(x, y, 4, '#d8503f'); },
   dawn() { this.ring(8, 9, 16, '#fff3d0'); },

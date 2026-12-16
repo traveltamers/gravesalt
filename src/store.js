@@ -1,6 +1,6 @@
 // Small, forgiving persistence. Private windows may refuse storage, and what comes back may be
 // from an older version, so nothing is trusted to have the right shape.
-const KEY = 'gravesalt.2';
+export const KEY = 'gravesalt.2';
 const blank = () => ({
   best: 0, bestNight: 0, runs: 0, wins: 0, banished: 0, muted: false, learned: [],
   seen: [], deeds: [], relics: {}, daily: {}, run: null, nightly: null, // nightly is the run in tonight's yard

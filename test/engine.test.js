@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newRun, tick, takeCharm, unlock, keepVigil, at, ammoMax, grainsPerShot, DT } from '../src/engine.js';
 import { N, W, NEXT, START, UP, RIGHT, LEFT, cell, flood } from '../src/maze.js';
+import { choose } from '../src/ghosts.js';
 import { CHARMS } from '../src/charms.js';
 import { rand } from '../src/rng.js';
 
@@ -291,4 +292,40 @@ test('dawn comes soon after a boss falls, whatever salt is left', () => {
   assert.equal(has(fireOne(s), 'bossDown').length, 1);
   assert.equal(s.phase, 'play');
   assert.equal(has(run(s, 3), 'dawn').length, 1);
+});
+
+test('in fog a far hunter wanders and a near one still comes', () => {
+  const ends = (c) => {
+    const s = newRun(3);
+    s.fog = true;
+    s.phase = 'play';
+    s.player.c = START;
+    const seen = new Set();
+    for (let i = 0; i < 40; i++) { const g = hunter('hound', c); seen.add(choose(s, g)); }
+    return seen.size;
+  };
+  const s = newRun(3), far = flood(s.wall, START), junction = (near) => far.findIndex((d, c) => d > 0 && NEXT[c].filter((n) => n >= 0 && !s.wall[n]).length > 2
+    && (Math.abs(c % W - START % W) + Math.abs(Math.floor(c / W) - Math.floor(START / W)) <= 8) === near);
+  assert.ok(ends(junction(false)) > 1);
+  assert.equal(ends(junction(true)), 1);
+});
+
+test('an ember shot always goes off, even out of breath', () => {
+  const s = lane();
+  s.shots = [{ id: 1, kind: 'ember', x: 8, y: 9, dir: RIGHT, t: 0.1, turns: 2, hit: [], counts: true }];
+  assert.equal(has(run(s, 0.3), 'blast').length, 1);
+});
+
+test('a dread never blows in on top of the keeper', () => {
+  for (let seed = 1; seed <= 300; seed++) {
+    const s = lane();
+    s.rng = seed * 7919;
+    s.player.c = cell(1, 9);
+    s.wall[cell(2, 9)] = 1;
+    s.player.want = s.player.dir = LEFT;
+    s.drift = 0;
+    const p = at(s.player);
+    for (let i = 0; i < 20 && !s.dreads.length; i++) tick(s, STILL);
+    for (const d of s.dreads) assert.ok(Math.hypot(d.x - p[0], d.y - p[1]) > 3.5, `seed ${seed}: ${d.x},${d.y}`);
+  }
 });

@@ -1,7 +1,7 @@
 // Play with no signal. Always asks the network first, so an update is never hidden by the cache.
 const CACHE = 'gravesalt';
 const FILES = ['./', 'style.css', 'icon.svg', 'app.webmanifest',
-  ...['audio', 'bot', 'charms', 'deeds', 'engine', 'ghosts', 'input', 'main', 'maze', 'relicart', 'relics', 'rng', 'sprites', 'store', 'view'].map((f) => `src/${f}.js`),
+  ...['audio', 'bot', 'charms', 'deeds', 'engine', 'ghosts', 'input', 'light', 'main', 'maze', 'relicart', 'relics', 'rng', 'sprites', 'store', 'view'].map((f) => `src/${f}.js`),
   ...['IMFeENrm28P', 'IMFeENit28P', 'IMFeENsc28P', 'AveriaSerifLibre-Regular'].map((f) => `fonts/${f}.ttf`)];
 
 self.addEventListener('install', (e) => {

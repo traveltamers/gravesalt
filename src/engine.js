@@ -56,6 +56,7 @@ function startNight(s) {
   s.time = 0;
   s.hurtTonight = false;
   s.late = false;
+  s.fog = s.night === 4 || (s.night > 5 && !bossFor(s.night) && rand(s) < 0.35);
   s.sweep = 0;
   s.ammo = Math.max(s.ammo, 6);
   cast(s).forEach((type, i) => bury(s, type, i * (s.night === 1 ? 14 : 1.5) + rand(s))); // the first night begins gently
@@ -209,7 +210,7 @@ const tileAt = (x, y) => { const c = Math.round(y) * W + ((Math.round(x) + W) % 
 
 function moveShots(s, ev) {
   for (const b of s.shots) {
-    b.t -= DT;
+    if ((b.t -= DT) <= 0 && b.kind === 'ember') blast(s, b, b.x, b.y, ev); // an ember always goes off
     for (let i = 0; i < 2 && b.t > 0; i++) { // two half steps, so nothing is skipped over
       const nx = b.x + DX[b.dir] * SHOT_SPEED * DT / 2, ny = b.y + DY[b.dir] * SHOT_SPEED * DT / 2;
       if (b.kind === 'moon') { // over the hedges and out of the yard
@@ -419,8 +420,12 @@ function moveHunters(s, ev) {
 
 function moveDreads(s) {
   if ((s.drift -= DT) <= 0) {
-    s.drift = driftWait(s);
-    if (s.dreads.length < 3 + s.night) addDread(s, rand(s) < 0.55 ? 3 : 2, ...farEdge(s));
+    const [x, y] = farEdge(s), [px, py] = at(s.player);
+    if (near(x, y, px, py, 5)) s.drift = DT; // never on top of you: look for another gap in the fence
+    else {
+      s.drift = driftWait(s);
+      if (s.dreads.length < 3 + s.night) addDread(s, rand(s) < 0.55 ? 3 : 2, x, y);
+    }
   }
   for (const g of s.dreads) {
     g.flash = Math.max(0, g.flash - DT);

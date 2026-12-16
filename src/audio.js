@@ -8,7 +8,7 @@ export function wake() {
   if (ctx) { if (ctx.state === 'suspended' && !document.hidden) ctx.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
-  ctx = new AC();
+  try { ctx = new AC(); } catch { return; } // no sound is no reason to stop the game
   const limiter = ctx.createDynamicsCompressor();
   out = ctx.createGain();
   out.gain.value = muted ? 0 : 0.7;

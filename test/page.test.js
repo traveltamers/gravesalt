@@ -1,0 +1,185 @@
+// Plays the real page, panels and all. The worst bug so far lived between the rules and the page,
+// where tests of the rules alone could not see it.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Tab } from './browser.js';
+import { Bot, chooseCharm } from '../src/bot.js';
+import { W } from '../src/maze.js';
+
+const ARROWS = ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'];
+const quiet = (s) => Object.assign(s, { hunters: [], dreads: [], graves: [], shots: [], boss: null, drift: 999, relicDue: 0, fear: 0 });
+async function start(options) {
+  const t = await new Tab(options).boot();
+  t.run(0.3);
+  t.press('Enter');
+  t.run(2);
+  assert.equal(t.game.s.phase, 'play');
+  return t;
+}
+const kill = (t, hp = 1) => {
+  const s = quiet(t.game.s);
+  s.hp = hp;
+  s.player.safe = 0;
+  s.dreads = [{ id: 1e6, size: 3, r: 1.15, x: s.player.c % W, y: Math.floor(s.player.c / W), vx: 0, vy: 0, hp: 1, flash: 0 }];
+};
+const pickClean = (t) => { const s = quiet(t.game.s); s.grain.fill(0); s.left = 0; };
+const clean = (...tabs) => { for (const t of tabs) assert.deepEqual(t.errors.map((e) => e.stack), []); };
+
+test('every night opens the charm panel, the tenth opens the victory, and the vigil goes on', async () => {
+  const t = await start();
+  for (let night = 1; night <= 12; night++) {
+    assert.equal(t.game.s.night, night);
+    pickClean(t);
+    t.run(3);
+    if (night === 10) {
+      assert.match(t.panel, /The yard is quiet/);
+      t.click('Stay for night');
+      t.run(1);
+    }
+    assert.match(t.panel ?? 'no panel', /Dawn/);
+    t.press('Digit1');
+    t.run(2);
+    assert.equal(t.panel, null);
+  }
+  clean(t);
+});
+
+test('leaving at any moment, by the title or by closing the tab, keeps the run and counts it once', async () => {
+  for (const way of ['title', 'close']) for (const phase of ['ready', 'play', 'dying', 'clear', 'charm', 'won', 'dead']) {
+    const t = await start(), s = t.game.s, where = `${way} during ${phase}`;
+    quiet(s);
+    s.score = 5000;
+    if (phase === 'ready') { s.phase = 'ready'; s.clock = 1; }
+    if (phase === 'dying') { kill(t, 2); t.run(0.05); }
+    if (phase === 'dead') { kill(t); t.run(4); }
+    if (['clear', 'charm', 'won'].includes(phase)) { if (phase === 'won') s.night = 10; pickClean(t); t.run(phase === 'clear' ? 0.05 : 4); }
+    assert.equal(s.phase, phase, where);
+    const score = s.score;
+    if (way === 'title') { if (!t.panel || phase === 'charm') t.press('Escape'); t.run(1); t.click('Title'); } else { t.hide(); t.fire('pagehide'); }
+    const b = await new Tab({ store: t.store }).boot();
+    b.run(0.2);
+    const over = ['won', 'dead'].includes(phase);
+    assert.match(b.buttons[0].textContent, over ? /Begin/ : /Continue night I/, where);
+    assert.deepEqual([b.game.keep.runs, b.game.keep.best], over ? [1, score] : [0, 0], where);
+    if (!over) { b.press('Enter'); b.run(0.1); assert.equal(b.game.s.score, score, where); }
+    clean(t, b);
+  }
+});
+
+test('an old tab cannot undo what a newer one has saved', async () => {
+  const a = await start();
+  a.hide();
+  const b = await new Tab({ store: a.store }).boot();
+  b.run(0.2);
+  b.press('Enter');
+  b.run(2);
+  b.game.s.score = 50000;
+  kill(b);
+  b.run(4);
+  a.fire('pagehide');
+  assert.equal(a.saved.best, 50000);
+  assert.equal(a.saved.run, null);
+  clean(a, b);
+});
+
+test('tonight’s yard and your own run do not disturb each other', async () => {
+  const t = await start();
+  t.game.s.score = 4321;
+  t.press('Escape');
+  t.click('Title');
+  t.press('KeyN');
+  t.run(2);
+  assert.ok(t.game.run.daily);
+  t.press('Escape');
+  t.click('Title');
+  t.press('Enter');
+  assert.equal(t.game.s.score, 4321);
+});
+
+test('hammering fire through your last death does not skip the result', async () => {
+  const t = await start();
+  kill(t);
+  let shown = 0;
+  t.run(2.6, (i) => { if (i % 10 === 0) t.down('Space'); if (i % 10 === 5) t.up('Space'); if (t.panel?.includes('The dead have you')) shown++; });
+  assert.ok(shown > 25, `${shown} frames`);
+});
+
+test('pausing right after a blow lets the shaking die down', async () => {
+  const t = await start();
+  kill(t, 2);
+  t.run(0.1);
+  t.press('Escape');
+  t.run(3);
+  assert.ok(t.game.view.shake < 0.01);
+});
+
+test('held keys: they outlast a panel, and their repeats press nothing', async () => {
+  const t = await start();
+  pickClean(t);
+  t.run(3);
+  t.down('ArrowRight');
+  t.press('Digit1');
+  t.run(0.5);
+  assert.equal(t.game.s.player.want, 1);
+  t.up('ArrowRight');
+  t.run(2);
+  t.press('Escape');
+  t.down('Escape');
+  for (let i = 0; i < 5; i++) { t.down('Escape', true); t.run(0.03); }
+  assert.equal(t.panel, null);
+});
+
+test('touch: one tap one shot from any finger, and a second finger never stops you steering', async () => {
+  const t = await start(), s = t.game.s;
+  const fired = (act) => { quiet(s); s.ammo = 10; t.run(0.5); const was = s.shotsFired; act(); t.run(0.6); return s.shotsFired - was; };
+  for (const ms of [50, 120, 180]) {
+    assert.equal(fired(() => { t.ptr('pointerdown', 1, 100, 100); t.run(ms / 1000); t.ptr('pointerup', 1, 100, 100); }), 1);
+    assert.equal(fired(() => {
+      t.ptr('pointerdown', 1, 100, 100); t.ptr('pointermove', 1, 140, 100); t.run(0.05);
+      t.ptr('pointerdown', 2, 300, 300); t.run(ms / 1000); t.ptr('pointerup', 2, 300, 300);
+      t.run(0.2); t.ptr('pointerup', 1, 140, 100);
+    }), 1, `second finger, ${ms} ms`);
+  }
+  t.ptr('pointerdown', 1, 100, 100);
+  t.run(0.3);
+  t.ptr('pointerdown', 2, 300, 300);
+  t.ptr('pointermove', 1, 100, 160);
+  t.run(0.05);
+  assert.equal(s.player.want, 2);
+});
+
+test('a gamepad that rests off centre does not take the controls', async () => {
+  const t = await start(), button = { pressed: false };
+  t.pads = [{ index: 0, axes: [-1, -1], buttons: [] }, { index: 1, axes: [0, 0], buttons: Array(16).fill(button) }];
+  t.down('ArrowRight');
+  t.run(0.1);
+  assert.equal(t.game.s.player.want, 1);
+  t.up('ArrowRight');
+  t.pads[1].axes = [0, 1];
+  t.run(0.1);
+  assert.equal(t.game.s.player.want, 2);
+});
+
+test('a bot plays the page through forty nights without one bad frame', async () => {
+  const t = await start();
+  for (let night = 1; night <= 40; night++) {
+    const s = t.game.s, bot = new Bot('expert', night);
+    let held = -1;
+    t.run(9, () => {
+      s.hp = 9;
+      if (s.phase !== 'play') return;
+      const { dir, fire } = bot.look(s);
+      if (dir >= 0 && dir !== held) { if (held >= 0) t.up(ARROWS[held]); t.down(ARROWS[dir]); held = dir; }
+      if (fire) t.press('Space');
+    });
+    if (held >= 0) t.up(ARROWS[held]);
+    for (let i = 0; i < 40 && ['ready', 'dying'].includes(s.phase); i++) t.run(0.1);
+    if (s.phase === 'play') { pickClean(t); t.run(4); }
+    if (s.phase === 'won') { t.run(1); t.click('Stay for night'); }
+    assert.equal(s.phase, 'charm', `night ${night}`);
+    t.run(1);
+    if (s.offer.length) t.press(`Digit${1 + s.offer.indexOf(chooseCharm(s, 'expert', s))}`); else t.press('Enter');
+    t.run(2);
+  }
+  clean(t);
+});
