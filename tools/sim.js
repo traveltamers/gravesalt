@@ -1,4 +1,4 @@
-// node tools/sim.js [games per skill] [seconds] [skills,comma,separated] [darkness 0-5]
+// node tools/sim.js [games per skill] [seconds] [skills,comma,separated] [darkness 0-5] [keeper]
 // Plays the game on spare cores and reports how it feels from the numbers.
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
@@ -8,13 +8,13 @@ import { playOut } from '../src/bot.js';
 if (isMainThread) await main(); else work();
 
 function work() {
-  const { counter, total, skills, deadline, dark } = workerData, games = total / skills.length;
+  const { counter, total, skills, deadline, dark, who } = workerData, games = total / skills.length;
   for (;;) {
     const i = Atomics.add(counter, 0, 1);
     if (i >= total || Date.now() > deadline) break;
     const skill = skills[skills.length - 1 - Math.floor(i / games)], seed = (i % games) + 1; // longest first
     const t = Date.now(), tally = {}, bump = (k, n = 1) => { tally[k] = (tally[k] || 0) + n; };
-    const s = newRun(seed, undefined, dark);
+    const s = newRun(seed, undefined, dark, who);
     const secs = playOut(s, skill, { onEvents: (ev) => ev.forEach((e) => {
       if (e.type === 'caught') bump('by ' + e.ghost);
       if (e.type === 'burst') bump(e.devoured ? 'devoured' : 'shot ' + e.ghost + (e.size || ''));
@@ -30,7 +30,7 @@ async function main() {
   const skills = (process.argv[4] || 'novice,decent,expert').split(',');
   const counter = new Int32Array(new SharedArrayBuffer(4)), total = games * skills.length, began = Date.now(), out = [];
   await Promise.all(Array.from({ length: Math.min(4, Math.max(1, availableParallelism() - 2)) }, () => new Promise((done, fail) => {
-    const w = new Worker(new URL(import.meta.url), { workerData: { dark: Number(process.argv[5] || 0), counter, total, skills, deadline: began + seconds * 1000 } });
+    const w = new Worker(new URL(import.meta.url), { workerData: { who: process.argv[6] || 'keeper', dark: Number(process.argv[5] || 0), counter, total, skills, deadline: began + seconds * 1000 } });
     w.on('message', (m) => out.push(m));
     w.on('exit', done);
     w.on('error', fail);

@@ -1,4 +1,6 @@
 // Every figure is drawn from code, in a box one unit wide centred on the origin.
+import { KEEPERS } from './keepers.js';
+
 export const HUE = {
   shade: '#c9d3df', wisp: '#6fd0e8', gnawer: '#a9c65a', hound: '#e06a52',
   twin: '#e39bc0', watcher: '#e8c95a', sexton: '#b79ae0', king: '#f4f0e2', dread: '#7fc4d8',
@@ -135,8 +137,8 @@ function face(g, x, y, k, lit) {
   dot(g, x, y + k * 0.5, k * 0.2, k * 0.27);
 }
 
-const COAT = '#8a5230', HAT = '#2c2018', BAND = '#c2452f', SKIN = '#eec9a0';
 export function drawKeeper(g, x, y, size, t, o = {}) {
+  const { coat: COAT, hat: HAT, band: BAND, skin: SKIN } = KEEPERS[o.who] || KEEPERS.keeper;
   const left = o.dir === 3, up = o.dir === 0, down = o.dir === 2, step = Math.sin((o.walk || 0) * 2);
   g.save();
   g.translate(x, y);

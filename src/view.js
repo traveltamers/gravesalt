@@ -9,7 +9,7 @@ const PAD = 0.3; // tiles of border either side of the maze
 const ease = (p) => 1 - (1 - Math.min(1, Math.max(0, p))) ** 3;
 const speck = (c, i) => { const v = Math.sin(c * 127.1 + i * 311.7) * 43758.5453; return v - Math.floor(v); };
 export const STRANGE = { 3: '#ff7a3c', 4: '#a58bff', 5: '#ffe45e' };
-const TAIL = { ember: STRANGE[3], moon: STRANGE[4], storm: STRANGE[5], great: '#fff3cf' };
+const TAIL = { ember: STRANGE[3], moon: STRANGE[4], storm: STRANGE[5], great: '#fff3cf', pale: '#bfe9ff' };
 const hexA = (h) => `rgba(${parseInt(h.slice(1, 3), 16)},${parseInt(h.slice(3, 5), 16)},${parseInt(h.slice(5, 7), 16)},`;
 const HUES = [150, 190, 130, 215, 268, 170, 235, 100, 200, 290];
 
@@ -299,12 +299,12 @@ export class View {
     if (s.phase === 'dying') { // goes out like a candle
       const t = ease((1.3 - s.clock) / 0.8);
       g.globalAlpha = 1 - t;
-      drawKeeper(g, this.px(x), this.px(y) + t * u * 0.3, u * 1.25 * (1 - 0.5 * t), now, { dir: p.dir, walk: 0, out: true });
+      drawKeeper(g, this.px(x), this.px(y) + t * u * 0.3, u * 1.25 * (1 - 0.5 * t), now, { who: s.who, dir: p.dir, walk: 0, out: true });
       g.globalAlpha = 1;
       return;
     }
     if (p.safe > 0 && s.phase === 'play' && Math.sin(now * 22) > 0.2) g.globalAlpha = 0.35;
-    this.twice(x, 0.6, (sx) => drawKeeper(g, sx - DX[p.dir] * this.kick * u, this.px(y - 0.06) - DY[p.dir] * this.kick * u, u * 1.25, now, { dir: p.dir, walk: p.moving ? this.walk : 0, empty: s.ammo === 0 }));
+    this.twice(x, 0.6, (sx) => drawKeeper(g, sx - DX[p.dir] * this.kick * u, this.px(y - 0.06) - DY[p.dir] * this.kick * u, u * 1.25, now, { who: s.who, dir: p.dir, walk: p.moving ? this.walk : 0, empty: s.ammo === 0 }));
     g.globalAlpha = 1;
     for (const [lx, ly] of lanterns(s)) {
       this.glow(this.px(lx), this.px(ly), u * 0.8, 'rgba(122,232,170,.6)');
@@ -324,7 +324,7 @@ export class View {
       trail.addColorStop(1, `${hexA(tail)}0)`);
       g.strokeStyle = trail;
       const great = b.kind === 'great';
-      g.lineWidth = u * (great ? 1.1 : b.kind ? 0.32 : 0.2);
+      g.lineWidth = u * (great ? 1.1 : b.kind ? 0.32 : s.who === 'seamstress' ? 0.1 : 0.2);
       g.beginPath(); g.moveTo(x, y); g.lineTo(tx, ty); g.stroke();
       g.fillStyle = '#ffffff';
       g.beginPath(); g.arc(x, y, u * (great ? 0.6 : 0.11), 0, 7); g.fill();

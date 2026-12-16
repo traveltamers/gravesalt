@@ -2,7 +2,7 @@
 // from an older version, so nothing is trusted to have the right shape.
 export const KEY = 'gravesalt.2';
 const blank = () => ({
-  best: 0, bestNight: 0, runs: 0, wins: 0, dark: 0, darkest: 0, banished: 0, muted: false, learned: [],
+  best: 0, bestNight: 0, runs: 0, wins: 0, who: 'keeper', dark: 0, darkest: 0, banished: 0, muted: false, learned: [],
   seen: [], deeds: [], relics: {}, daily: {}, run: null, nightly: null, // nightly is the run in tonight's yard
 });
 

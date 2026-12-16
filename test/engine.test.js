@@ -349,3 +349,26 @@ test('darkness pays a fifth more for each step, and brings hunters back sooner',
   assert.equal(rich, plain * 2);
   assert.ok(sooner < wait * 0.5);
 });
+
+test('each keeper brings their own gun', () => {
+  const as = (who, dreads, wall) => { const s = lane(); s.who = who; s.dreads = dreads; if (wall) s.wall[wall] = 1; return s; };
+  const line = () => [mist(901, 12, 9), mist(902, 14, 9)];
+  assert.equal(has(fireOne(as('keeper', line())), 'burst').length, 1);
+  assert.equal(has(fireOne(as('seamstress', line())), 'burst').length, 2);
+  assert.equal(has(fireOne(as('pale', line(), cell(10, 9))), 'burst').length, 1);
+  const g = newRun(5, undefined, 0, 'gambler'), kinds = new Set();
+  g.phase = 'play';
+  for (let i = 0; i < 80; i++) { g.ammo = 9; g.player.cool = 0; g.player.safe = 9; g.strange = null; g.packed = 0; for (const e of has(tick(g, { dir: -1, fire: true }), 'shot')) kinds.add(e.kind); }
+  assert.ok(kinds.has(null) && kinds.size >= 3);
+  assert.deepEqual([newRun(1, [], 0, 'widow').hp, newRun(1, [], 0, 'widow').charms], [2, { lantern: 1, rosary: 1 }]);
+});
+
+test('relics you lack turn up more often than ones you have', () => {
+  let wanted = 0;
+  for (let seed = 1; seed <= 200; seed++) {
+    const s = newRun(seed, undefined, 0, 'keeper', ['thimble']);
+    Object.assign(s, { phase: 'play', left: 1 });
+    for (const e of has(tick(s, STILL), 'relicOut')) if (e.id === 'thimble') wanted++;
+  }
+  assert.ok(wanted > 100, `${wanted} of 200`);
+});

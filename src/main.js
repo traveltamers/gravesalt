@@ -2,11 +2,12 @@ import { newRun, tick, takeCharm, unlock, keepVigil, bossFor, multOf, vigilMax, 
 import { CHARMS, count } from './charms.js';
 import { GHOSTS } from './ghosts.js';
 import { RELICS } from './relics.js';
+import { KEEPERS, shelfOf, hired } from './keepers.js';
 import { DEEDS, deckFor, tally, nextDeed } from './deeds.js';
 import { Bot, chooseCharm } from './bot.js';
 import { hashSeed } from './rng.js';
 import { View, STRANGE } from './view.js';
-import { drawGhost, drawDread } from './sprites.js';
+import { drawGhost, drawDread, drawKeeper } from './sprites.js';
 import { drawRelic } from './relicart.js';
 import { listen } from './input.js';
 import { load, save, KEY } from './store.js';
@@ -88,15 +89,17 @@ function answer(ev, now) {
 function gain(id) {
   const first = !keep.relics[id];
   keep.relics[id] = (keep.relics[id] || 0) + 1;
-  if (first) run.finds.push(id);
+  const full = first && Object.keys(KEEPERS).find((who) => shelfOf(who).includes(id) && hired(who, keep.relics));
+  if (first) { run.finds.push(id); s.wanted = s.wanted?.filter((w) => w !== id); }
   save(keep);
-  note(first ? `${RELICS[id].name} is yours to keep.` : `Another ${RELICS[id].name}.`);
+  if (full) { run.hired = full; note(`A full shelf! ${KEEPERS[full].name} will keep the yard for you.`); }
+  else note(first ? `${RELICS[id].name} is yours to keep.` : `Another ${RELICS[id].name}.`);
 }
 
 function begin(seed, day = null, dark = day ? 0 : keep.dark) {
   bury(slot(day));
   run = { daily: day, target: day ? keep.daily[day]?.score || 0 : keep.best, deeds: [], finds: [], counted: 0 };
-  s = newRun(seed, day ? undefined : deckFor(keep), dark); // everyone has the same deck in tonight's yard
+  s = newRun(seed, day ? undefined : deckFor(keep), dark, day || !hired(keep.who, keep.relics) ? 'keeper' : keep.who, day ? [] : Object.keys(RELICS).filter((id) => !keep.relics[id])); // tonight's yard is the same for everyone
   enter();
   announce();
 }
@@ -269,6 +272,7 @@ function title() {
       button(keep.run ? `Continue night ${roman(keep.run.state?.night || 1)}` : 'Begin', go, 'go'),
       row(keep.run ? button('New run', replace) : '', button(tonight ? `Tonight’s yard, night ${roman(keep.nightly.state?.night || 1)}` : d ? `Tonight’s yard: ${fmt(d.score)}` : 'Tonight’s yard', playDaily)),
       row(button(`Reliquary ${found().length}/${Object.keys(RELICS).length}`, () => reliquary(title)), button('Deeds', () => deeds(title)), button('The dead', () => spirits(title))),
+      Object.keys(KEEPERS).some((who) => who !== 'keeper' && hired(who, keep.relics)) ? button(`Playing as ${KEEPERS[hired(keep.who, keep.relics) ? keep.who : 'keeper'].name}`, () => reliquary(title)) : '',
       keep.darkest ? button(darkName(), (e) => { keep.dark = (keep.dark + 1) % (keep.darkest + 1); save(keep); e.currentTarget.textContent = darkName(); }) : '',
       keep.best ? el('p', {}, `Best ${fmt(keep.best)}, night ${roman(keep.bestNight)}`) : ''));
   $('panel').className = 'title';
@@ -308,7 +312,7 @@ function settle(state, of) {
 const record = () => { if (s.phase === 'won') { keep.wins++; if (!run.daily && keep.darkest <= s.dark) { keep.darkest = Math.min(MAX_DARK, s.dark + 1); run.darker = keep.darkest; } } settle(s, run); };
 
 const tale = () => [
-  `GRAVESALT${run.daily ? ' ' + run.daily : ''}`,
+  `GRAVESALT${run.daily ? ' ' + run.daily : ''}${s.who && s.who !== 'keeper' ? `, ${KEEPERS[s.who].name}` : ''}`,
   `Night ${roman(s.night)}${s.dark ? `, darkness ${roman(s.dark)}` : ''}, ${fmt(s.score)} points`,
   `${s.banished} laid to rest, best vigil ×${s.bestMult}${s.relics.length ? `, ${s.relics.length} relic${s.relics.length > 1 ? 's' : ''}` : ''}`,
   'https://traveltamers.github.io/gravesalt/',
@@ -340,6 +344,7 @@ function spoils() {
   const next = nextDeed(keep);
   return [
     run.finds.length ? relicRow(run.finds) : '',
+    run.hired ? el('p', { className: 'earned' }, `${KEEPERS[run.hired].name} can keep the yard now. Choose them in the reliquary.`) : '',
     run.deeds.length ? el('p', { className: 'earned' }, `New charm${run.deeds.length > 1 ? 's' : ''} unlocked: ${run.deeds.map((id) => CHARMS[id].name).join(', ')}. From now on you may be offered ${run.deeds.length > 1 ? 'them' : 'it'} at dawn.`) : '',
     next ? el('p', {}, `Next charm: ${CHARMS[next].name}. ${DEEDS[next].text}${DEEDS[next].so ? ` (${DEEDS[next].so({ s, keep })})` : ''}.`) : '',
   ];
@@ -386,14 +391,36 @@ function picture(size, paint) {
 const relicPic = (id, size = 56) => picture(size, (g, c) => drawRelic(g, id, c, c, size * 1.7, !keep.relics[id]));
 const relicRow = (ids) => el('div', { className: 'row finds' }, ...ids.map((id) => el('figure', {}, relicPic(id, 48), el('figcaption', {}, RELICS[id].name))));
 
+// Four relics to a shelf, and at the end of each shelf the keeper it brings.
 function reliquary(back) {
-  const note = el('p', { className: 'note' }, found().length ? 'Touch a relic to read its label.' : 'One relic wanders the yard each night. Catch it before it leaves.');
-  const shelf = el('div', { className: 'shelf' }, ...Object.keys(RELICS).map((id) => {
-    const have = keep.relics[id] || 0;
-    const b = el('button', { type: 'button', onclick: () => { note.textContent = have ? `${RELICS[id].name}. ${RELICS[id].text}${have > 1 ? ` You have ${have}.` : ''}` : `Not found yet. Seen from night ${roman(Math.max(1, RELICS[id].from - 1))}.`; } }, relicPic(id));
-    b.setAttribute('aria-label', have ? RELICS[id].name : 'Not found yet');
+  const note = el('p', { className: 'note' }, found().length ? 'Touch anything to read about it. A full shelf brings a new keeper.' : 'One relic wanders the yard each night. Catch it before it leaves.');
+  const tag = (id, have, pic, label, say) => {
+    const b = el('button', { type: 'button', onclick: say }, pic);
+    b.setAttribute('aria-label', have ? label : 'Not found yet');
     return b;
-  }));
+  };
+  const relic = (id) => {
+    const have = keep.relics[id] || 0;
+    return tag(id, have, relicPic(id, 46), RELICS[id].name, () => { note.textContent = have ? `${RELICS[id].name}. ${RELICS[id].text}${have > 1 ? ` You have ${have}.` : ''}` : `Not found yet. Seen from night ${roman(Math.max(1, RELICS[id].from - 1))}.`; });
+  };
+  const shelf = el('div', { className: 'shelf' });
+  const person = (who) => {
+    const have = hired(who, keep.relics), k = KEEPERS[who];
+    const b = tag(who, have, picture(46, (g, c) => drawKeeper(g, c, c + 2, 88, 0, { who, dir: 2 })), k.name, () => {
+      if (have) { keep.who = who; save(keep); mark(); }
+      const left = shelfOf(who).filter((id) => !keep.relics[id]).length;
+      note.textContent = `${k.name}. ${k.text} ${have ? 'New runs will use them.' : `${left} more relic${left > 1 ? 's' : ''} from this shelf to bring them.`}`;
+    });
+    b.classList.add('person');
+    b.classList.toggle('away', !have);
+    b.dataset.who = who;
+    return b;
+  };
+  const mark = () => { for (const b of shelf.querySelectorAll('.person')) b.classList.toggle('on', b.dataset.who === (hired(keep.who, keep.relics) ? keep.who : 'keeper')); };
+  for (const who of Object.keys(KEEPERS).slice(1)) shelf.append(...shelfOf(who).map(relic), person(who));
+  const home = person('keeper');
+  shelf.append(home);
+  mark();
   panel({ Escape: back }, el('h2', {}, 'Reliquary'), shelf, note, button('Back', back, 'go'));
 }
 

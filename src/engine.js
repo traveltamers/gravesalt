@@ -5,13 +5,15 @@ import { rand, randInt, pick, shuffle } from './rng.js';
 import { GHOSTS, HUNTERS, DREAD, choose, sees, isGate } from './ghosts.js';
 import { CHARMS, count } from './charms.js';
 import { RELICS } from './relics.js';
+import { KEEPERS } from './keepers.js';
 
 export const DT = 1 / 60;
 export const LAST_NIGHT = 10;
 export const MAX_MULT = 9;
 const SHOT_SPEED = 17, RISE = 1.4, EXTRA = [10000, 50000, 200000, 500000, 1000000];
 
-export const ammoMax = (s) => 10 + 6 * count(s, 'pouch');
+const keeperOf = (s) => KEEPERS[s.who] || KEEPERS.keeper;
+export const ammoMax = (s) => keeperOf(s).pouch + 6 * count(s, 'pouch');
 export const grainsPerShot = (s) => Math.max(1, 5 - 2 * count(s, 'coarse'));
 export const packSize = (s) => (count(s, 'pouch') ? 8 : 14); // spare grains in a great shot
 export const vigilMax = (s) => 4 + 1.5 * count(s, 'rosary');
@@ -28,10 +30,10 @@ export const multOf = (s) => Math.min(MAX_MULT, 1 + Math.floor(s.chain / 4));
 export const MAX_DARK = 5;
 
 // `dark` is the darkness chosen by a keeper who has already won: 0 to 5, each worth a fifth more.
-export function newRun(seed, deck = Object.keys(CHARMS), dark = 0) {
+export function newRun(seed, deck = Object.keys(CHARMS), dark = 0, who = 'keeper', wanted = []) {
   const s = {
-    seed, dark, rng: seed | 0, night: 0, phase: 'ready', clock: 0, time: 0, hp: 3, score: 0, extras: 0,
-    chain: 0, vigil: 0, bestMult: 1, banished: 0, shotsFired: 0, shotsHit: 0, ammo: 6, loose: 0, scraped: 0, strange: null, packed: 0, charms: {}, deck: [...deck], fresh: [], offer: [],
+    seed, dark, who, wanted, rng: seed | 0, night: 0, phase: 'ready', clock: 0, time: 0, hp: KEEPERS[who].hp, score: 0, extras: 0,
+    chain: 0, vigil: 0, bestMult: 1, banished: 0, shotsFired: 0, shotsHit: 0, ammo: 6, loose: 0, scraped: 0, strange: null, packed: 0, charms: { ...KEEPERS[who].charms }, deck: [...deck], fresh: [], offer: [],
     relics: [], nextId: 1, killer: null, endless: false,
   };
   startNight(s);
@@ -211,18 +213,21 @@ function fire(s, input, ev) {
   else if (--s.strange.n <= 0) s.strange = null;
   s.shotsFired++;
   p.cool = 0.24 / (1 + 0.5 * count(s, 'quick'));
+  if (s.who === 'seamstress') p.cool *= 0.6;
   if (count(s, 'iron')) s.slow = 0.9;
+  const round = kind || (s.who === 'pale' ? 'pale' : s.who === 'gambler' && rand(s) < 0.2 ? pick(s, Object.keys(SALTS)) : null);
   const [x, y] = at(p), dirs = [p.dir];
   if (count(s, 'rear')) dirs.push((p.dir + 2) % 4);
   if (count(s, 'cross')) dirs.push((p.dir + 1) % 4, (p.dir + 3) % 4);
-  dirs.forEach((dir, i) => shoot(s, x, y, dir, i === 0, kind));
-  ev.push({ type: 'shot', x, y, dir: p.dir, kind });
+  dirs.forEach((dir, i) => shoot(s, x, y, dir, i === 0, round));
+  ev.push({ type: 'shot', x, y, dir: p.dir, kind: round });
 }
 
 function shoot(s, x, y, dir, counts = false, kind = null) {
   s.shots.push({ kind, id: s.nextId++, x, y, dir, t: 1.1, turns: 2 * count(s, 'bounce'), hit: [], counts });
 }
 
+const OVER = ['moon', 'great', 'pale']; // these clear the hedges
 const tileAt = (x, y) => { const c = Math.round(y) * W + ((Math.round(x) + W) % W); return y < -0.5 || y > H - 0.5 ? -1 : c; };
 
 function moveShots(s, ev) {
@@ -230,7 +235,7 @@ function moveShots(s, ev) {
     if ((b.t -= DT) <= 0 && b.kind === 'ember') blast(s, b, b.x, b.y, ev); // an ember always goes off
     for (let i = 0; i < 2 && b.t > 0; i++) { // two half steps, so nothing is skipped over
       const nx = b.x + DX[b.dir] * SHOT_SPEED * DT / 2, ny = b.y + DY[b.dir] * SHOT_SPEED * DT / 2;
-      if (b.kind === 'moon' || b.kind === 'great') { // over the hedges and out of the yard
+      if (OVER.includes(b.kind)) { // over the hedges and out of the yard
         b.x = nx;
         b.y = ny;
         if (nx < -0.5 || nx > W - 0.5 || ny < -0.5 || ny > H - 0.5) b.t = 0; else strike(s, b, ev);
@@ -268,7 +273,7 @@ function strike(s, b, ev) {
     b.hit.push(g.id);
     if (b.counts && b.hit.length === 1) s.shotsHit++;
     if (b.kind === 'great') g.hp = Math.max(1, g.hp - 3); // four shots' worth, and it does not stop
-    else if (!count(s, 'pierce') && b.kind !== 'moon') b.t = 0;
+    else if (!count(s, 'pierce') && s.who !== 'seamstress' && b.kind !== 'moon') b.t = 0;
     wound(s, g, ev, b.dir);
     if (b.kind === 'ember') blast(s, b, b.x, b.y, ev);
     if (b.kind === 'storm') leap(s, b, x, y, ev);
@@ -527,7 +532,8 @@ function tendRelic(s, ev) {
     const gates = [];
     for (let y = 0; y < H; y++) if (!s.wall[y * W]) gates.push(y * W);
     const known = Object.keys(RELICS).filter((id) => RELICS[id].from <= s.night + 1);
-    s.relic = { id: pick(s, known), c: pick(s, gates), dir: 1, p: 0, t: 15 };
+    const missing = known.filter((id) => s.wanted?.includes(id)), kinds = missing.length && rand(s) < 0.65 ? missing : known;
+    s.relic = { id: pick(s, kinds), c: pick(s, gates), dir: 1, p: 0, t: 15 };
     ev.push({ type: 'relicOut', c: s.relic.c, id: s.relic.id });
     return;
   }

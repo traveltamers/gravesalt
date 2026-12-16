@@ -29,7 +29,7 @@ A gamepad works too.
 - A candle in each corner turns the yard around: for a few seconds you can run the dead down, and each one is worth double the last. A candle you leave unlit is worth points at dawn.
 - Keep bursting things to build a vigil, which multiplies everything up to nine times.
 - Some nights there is fog. You see as far as your lantern, the flash of your gun and a few pairs of eyes. They cannot find you from far off either.
-- One relic wanders the yard each night. Catch it and it stays in your reliquary for good. There are sixteen.
+- One relic wanders the yard each night. Catch it and it stays in your reliquary for good. There are sixteen, on four shelves, and a full shelf brings a new keeper with a gun of their own.
 - Take one charm between nights: shots that turn corners, a lantern that circles you, and so on. Deeds unlock new ones to choose from.
 - Ten nights. Something worse leads the fifth and the tenth. Then, if you like, forever. Each win opens a darker, better-paid set of nights, five in all.
 
