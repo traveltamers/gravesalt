@@ -9,7 +9,7 @@ export const GHOSTS = {
   twin:    { name: 'Twin',    from: 4, speed: 0.96, hp: 1, hint: 'Comes at you from the far side.' },
   watcher: { name: 'Watcher', from: 6, speed: 0.62, hp: 2, hint: 'Creeps, until it sees you down a path. Then it does not creep.' },
   dread:   { name: 'Dread',   from: 1, hint: 'Drifts through hedges. Shoot it and it splits, and splits again.' },
-  sexton:  { name: 'The Sexton', boss: 16, hint: 'Digs up the dead as fast as you put them down.' },
+  sexton:  { name: 'The Sexton', boss: 12, hint: 'Digs up the dead as fast as you put them down.' },
   king:    { name: 'The Hollow King', boss: 34, hint: 'Breathes out wisps. Keep moving.' },
 };
 export const HUNTERS = ['hound', 'shade', 'gnawer', 'twin', 'watcher'];

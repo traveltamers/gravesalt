@@ -44,6 +44,20 @@ test('every night opens the charm panel, the tenth opens the victory, and the vi
   clean(t);
 });
 
+test('winning opens the next darkness, which the title then offers and new runs use', async () => {
+  const t = await start();
+  t.game.s.night = 10;
+  pickClean(t);
+  t.run(4);
+  assert.match(t.ids.panel.textContent, /Darkness I is open/);
+  t.click('Title');
+  t.click('ordinary night');
+  t.press('Enter');
+  t.run(1);
+  assert.equal(t.game.s.dark, 1);
+  clean(t);
+});
+
 test('leaving at any moment, by the title or by closing the tab, keeps the run and counts it once', async () => {
   for (const way of ['title', 'close']) for (const phase of ['ready', 'play', 'dying', 'clear', 'charm', 'won', 'dead']) {
     const t = await start(), s = t.game.s, where = `${way} during ${phase}`;

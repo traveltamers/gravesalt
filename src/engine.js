@@ -9,10 +9,11 @@ import { RELICS } from './relics.js';
 export const DT = 1 / 60;
 export const LAST_NIGHT = 10;
 export const MAX_MULT = 9;
-const SHOT_SPEED = 17, RISE = 1.4, EXTRA = [10000, 30000, 70000, 150000, 300000];
+const SHOT_SPEED = 17, RISE = 1.4, EXTRA = [10000, 50000, 200000, 500000, 1000000];
 
 export const ammoMax = (s) => 10 + 6 * count(s, 'pouch');
-export const grainsPerShot = (s) => 5 - count(s, 'coarse');
+export const grainsPerShot = (s) => Math.max(1, 5 - 2 * count(s, 'coarse'));
+export const packSize = (s) => (count(s, 'pouch') ? 8 : 14); // spare grains in a great shot
 export const vigilMax = (s) => 4 + 1.5 * count(s, 'rosary');
 export const fearMax = (s) => Math.max(3, 7.5 - 0.35 * s.night) + 3 * count(s, 'wick');
 // Strange salt: grains 3 and up. Each loads a handful of shots that cost nothing and do something else.
@@ -24,10 +25,13 @@ const BLAST = 2.3, LEAP = 5.5;
 export const bossFor = (night) => (night % 10 === 5 ? 'sexton' : night % 10 === 0 ? 'king' : null);
 export const multOf = (s) => Math.min(MAX_MULT, 1 + Math.floor(s.chain / 4));
 
-export function newRun(seed, deck = Object.keys(CHARMS)) {
+export const MAX_DARK = 5;
+
+// `dark` is the darkness chosen by a keeper who has already won: 0 to 5, each worth a fifth more.
+export function newRun(seed, deck = Object.keys(CHARMS), dark = 0) {
   const s = {
-    seed, rng: seed | 0, night: 0, phase: 'ready', clock: 0, time: 0, hp: 3, score: 0, extras: 0,
-    chain: 0, vigil: 0, bestMult: 1, banished: 0, shotsFired: 0, shotsHit: 0, ammo: 6, loose: 0, scraped: 0, strange: null, charms: {}, deck: [...deck], fresh: [], offer: [],
+    seed, dark, rng: seed | 0, night: 0, phase: 'ready', clock: 0, time: 0, hp: 3, score: 0, extras: 0,
+    chain: 0, vigil: 0, bestMult: 1, banished: 0, shotsFired: 0, shotsHit: 0, ammo: 6, loose: 0, scraped: 0, strange: null, packed: 0, charms: {}, deck: [...deck], fresh: [], offer: [],
     relics: [], nextId: 1, killer: null, endless: false,
   };
   startNight(s);
@@ -75,7 +79,10 @@ function scatterStrange(s) {
 }
 
 // Fresh dreads keep blowing in over the fence, sooner on later nights.
-const driftWait = (s) => (s.night === 1 ? 45 : Math.max(9, 26 - 2 * s.night));
+const driftWait = (s) => (s.night === 1 ? 45 : Math.max(9, 26 - 2 * s.night)) * (1 - 0.1 * darkOf(s));
+const darkOf = (s) => s.dark || 0;
+const worth = (s, points) => Math.round(points * (1 + 0.2 * darkOf(s)));
+const returnIn = (s) => (5 + rand(s) * 2) * (1 - 0.12 * darkOf(s));
 
 // Two hunters on the first night, rising to six, with each newcomer guaranteed on its first night.
 function cast(s) {
@@ -169,9 +176,18 @@ function take(s, c, ev) {
 
 // One pinch of salt towards the next shot.
 function pinch(s, ev) {
+  if (s.ammo >= ammoMax(s)) { // no room: the rest is packed into one great shot
+    s.loose = 0;
+    if (s.packed >= packSize(s)) return;
+    s.packed = (s.packed || 0) + 1;
+    if (s.packed === 1) ev.push({ type: 'packing' });
+    if (s.packed >= packSize(s)) ev.push({ type: 'great' });
+    return;
+  }
   if (++s.loose < grainsPerShot(s)) return;
   s.loose = 0;
-  if (s.ammo < ammoMax(s)) { s.ammo++; ev.push({ type: 'load' }); }
+  s.ammo++;
+  ev.push({ type: 'load' });
 }
 
 // An empty gun is never the end: the keeper turns out their pockets, slowly.
@@ -188,9 +204,10 @@ function fire(s, input, ev) {
   const p = s.player;
   p.cool -= DT;
   if (!input.fire || p.cool > 0) return;
-  const kind = s.strange?.kind;
+  const kind = s.strange?.kind || (s.packed >= packSize(s) ? 'great' : null);
   if (!kind && s.ammo <= 0) { p.cool = 0.3; ev.push({ type: 'dry' }); return; }
   if (!kind) s.ammo--;
+  else if (kind === 'great') s.packed = 0;
   else if (--s.strange.n <= 0) s.strange = null;
   s.shotsFired++;
   p.cool = 0.24 / (1 + 0.5 * count(s, 'quick'));
@@ -213,7 +230,7 @@ function moveShots(s, ev) {
     if ((b.t -= DT) <= 0 && b.kind === 'ember') blast(s, b, b.x, b.y, ev); // an ember always goes off
     for (let i = 0; i < 2 && b.t > 0; i++) { // two half steps, so nothing is skipped over
       const nx = b.x + DX[b.dir] * SHOT_SPEED * DT / 2, ny = b.y + DY[b.dir] * SHOT_SPEED * DT / 2;
-      if (b.kind === 'moon') { // over the hedges and out of the yard
+      if (b.kind === 'moon' || b.kind === 'great') { // over the hedges and out of the yard
         b.x = nx;
         b.y = ny;
         if (nx < -0.5 || nx > W - 0.5 || ny < -0.5 || ny > H - 0.5) b.t = 0; else strike(s, b, ev);
@@ -247,10 +264,11 @@ function strike(s, b, ev) {
   for (const g of [...s.hunters, ...s.dreads, ...(s.boss ? [s.boss] : [])]) {
     if (b.t <= 0) return;
     const [x, y] = 'size' in g ? [g.x, g.y] : at(g), r = 'size' in g ? g.r : 0.42;
-    if (g.hp <= 0 || b.hit.includes(g.id) || !near(b.x, b.y, x, y, r + 0.18)) continue;
+    if (g.hp <= 0 || b.hit.includes(g.id) || !near(b.x, b.y, x, y, r + (b.kind === 'great' ? 0.8 : 0.18))) continue;
     b.hit.push(g.id);
     if (b.counts && b.hit.length === 1) s.shotsHit++;
-    if (!count(s, 'pierce') && b.kind !== 'moon') b.t = 0;
+    if (b.kind === 'great') g.hp = Math.max(1, g.hp - 3); // four shots' worth, and it does not stop
+    else if (!count(s, 'pierce') && b.kind !== 'moon') b.t = 0;
     wound(s, g, ev, b.dir);
     if (b.kind === 'ember') blast(s, b, b.x, b.y, ev);
     if (b.kind === 'storm') leap(s, b, x, y, ev);
@@ -272,10 +290,10 @@ function blast(s, b, x, y, ev) {
   }
 }
 
-// Storm salt jumps from one to the next, up to four times.
+// Storm salt jumps from one to the next, twice.
 function leap(s, b, x, y, ev) {
   const mark = s.nextId, path = [[x, y]];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 2; i++) {
     let best = null, least = LEAP;
     for (const g of everyone(s)) {
       const [gx, gy] = placeOf(g), d = Math.hypot(gx - x, gy - y);
@@ -295,7 +313,7 @@ function leap(s, b, x, y, ev) {
 function reward(s, base, x, y, ev, extra) {
   s.chain++;
   s.vigil = vigilMax(s);
-  const mult = multOf(s), points = base * mult;
+  const mult = multOf(s), points = worth(s, base * mult);
   s.bestMult = Math.max(s.bestMult, mult);
   s.score += points;
   s.banished++;
@@ -337,7 +355,7 @@ function wound(s, g, ev, dir = 0) {
   reward(s, 100, x, y, ev, { ghost: g.type });
   spill(s, x, y, 3);
   shards(s, x, y);
-  bury(s, g.type, 5 + rand(s) * 2);
+  bury(s, g.type, returnIn(s));
 }
 
 function shards(s, x, y) {
@@ -346,9 +364,10 @@ function shards(s, x, y) {
 
 function splitDread(s, g, ev, dir) {
   s.dreads.splice(s.dreads.indexOf(g), 1);
-  reward(s, DREAD[g.size].points, g.x, g.y, ev, { ghost: 'dread', size: g.size });
-  spill(s, g.x, g.y, DREAD[g.size].souls);
-  shards(s, g.x, g.y);
+  // What the Hollow King breathes out is thin stuff, so that sparing him is never the way to score.
+  reward(s, g.thin ? 10 : DREAD[g.size].points, g.x, g.y, ev, { ghost: 'dread', size: g.size });
+  spill(s, g.x, g.y, g.thin ? 1 : DREAD[g.size].souls);
+  if (g.size > 1) shards(s, g.x, g.y);
   if (g.size === 1) return;
   for (const side of [-1, 1]) { // the halves fly apart across the line of the shot
     const a = Math.atan2(DY[dir], DX[dir]) + side * (0.7 + rand(s) * 0.7);
@@ -369,10 +388,10 @@ function farEdge(s) {
   return [side < 2 ? side * (W - 1) : rand(s) * W, side < 2 ? rand(s) * 8 : 0];
 }
 
-function addDread(s, size, x, y, angle = rand(s) * 6.283) {
+function addDread(s, size, x, y, angle = rand(s) * 6.283, thin = false) {
   if (s.dreads.length > 26) return;
   const v = DREAD[size].speed * (0.68 + rand(s) * 0.3 + s.night * 0.04);
-  s.dreads.push({ id: s.nextId++, size, r: DREAD[size].r, x, y, vx: Math.cos(angle) * v, vy: Math.sin(angle) * v, hp: 1, flash: 0 });
+  s.dreads.push({ id: s.nextId++, size, r: DREAD[size].r, x, y, vx: Math.cos(angle) * v, vy: Math.sin(angle) * v, hp: 1, flash: 0, thin });
 }
 
 // Hunters climb out of the ground well away from you, and the ground glows first.
@@ -396,11 +415,11 @@ function tendGraves(s, ev) {
 }
 
 // Nobody may leave the last grain lying and live off the yard: long nights quicken the dead.
-export const lateAt = (s) => (s.boss ? 170 : 110);
+export const lateAt = (s) => (s.boss?.type === 'sexton' ? 170 : 110);
 const haste = (s) => Math.min(1.7, 1 + 0.012 * Math.max(0, s.time - lateAt(s)));
 
 function moveHunters(s, ev) {
-  const base = Math.min(5.6, 2.75 + 0.33 * s.night) * haste(s), low = s.left < s.total * 0.25;
+  const base = Math.min(5.6, 2.75 + 0.33 * s.night) * haste(s) * (1 + 0.03 * darkOf(s)), low = s.left < s.total * 0.25;
   for (const g of s.hunters) {
     g.flash = Math.max(0, g.flash - DT);
     let v = base * GHOSTS[g.type].speed;
@@ -457,7 +476,7 @@ function moveBoss(s, ev) {
   if ((b.act -= DT) > 0) return;
   b.act = b.type === 'king' ? 3.6 : 6;
   if (b.type === 'sexton' && s.hunters.length + s.graves.length < 4) { bury(s, pick(s, ['hound', 'shade', 'gnawer']), 0); ev.push({ type: 'dig', x: b.x, y: b.y }); }
-  if (b.type === 'king') { for (let i = 0; i < 4; i++) addDread(s, 1, b.x, b.y, i * 1.571 + rand(s)); ev.push({ type: 'breath', x: b.x, y: b.y }); }
+  if (b.type === 'king') { for (let i = 0; i < 4; i++) addDread(s, 1, b.x, b.y, i * 1.571 + rand(s), true); ev.push({ type: 'breath', x: b.x, y: b.y }); }
 }
 
 function fellBoss(s, b, ev) {
@@ -493,9 +512,10 @@ function gatherSouls(s, ev) {
     if (d > 0.5) continue;
     o.t = 0;
     s.vigil = Math.max(s.vigil, vigilMax(s) * 0.75);
-    s.score += 25 * multOf(s);
+    const points = worth(s, 25 * multOf(s));
+    s.score += points;
     pinch(s, ev);
-    ev.push({ type: 'soul', x: o.x, y: o.y, points: 25 * multOf(s) });
+    ev.push({ type: 'soul', x: o.x, y: o.y, points });
   }
   s.souls = s.souls.filter((o) => o.t > 0);
 }
@@ -518,7 +538,7 @@ function tendRelic(s, ev) {
   });
   const [x, y] = at(r), [px, py] = at(s.player);
   if (near(x, y, px, py, 0.75)) {
-    const points = 300 * s.night;
+    const points = 600 * s.night;
     s.score += points;
     s.relics.push(r.id);
     s.relic = null;
@@ -570,7 +590,7 @@ function devour(s, g, x, y, ev) {
   s.eaten++;
   reward(s, 100 * 2 ** Math.min(s.eaten, 5), x, y, ev, { ghost: g.type, devoured: s.eaten });
   spill(s, x, y, 3);
-  bury(s, g.type, 5 + rand(s) * 2);
+  bury(s, g.type, returnIn(s));
 }
 
 function caught(s, type, ev) {
@@ -613,7 +633,7 @@ export function tick(s, input) {
   scrape(s, ev);
   if (s.fear > 0 && (s.fear -= DT) <= 0) { s.fear = 0; ev.push({ type: 'fearOver' }); }
   if (s.vigil > 0 && (s.vigil -= DT) <= 0) { s.vigil = 0; s.chain = 0; ev.push({ type: 'vigilOver' }); }
-  if (s.extras < EXTRA.length && s.score >= EXTRA[s.extras]) { s.extras++; s.hp++; ev.push({ type: 'extra' }); }
+  if (s.extras < EXTRA.length && s.score >= worth(s, EXTRA[s.extras])) { s.extras++; s.hp++; ev.push({ type: 'extra' }); }
   if (s.sweep > 0 && (s.sweep -= DT) <= 0) s.left = 0;
   if (s.left <= 0 && !s.boss) endNight(s, ev);
   return ev;

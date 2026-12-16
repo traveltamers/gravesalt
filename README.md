@@ -25,12 +25,13 @@ A gamepad works too.
 
 - Five grains make a shot. Burst ghosts drop souls, and souls are worth a grain each.
 - Strange salt loads five special shots: ember explodes, moon flies over the hedges, storm leaps from ghost to ghost. Three grains of it lie about each night, and every tenth burst in one vigil leaves another.
+- Salt you pick up with a full pouch is not wasted. It packs into one great shot that goes through everything in its way, hedges too.
 - A candle in each corner turns the yard around: for a few seconds you can run the dead down, and each one is worth double the last. A candle you leave unlit is worth points at dawn.
 - Keep bursting things to build a vigil, which multiplies everything up to nine times.
 - Some nights there is fog. You see as far as your lantern, the flash of your gun and a few pairs of eyes. They cannot find you from far off either.
 - One relic wanders the yard each night. Catch it and it stays in your reliquary for good. There are sixteen.
 - Take one charm between nights: shots that turn corners, a lantern that circles you, and so on. Deeds unlock new ones to choose from.
-- Ten nights. Something worse leads the fifth and the tenth. Then, if you like, forever.
+- Ten nights. Something worse leads the fifth and the tenth. Then, if you like, forever. Each win opens a darker, better-paid set of nights, five in all.
 
 "Tonight's yard" gives everyone the same graveyard for the day.
 

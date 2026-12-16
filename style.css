@@ -28,6 +28,8 @@ body { font: 18px/1.35 Fell, Georgia, serif; touch-action: none; user-select: no
 #shots i { width: 9px; height: 20px; border-radius: 4px 4px 1px 1px; background: linear-gradient(0deg, var(--bone) calc(var(--full) * 100%), #26332f calc(var(--full) * 100%)); }
 #shots em { display: flex; gap: 4px; align-items: end; color: var(--c); font-style: normal; font-size: 15px; line-height: 1; margin-right: 8px; }
 #shots u { width: 9px; height: 20px; border-radius: 4px 4px 1px 1px; background: var(--c); box-shadow: 0 0 7px var(--c); }
+#shots s { width: 17px; height: 24px; margin-left: 8px; border-radius: 8px 8px 2px 2px; background: linear-gradient(0deg, #ffd07a calc(var(--full) * 100%), #26332f calc(var(--full) * 100%)); }
+#shots s.ready { box-shadow: 0 0 10px #ffd07a; background: #fff3cf; }
 #shots.empty i { outline: 1px solid #d8503f88; }
 #candles b { font-weight: normal; align-self: center; }
 #b-fire { display: none; }

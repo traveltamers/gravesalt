@@ -9,6 +9,7 @@ const PAD = 0.3; // tiles of border either side of the maze
 const ease = (p) => 1 - (1 - Math.min(1, Math.max(0, p))) ** 3;
 const speck = (c, i) => { const v = Math.sin(c * 127.1 + i * 311.7) * 43758.5453; return v - Math.floor(v); };
 export const STRANGE = { 3: '#ff7a3c', 4: '#a58bff', 5: '#ffe45e' };
+const TAIL = { ember: STRANGE[3], moon: STRANGE[4], storm: STRANGE[5], great: '#fff3cf' };
 const hexA = (h) => `rgba(${parseInt(h.slice(1, 3), 16)},${parseInt(h.slice(3, 5), 16)},${parseInt(h.slice(5, 7), 16)},`;
 const HUES = [150, 190, 130, 215, 268, 170, 235, 100, 200, 290];
 
@@ -318,14 +319,15 @@ export class View {
     for (const b of s.shots) {
       const x = this.px(b.x), y = this.px(b.y), tx = x - DX[b.dir] * u * 0.7, ty = y - DY[b.dir] * u * 0.7;
       const trail = g.createLinearGradient(x, y, tx, ty);
-      const tail = b.kind ? STRANGE[SALTS[b.kind]] : '#f2a541';
+      const tail = TAIL[b.kind] || '#f2a541';
       trail.addColorStop(0, b.kind ? tail : '#fff6dc');
       trail.addColorStop(1, `${hexA(tail)}0)`);
       g.strokeStyle = trail;
-      g.lineWidth = u * (b.kind ? 0.32 : 0.2);
+      const great = b.kind === 'great';
+      g.lineWidth = u * (great ? 1.1 : b.kind ? 0.32 : 0.2);
       g.beginPath(); g.moveTo(x, y); g.lineTo(tx, ty); g.stroke();
       g.fillStyle = '#ffffff';
-      g.beginPath(); g.arc(x, y, u * 0.11, 0, 7); g.fill();
+      g.beginPath(); g.arc(x, y, u * (great ? 0.6 : 0.11), 0, 7); g.fill();
     }
   }
 
@@ -452,7 +454,8 @@ const REACT = {
     this.jolt(0.25);
   },
   shot(e) {
-    this.kick = 0.2;
+    this.kick = e.kind === 'great' ? 0.5 : 0.2;
+    if (e.kind === 'great') { this.jolt(0.5); this.flash(e.x, e.y, 8, 0.4); this.ring(e.x, e.y, 2.6, '#fff3cf'); }
     this.flash(e.x + DX[e.dir] * 0.7, e.y + DY[e.dir] * 0.7, 3, 0.14);
     this.jolt(0.09);
     this.burst(e.x + DX[e.dir] * 0.6, e.y + DY[e.dir] * 0.6, 7, '#ffd98a', 4, 0.8);

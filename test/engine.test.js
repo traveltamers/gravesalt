@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newRun, tick, takeCharm, unlock, keepVigil, at, ammoMax, grainsPerShot, DT } from '../src/engine.js';
+import { newRun, tick, takeCharm, unlock, keepVigil, at, ammoMax, grainsPerShot, packSize, DT } from '../src/engine.js';
 import { N, W, NEXT, START, UP, RIGHT, LEFT, cell, flood } from '../src/maze.js';
 import { choose } from '../src/ghosts.js';
 import { CHARMS } from '../src/charms.js';
@@ -247,7 +247,7 @@ test('ember bursts a crowd, moon crosses hedges, storm leaps between them', () =
 
   const far = [mist(901, 11, 9), mist(902, 12, 5), mist(903, 13, 1.5), mist(904, 2, 17)];
   const storm = Object.assign(lane(), { strange: { kind: 'storm', n: 1 }, dreads: far });
-  assert.equal(has(fireOne(storm), 'burst').length, 3);
+  assert.equal(has(fireOne(storm), 'burst').length, 3); // the one it hit and two leaps
 });
 
 test('every tenth burst in a vigil leaves a strange grain, and the count stays honest', () => {
@@ -328,4 +328,24 @@ test('a dread never blows in on top of the keeper', () => {
     for (let i = 0; i < 20 && !s.dreads.length; i++) tick(s, STILL);
     for (const d of s.dreads) assert.ok(Math.hypot(d.x - p[0], d.y - p[1]) > 3.5, `seed ${seed}: ${d.x},${d.y}`);
   }
+});
+
+test('spare salt packs a great shot, which goes through a line of the dead', () => {
+  const s = lane();
+  s.ammo = ammoMax(s);
+  for (let i = 0; i < packSize(s); i++) s.souls.push({ id: i, x: 8, y: 9, vx: 0, vy: 0, t: 5 });
+  assert.equal(has(run(s, 0.1), 'great').length, 1);
+  s.wall[cell(10, 9)] = 1; // nor does a hedge stop it
+  s.hunters = [hunter('gnawer', cell(12, 9), { hp: 3 }), hunter('shade', cell(14, 9))];
+  s.dreads = [mist(901, 13, 8.2)];
+  assert.equal(has(fireOne(s), 'burst').length, 3);
+  assert.equal(s.ammo, ammoMax(s));
+  assert.ok(s.packed < packSize(s));
+});
+
+test('darkness pays a fifth more for each step, and brings hunters back sooner', () => {
+  const kill = (dark) => { const s = lane(); s.dark = dark; s.hunters = [hunter('shade', cell(11, 9))]; const [b] = has(fireOne(s, 0.4), 'burst'); return [b.points, s.graves[0].wait]; };
+  const [plain, wait] = kill(0), [rich, sooner] = kill(5);
+  assert.equal(rich, plain * 2);
+  assert.ok(sooner < wait * 0.5);
 });

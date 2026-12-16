@@ -110,7 +110,10 @@ function beat(i, at) {
 const VOICE = {
   grain: (e) => { const k = e.n % 2; hiss({ len: 0.035, vol: 0.05, freq: 5200 }); tone(k ? 392 : 330, { len: 0.055, vol: 0.05, type: 'triangle', to: k ? 520 : 262 }); },
   load: () => { hiss({ len: 0.03, vol: 0.13, freq: 2200, q: 5 }); tone(880, { len: 0.05, vol: 0.035, type: 'square' }); },
-  shot: () => { hiss({ len: 0.2, vol: 0.42, freq: 1900, q: 0.5, to: 300 }); tone(170, { len: 0.14, vol: 0.28, to: 46 }); },
+  great: () => [3, 8, 10].forEach((n, i) => bell(note(n), i * 0.05, 0.09, 1)),
+  shot: (e) => {
+    if (e.kind === 'great') { hiss({ len: 0.6, vol: 0.6, freq: 1100, q: 0.4, to: 90 }); tone(120, { len: 0.6, vol: 0.5, to: 26 }); return; }
+    hiss({ len: 0.2, vol: 0.42, freq: 1900, q: 0.5, to: 300 }); tone(170, { len: 0.14, vol: 0.28, to: 46 }); },
   strange: (e) => ({ ember: [3, 5, 8], moon: [12, 10, 13], storm: [8, 12, 15] })[e.kind].forEach((n, i) => bell(note(n), i * 0.06, 0.1, 0.8)),
   crystal: () => [15, 17].forEach((n, i) => bell(note(n), i * 0.06, 0.06, 0.9)),
   blast: () => { hiss({ len: 0.5, vol: 0.5, freq: 700, q: 0.4, to: 120 }); tone(90, { len: 0.5, vol: 0.4, to: 28 }); },

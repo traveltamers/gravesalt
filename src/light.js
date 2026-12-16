@@ -70,7 +70,7 @@ export class Light {
       else if (s.grain[c] > 2) this.spot(xOf(c), yOf(c), 1.2, 0.8);
       else if (s.grain[c] && s.left <= 6) this.spot(xOf(c), yOf(c), 1.2, 0.9);
     }
-    for (const b of s.shots) this.spot(b.x, b.y, 1.9, 0.9);
+    for (const b of s.shots) this.spot(b.x, b.y, b.kind === 'great' ? 4 : 1.9, 0.9);
     for (const o of s.souls) this.spot(o.x, o.y, 1, 0.8);
     for (const [lx, ly] of lanterns(s)) this.spot(lx, ly, 2, 0.9);
     if (s.relic) this.spot(...at(s.relic), 1.6, 0.9);
