@@ -3,7 +3,7 @@
 import { W, H, N, NEXT, DX, DY, START, CANDLES, xOf, yOf, growMaze, flood } from './maze.js';
 import { hashSeed, rand, randInt, pick, shuffle } from './rng.js';
 import { GHOSTS, HUNTERS, DREAD, choose, sees, isGate } from './ghosts.js';
-import { CHARMS, count } from './charms.js';
+import { CHARMS, count, bound, wouldBind } from './charms.js';
 import { RELICS } from './relics.js';
 import { KEEPERS } from './keepers.js';
 
@@ -78,6 +78,9 @@ function startNight(s) {
   s.time = 0;
   s.hurtTonight = false;
   s.late = false;
+  s.trail = []; // tiles still burning behind the keeper
+  s.spared = false;
+  s.bell = false;
   s.gift = {}; // what woken relics are doing, and for how many seconds more
   s.last = -1; // where the last grain is, once there is only one
   const murk = s.dark >= 2; // fog on most nights
@@ -189,17 +192,32 @@ function movePlayer(s, input, ev) {
   if (input.dir >= 0) p.want = input.dir;
   if (p.p > 0 && p.want === (p.dir + 2) % 4) { p.c = NEXT[p.c][p.dir]; p.dir = p.want; p.p = 1 - p.p; } // turn on your heel
   const from = p.c;
+  s.trail = (s.trail || []).filter((f) => (f.t -= DT) > 0);
   run(s, p, (5.9 + 0.65 * count(s, 'boots') + (given(s, 'swift') ? 1.5 : 0)) * DT, (a) => {
     for (const d of [a.want, a.dir]) if (openCell(s, NEXT[a.c][d])) return d;
     return -1;
   });
   // A wish to turn is remembered until the next opening, but facing changes at once when stood still.
   if (!p.moving) p.dir = p.want;
+  if (p.c !== from && bound(s, 'trail')) s.trail.push({ c: from, t: TRAIL });
   if (p.c !== from || s.grain[p.c]) take(s, p.c, ev);
   if (p.p > 0.5) take(s, NEXT[p.c][p.dir], ev);
   const reach = count(s, 'magnet');
   if (reach) for (const n of NEXT[p.c]) if (openCell(s, n) && s.grain[n] === 1) take(s, n, ev);
   if (reach > 1) for (const n of NEXT[p.c]) if (openCell(s, n)) for (const m of NEXT[n]) if (openCell(s, m) && s.grain[m] === 1) take(s, m, ev);
+}
+
+// Each tile of the trail burns one hunter, once.
+const TRAIL = 1;
+function burnTrail(s, ev) {
+  for (const g of [...s.hunters]) {
+    const [x, y] = at(g), f = s.trail.find((t) => t.t > 0 && near(x, y, xOf(t.c), yOf(t.c), 0.55));
+    if (!f || s.time < (g.burnt || 0)) continue;
+    f.t = 0;
+    g.burnt = s.time + 0.4;
+    ev.push({ type: 'singe', x, y });
+    wound(s, g, ev, g.dir);
+  }
 }
 
 function take(s, c, ev) {
@@ -296,7 +314,10 @@ function fire(s, input, ev) {
   if (!input.fire || p.cool > 0) return;
   const kind = s.feast ? null : greatReady(s) && facing(s) ? 'great' : s.strange?.kind; // strange salt can wait, or a great shot never gets its turn
   if (!kind && !s.feast && s.ammo <= 0) { p.cool = 0.3; ev.push({ type: 'dry' }); return; }
-  if (kind === 'great') s.packed = 0;
+  if (kind === 'great') {
+    s.packed = 0;
+    if (bound(s, 'hands')) s.strange = { kind: s.strange?.kind || pick(s, Object.keys(SALTS)), n: (s.strange?.n || 0) + 10 };
+  }
   else if (kind) { if (--s.strange.n <= 0) s.strange = null; }
   else if (!s.feast) s.ammo--;
   s.shotsFired++;
@@ -313,7 +334,8 @@ function fire(s, input, ev) {
 }
 
 function shoot(s, x, y, dir, counts = false, kind = null) {
-  const b = { kind, id: s.nextId++, x, y, dir, t: 1.1, turns: 2 * count(s, 'bounce'), hit: [], counts };
+  const home = bound(s, 'home');
+  const b = { kind, id: s.nextId++, x, y, dir, t: home ? 2.2 : 1.1, turns: home ? 8 : 2 * count(s, 'bounce'), bend: bound(s, 'horseshoe') ? 2 : 0, hit: [], counts };
   s.shots.push(b);
   return b;
 }
@@ -333,6 +355,7 @@ function moveShots(s, ev) {
         else if (nx < -0.5 || nx > W - 0.5 || ny < -0.5 || ny > H - 0.5) b.t = 0; else strike(s, b, ev);
         continue;
       }
+      if (b.bend > 0 && bend(s, b)) continue;
       if (!openCell(s, tileAt(nx + DX[b.dir] * 0.2, ny + DY[b.dir] * 0.2))) { glance(s, b, ev); continue; }
       b.x = (nx + W) % W;
       b.y = ny;
@@ -340,6 +363,20 @@ function moveShots(s, ev) {
     }
   }
   s.shots = s.shots.filter((b) => b.t > 0);
+}
+
+// A shot passing an opening with one of the dead down it turns that way.
+function bend(s, b) {
+  const c = tileAt(b.x, b.y);
+  if (c < 0 || Math.abs(b.x - xOf(c)) + Math.abs(b.y - yOf(c)) > SHOT_SPEED * DT / 4 + 0.01) return false; // only at the middle of a tile
+  for (const d of [(b.dir + 1) % 4, (b.dir + 3) % 4]) {
+    for (let i = 1, n = NEXT[c][d]; i <= 6 && openCell(s, n); i++, n = NEXT[n][d]) {
+      if (!everyone(s).some((g) => { const [x, y] = placeOf(g); return g.hp > 0 && !b.hit.includes(g.id) && near(x, y, xOf(n), yOf(n), (g.r || 0.42) + 0.1); })) continue;
+      Object.assign(b, { dir: d, x: xOf(c), y: yOf(c), bend: b.bend - 1 });
+      return true;
+    }
+  }
+  return false;
 }
 
 function glance(s, b, ev) {
@@ -416,6 +453,7 @@ function reward(s, base, x, y, ev, extra) {
   s.banished++;
   ev.push({ type: 'burst', x, y, points, mult, ...extra });
   if (!s.feast && s.chain % 10 === 0) crystallise(s, x, y, ev);
+  if (!s.feast && s.chain % 15 === 0 && bound(s, 'angelus')) s.bell = true; // rung once the rest of this moment is over
 }
 
 // Every tenth burst in one vigil leaves a strange grain on the nearest bit of path. Not when the
@@ -459,7 +497,7 @@ function wound(s, g, ev, dir = 0) {
 }
 
 function shards(s, x, y) {
-  if (count(s, 'shards')) for (let d = 0; d < 4; d++) if (openCell(s, tileAt(x, y))) shoot(s, Math.round(x), Math.round(y), d);
+  if (count(s, 'shards')) for (let d = 0; d < 4; d++) if (openCell(s, tileAt(x, y))) shoot(s, Math.round(x), Math.round(y), d, false, bound(s, 'meal') ? 'ember' : null);
 }
 
 function splitDread(s, g, ev, dir) {
@@ -686,10 +724,11 @@ function tendRelic(s, ev) {
 }
 
 export function lanterns(s) {
-  const n = count(s, 'lantern') + (given(s, 'lamp') ? 1 : 0), [px, py] = at(s.player);
+  const far = bound(s, 'procession') ? 1 : 0, n = count(s, 'lantern') + (given(s, 'lamp') ? 1 : 0) + far, [px, py] = at(s.player);
   return Array.from({ length: n }, (_, i) => {
     const a = s.time * 4.2 + (i * 6.283) / n;
-    return [px + Math.cos(a) * 1.5, py + Math.sin(a) * 1.5];
+    const r = i >= n - far ? 2.7 : 1.5;
+    return [px + Math.cos(a) * r, py + Math.sin(a) * r];
   });
 }
 
@@ -733,6 +772,14 @@ function devour(s, g, x, y, ev) {
 }
 
 function caught(s, type, ev) {
+  const candle = bound(s, 'window') && !s.spared ? s.grain.indexOf(2) : -1;
+  if (candle >= 0) {
+    s.spared = true;
+    s.grain[candle] = 0;
+    s.player.safe = 3;
+    ev.push({ type: 'spared', c: candle });
+    return;
+  }
   s.hp--;
   s.hurtTonight = true;
   s.killer = type;
@@ -767,7 +814,9 @@ export function tick(s, input) {
     moveBoss(s, ev);
   }
   if (count(s, 'lantern') || given(s, 'lamp')) burnLanterns(s, ev);
-  touch(s, ev);
+  if (s.trail.length) burnTrail(s, ev);
+  if (s.bell) { s.bell = false; ev.push({ type: 'toll' }); burstAll(s, ev); }
+  if (s.left > 0 || s.boss) touch(s, ev); // whoever takes the last of the salt has won the night
   if (s.phase !== 'play') return ev;
   gatherSouls(s, ev);
   tendRelic(s, ev);
@@ -778,9 +827,10 @@ export function tick(s, input) {
   if (s.vigil > 0 && (s.vigil -= DT) <= 0) { s.vigil = 0; s.chain = 0; ev.push({ type: 'vigilOver' }); }
   if (s.extras < EXTRA.length && s.score >= worth(s, EXTRA[s.extras])) { s.extras++; s.hp++; ev.push({ type: 'extra' }); }
   if (s.sweep > 0 && (s.sweep -= DT) <= 0) s.left = 0;
-  if (s.left === 1 && !s.boss && !(s.last >= 0)) { s.last = s.grain.findIndex(isSalt); ev.push({ type: 'last', c: s.last }); }
+  if (s.last >= 0) s.watch = (s.watch || 0) + DT;
+  if (s.left === 1 && !s.boss && !(s.last >= 0)) { s.watch = 0; s.last = s.grain.findIndex(isSalt); ev.push({ type: 'last', c: s.last }); }
   if (s.left <= 0 && !s.boss) {
-    if (s.last >= 0) bang(s, ev);
+    bang(s, ev);
     endNight(s, ev);
   }
   return ev;
@@ -789,7 +839,7 @@ export function tick(s, input) {
 // The last grain takes everything with it, except whoever has your hat: that has to be won.
 function bang(s, ev) {
   for (const g of [...s.hunters, ...s.dreads]) g.hat = null;
-  ev.push({ type: 'bang', c: s.last });
+  ev.push({ type: 'bang', c: s.last >= 0 ? s.last : s.player.c });
   burstAll(s, ev);
 }
 
@@ -831,7 +881,9 @@ const useless = (s, id) => Boolean(keeperOf(s).skips?.includes(id)); // this kee
 function dealCharms(s) {
   const able = (id) => count(s, id) < CHARMS[id].max && !useless(s, id);
   const fresh = (s.fresh || []).filter(able), rest = shuffle(s, s.deck).filter((id) => able(id) && !fresh.includes(id));
-  return [...fresh, ...rest].slice(0, 3);
+  const all = [...fresh, ...rest], mate = all.findIndex((id, i) => i > 2 && wouldBind(s, id).length);
+  if (mate > 0 && rand(s) < 0.5) all.splice(2, 0, ...all.splice(mate, 1)); // half the time, something that binds turns up
+  return all.slice(0, 3);
 }
 
 export function unlock(s, id) {

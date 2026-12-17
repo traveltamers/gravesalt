@@ -5,7 +5,7 @@ import { MAX_DARK } from './engine.js';
 export const KEY = 'gravesalt.2';
 const blank = () => ({
   best: 0, bestNight: 0, runs: 0, wins: 0, who: 'keeper', dark: 0, darkest: 0, banished: 0, muted: false, learned: [], laurels: {}, // laurels: for each keeper, one more than the deepest darkness they have won in
-  seen: [], deeds: [], relics: {}, daily: {}, run: null, nightly: null, grudge: null, // grudge: what ended the last run, and whose hat it has
+  seen: [], deeds: [], relics: {}, bonds: {}, daily: {}, run: null, nightly: null, grudge: null, // grudge: what ended the last run, and whose hat it has
   // nightly is the run in tonight's yard
 });
 

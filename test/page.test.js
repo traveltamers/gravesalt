@@ -343,3 +343,23 @@ test('All Souls shows its count and its clock, survives a closed tab, and says h
   assert.match(again.panel, /Dawn/);
   clean(t, again);
 });
+
+test('a charm that binds says so on its card, and the bond is kept in the deeds', async () => {
+  const t = await start();
+  t.game.s.charms = { boots: 1 };
+  pickClean(t);
+  t.run(3);
+  t.game.s.offer = ['coarse', 'wax', 'quick'];
+  t.game.offer();
+  t.run(1);
+  assert.match(t.panel, /Binds with Good Boots/);
+  t.press('Digit1');
+  t.run(3);
+  assert.match(t.ids.whisper.textContent, /Salt Trail/);
+  assert.match(t.ids.worn.textContent, /^Salt Trail$/);
+  t.press('Escape');
+  t.run(0.5);
+  t.click('Deeds');
+  assert.match(t.ids.panel.textContent, /Bonds 1\/8.*Salt Trail.*Not yet found/);
+  clean(t);
+});

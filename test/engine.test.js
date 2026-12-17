@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newRun, tick, takeCharm, unlock, keepVigil, at, ammoMax, grainsPerShot, packSize, fearMax, DARKNESS, DT, feastAfter } from '../src/engine.js';
+import { newRun, tick, takeCharm, unlock, keepVigil, at, ammoMax, grainsPerShot, packSize, fearMax, DARKNESS, DT, feastAfter, lanterns } from '../src/engine.js';
 import { N, W, H, NEXT, START, UP, RIGHT, LEFT, cell, flood } from '../src/maze.js';
 import { choose } from '../src/ghosts.js';
-import { CHARMS } from '../src/charms.js';
+import { CHARMS, BONDS, bondsOf, wouldBind } from '../src/charms.js';
 import { rand } from '../src/rng.js';
 import { RELICS, WAKES } from '../src/relics.js';
 
@@ -540,4 +540,127 @@ test('All Souls comes after the third and seventh nights only, and leaves the ch
   assert.deepEqual(nights, [3, 7, 13, 17]);
   const play = (fire) => { const s = newRun(77); s.night = 3; s.phase = 'clear'; s.clock = 0; for (let i = 0; i < 60 * 30 && s.phase !== 'charm'; i++) tick(s, { dir: i % 4, fire }); return s.offer; };
   assert.deepEqual(play(true), play(false));
+});
+
+const wearing = (...ids) => { const s = lane(); for (const id of ids) s.charms[id] = 1; s.player.safe = 99; return s; };
+
+test('bonds are made of charms that can be worn together, and need both', () => {
+  for (const [id, { of }] of Object.entries(BONDS)) {
+    assert.ok(of.length === 2 && of.every((c) => CHARMS[c]), id);
+    assert.deepEqual(bondsOf({ charms: { [of[0]]: 1 } }), [], id);
+    assert.ok(bondsOf({ charms: { [of[0]]: 1, [of[1]]: 1 } }).includes(id), id);
+    assert.deepEqual(wouldBind({ charms: { [of[0]]: 1 } }, of[1]).includes(id), true, id);
+  }
+});
+
+test('Salt Trail burns the hunter who follows, one to a tile, and dies out', () => {
+  const s = wearing('boots', 'coarse');
+  s.player.safe = 0;
+  s.hunters = [hunter('shade', cell(5, 9), { dir: RIGHT })];
+  const ev = run(s, 0.6, { dir: RIGHT, fire: false });
+  assert.ok(s.trail.length);
+  assert.equal(has(ev, 'singe').length + has(ev, 'caught').length, has(ev, 'singe').length);
+  run(s, 3, STILL);
+  s.hunters = [];
+  const at0 = s.trail.length;
+  s.player.dir = s.player.want = LEFT;
+  assert.ok(at0 <= 8);
+});
+
+test('Horseshoe turns a shot into an opening with one of the dead down it', () => {
+  for (const on of [true, false]) {
+    const s = newRun(3), shot = () => { s.phase = 'play'; s.player.safe = 99; s.hunters = []; s.dreads = []; s.graves = []; };
+    shot();
+    // an opening beside a straight run: find one in the yard itself
+    let place = null;
+    for (let c = 0; c < N && !place; c++) {
+      const a = NEXT[c][RIGHT], b = a >= 0 ? NEXT[a][RIGHT] : -1, up = b >= 0 ? NEXT[b][UP] : -1;
+      if ([c, a, b, up].every((n) => n >= 0 && !s.wall[n])) place = [c, up];
+    }
+    if (on) { s.charms.magnet = 1; s.charms.iron = 1; }
+    Object.assign(s.player, { c: place[0], dir: RIGHT, want: RIGHT, p: 0 });
+    s.ammo = 3;
+    s.gift = { freeze: 9 };
+    s.hunters = [hunter('shade', place[1])];
+    const ev = tick(s, { dir: RIGHT, fire: true });
+    for (let i = 0; i < 40; i++) ev.push(...tick(s, STILL));
+    assert.equal(has(ev, 'burst').length, on ? 1 : 0, on ? 'bound' : 'apart');
+  }
+});
+
+test('Bone Meal, Both Hands, Angelus and Procession do what they say', () => {
+  const meal = wearing('shards', 'brine');
+  meal.hunters = [hunter('shade', cell(11, 9), { hp: 1 })];
+  meal.gift = { freeze: 9 };
+  assert.ok(has(run(meal, 2, { dir: RIGHT, fire: true }), 'blast').length >= 2);
+
+  const hands = wearing('quick', 'pouch');
+  hands.packed = packSize(hands);
+  hands.gift = { freeze: 9 };
+  hands.hunters = [hunter('shade', cell(12, 9))];
+  run(hands, 0.05, { dir: RIGHT, fire: true });
+  assert.deepEqual([hands.packed, hands.strange?.n], [0, 10]);
+
+  const bell = wearing('rosary', 'toll');
+  bell.chain = 14; bell.vigil = 5; bell.ammo = 9;
+  bell.gift = { freeze: 9 };
+  bell.hunters = [hunter('shade', cell(11, 9)), hunter('hound', cell(2, 1))];
+  const rung = run(bell, 1, { dir: RIGHT, fire: true });
+  assert.equal(has(rung, 'toll').length, 1);
+  assert.equal(bell.hunters.length, 0);
+
+  assert.equal(lanterns(wearing('lantern')).length, 1);
+  assert.equal(lanterns(wearing('lantern', 'wick')).length, 2);
+});
+
+test('a candle in the window is spent instead of a life, once a night and only if one is unlit', () => {
+  const s = wearing('wax', 'wick');
+  const meet = () => { s.player.safe = 0; s.phase = 'play'; s.dreads = [mist(900, ...at(s.player))]; return tick(s, STILL); };
+  const hp = s.hp;
+  s.grain[cell(1, 3)] = 2;
+  s.grain[cell(15, 3)] = 2;
+  assert.equal(has(meet(), 'spared').length, 1);
+  assert.deepEqual([s.hp, s.phase, s.grain.filter((g) => g === 2).length], [hp, 'play', 1]);
+  assert.ok(s.player.safe > 2);
+  assert.equal(has(meet(), 'caught').length, 1);
+  const bare = wearing('wax', 'wick');
+  bare.grain = bare.grain.map((g) => (g === 2 ? 0 : g));
+  bare.player.safe = 0;
+  bare.dreads = [mist(900, ...at(bare.player))];
+  assert.equal(has(tick(bare, STILL), 'caught').length, 1);
+});
+
+test('the dead do not sit on the last grain for ever', () => {
+  const s = newRun(9);
+  s.phase = 'play';
+  const spot = s.grain.findIndex((g, c) => g === 1 && flood(s.wall, START)[c] > 14);
+  s.grain = s.grain.map((g, c) => (c === spot ? 1 : 0));
+  s.left = 1;
+  Object.assign(s, { graves: [], dreads: [], drift: 999, relicDue: 0, hunters: ['hound', 'gnawer'].map((type) => hunter(type, spot, { id: type })) });
+  Object.assign(s.player, { safe: 99 });
+  s.wall = s.wall.slice();
+  let away = 0, round = 0;
+  for (let i = 0; i < 60 * 13; i++) {
+    s.player.c = START; s.player.p = 0;
+    tick(s, STILL);
+    const near = s.hunters.filter((g) => Math.abs((g.c % W) - (spot % W)) + Math.abs(Math.floor(g.c / W) - Math.floor(spot / W)) <= 3).length;
+    if (i > 60 * 4 && i < 60 * 8 && near) round++;
+    if (i > 60 * 11 && !near) away++;
+  }
+  assert.ok(round > 100, 'they gather');
+  assert.ok(away > 30, 'and then they come for you');
+});
+
+test('taking the last grain wins the night, whoever is reaching for you, and always with a bang', () => {
+  const s = lane();
+  s.hp = 1;
+  s.grain[cell(8, 9)] = 1;
+  s.left = 1;
+  s.dreads = [mist(900, 8, 9)];
+  const ev = tick(s, STILL);
+  assert.deepEqual([has(ev, 'caught').length, has(ev, 'bang').length, has(ev, 'dawn').length, s.phase], [0, 1, 1, 'clear']);
+  const two = lane({ magnet: 1 });
+  two.grain[cell(9, 9)] = two.grain[cell(7, 9)] = 1;
+  two.left = 2;
+  assert.equal(has(tick(two, STILL), 'bang').length, 1); // both at once, so there never was a last one
 });

@@ -1,5 +1,5 @@
 import { newRun, tick, takeCharm, unlock, keepVigil, bossFor, multOf, vigilMax, ammoMax, grainsPerShot, packSize, greatReady, unarmed, MAX_DARK, DARKNESS, SALTS, DT } from './engine.js';
-import { CHARMS, count } from './charms.js';
+import { CHARMS, BONDS, count, bondsOf, wouldBind } from './charms.js';
 import { GHOSTS } from './ghosts.js';
 import { RELICS, WAKES } from './relics.js';
 import { KEEPERS, shelfOf, hired, known } from './keepers.js';
@@ -52,7 +52,7 @@ function advance(dt, now) {
   }
 }
 
-const PAUSE = { caught: 0.28, candle: 0.1, bossDown: 0.35, relic: 0.12 };
+const PAUSE = { caught: 0.28, candle: 0.1, bossDown: 0.35, relic: 0.12, spared: 0.28 };
 function answer(ev, now) {
   audio.play(ev);
   view.now = now;
@@ -63,6 +63,7 @@ function answer(ev, now) {
     if (e.type === 'rise') meet(e.ghost);
     if (['rise', 'go'].includes(e.type)) hatSeen();
     if (e.type === 'hat') { keep.grudge = null; note('You have your hat back, and a life with it.'); }
+    if (e.type === 'spared') note('The candle in the window goes out instead of you.');
     if (e.type === 'late') note('The night grows long. The dead are quickening.');
     if (e.type === 'burst' && e.size === 3) meet('dread');
     if (e.type === 'bossDown') note(`${GHOSTS[e.ghost].name} is laid to rest.`);
@@ -257,7 +258,12 @@ function hud() {
     $('score').textContent = fmt(shownScore);
   }
 }
-const worn = () => Object.entries(s.charms).map(([id, n]) => CHARMS[id].name + (n > 1 ? ` ${roman(n)}` : ''));
+const lower = (text) => text[0].toLowerCase() + text.slice(1);
+// A bond stands in for the two charms that made it.
+const worn = () => {
+  const bonds = bondsOf(s), inBond = bonds.flatMap((b) => BONDS[b].of);
+  return [...bonds.map((b) => BONDS[b].name), ...Object.entries(s.charms).filter(([id]) => !inBond.includes(id)).map(([id, n]) => CHARMS[id].name + (n > 1 ? ` ${roman(n)}` : ''))];
+};
 
 // ---------------------------------------------------------------- panels
 
@@ -339,10 +345,15 @@ const portrait = (who, size) => picture(size, (g, c) => drawKeeper(g, c, c + siz
 function offer() {
   const list = el('div', { className: 'charms' }), keys = { Escape: paused };
   const take = (id) => {
+    const before = bondsOf(s);
     if (!takeCharm(s, id)) return;
+    const made = bondsOf(s).filter((b) => !before.includes(b));
+    for (const b of made) keep.bonds[b] = 1;
     keepRun();
     enter();
     announce();
+    if (made.length) audio.play([{ type: 'bond' }]);
+    for (const b of made) note(`${BONDS[b].of.map((c) => CHARMS[c].name).join(' and ')} bind. ${BONDS[b].name}: ${lower(BONDS[b].text)}`);
   };
   s.offer.forEach((id, i) => {
     const have = count(s, id);
@@ -350,7 +361,8 @@ function offer() {
     list.append(el('button', { type: 'button', onclick: () => take(id) },
       el('kbd', {}, i + 1),
       el('strong', {}, CHARMS[id].name + (have ? ` ${roman(have + 1)}` : ''), s.fresh?.includes(id) ? el('b', {}, 'new') : ''),
-      el('span', {}, CHARMS[id].text)));
+      el('span', {}, CHARMS[id].text),
+      ...wouldBind(s, id).map((b) => el('em', {}, `Binds with ${CHARMS[BONDS[b].of.find((c) => c !== id)].name}. ${BONDS[b].text}`))));
   });
   const none = !s.offer.length;
   if (none) keys.Enter = keys.Space = () => take(null);
@@ -465,7 +477,7 @@ function paused() {
   panel({ Escape: back, Enter: back, Space: back, KeyP: back }, el('h2', {}, 'Night ' + roman(s.night)),
     el('p', { className: 'rules' }, describe(s.who)),
     s.dark ? el('p', { className: 'rules' }, `Darkness ${roman(s.dark)}. ${rules(s.dark)}`) : '',
-    charms.length ? el('dl', {}, ...charms.flatMap(([id, n]) => [el('dt', {}, CHARMS[id].name + (n > 1 ? ` ${roman(n)}` : '')), el('dd', {}, CHARMS[id].text)])) : '',
+    charms.length ? el('dl', {}, ...bondsOf(s).flatMap((b) => [el('dt', { className: 'earned' }, BONDS[b].name), el('dd', {}, BONDS[b].text)]), ...charms.flatMap(([id, n]) => [el('dt', {}, CHARMS[id].name + (n > 1 ? ` ${roman(n)}` : '')), el('dd', {}, CHARMS[id].text)])) : '',
     el('p', {}, 'Arrows or swipe to run. Space or tap to fire.'),
     button('Back to the yard', back, 'go'),
     row(button('The dead', () => spirits(paused)), button('Deeds', () => deeds(paused)), button('Title', title)));
@@ -477,7 +489,13 @@ function deeds(back) {
     el('dl', {}, ...Object.keys(DEEDS).flatMap((id) => {
       const done = keep.deeds.includes(id);
       return [el('dt', { className: done ? 'earned' : '' }, DEEDS[id].text), el('dd', {}, `${done ? 'Unlocked' : 'Unlocks'} ${CHARMS[id].name}. ${CHARMS[id].text}`)];
-    })), button('Back', back, 'go'));
+    })),
+    el('h2', {}, `Bonds ${Object.keys(BONDS).filter((b) => keep.bonds[b]).length}/${Object.keys(BONDS).length}`),
+    el('p', {}, 'Some charms bind when you wear them together, and do something neither does alone.'),
+    el('dl', {}, ...Object.entries(BONDS).flatMap(([b, { name, of, text }]) => (keep.bonds[b]
+      ? [el('dt', { className: 'earned' }, name), el('dd', {}, `${of.map((c) => CHARMS[c].name).join(' and ')}. ${text}`)]
+      : [el('dt', {}, 'Not yet found'), el('dd', {}, `${CHARMS[of[0]].name} and something else.`)]))),
+    button('Back', back, 'go'));
 }
 
 function picture(size, paint) {

@@ -84,6 +84,7 @@ export class View {
     if (this.shake > 0.004) g.translate((Math.random() - 0.5) * this.shake * u, (Math.random() - 0.5) * this.shake * u);
     this.shake *= 0.87 ** (dt * 60);
     this.drawGrain(s, now);
+    this.drawTrail(s, now);
     this.drawGraves(s, now);
     if (s.relic) this.drawRoamer(s, now);
     for (const h of s.hunters) this.drawHunter(s, h, now);
@@ -319,6 +320,16 @@ export class View {
     }
   }
 
+  drawTrail(s, now) {
+    const { g, u } = this;
+    for (const { c, t } of s.trail || []) {
+      const x = this.px(xOf(c)), y = this.px(yOf(c));
+      this.glow(x, y, u * 0.95, `rgba(255,150,70,${0.55 * t})`);
+      g.fillStyle = `rgba(255,240,205,${0.35 + 0.6 * t})`;
+      for (let i = 0; i < 7; i++) g.fillRect(x + (speck(c, i) - 0.5) * u * 0.8, y + (speck(c, i + 7) - 0.5) * u * 0.8 - Math.abs(Math.sin(now * 9 + i)) * u * 0.12, u * 0.09, u * 0.09);
+    }
+  }
+
   drawShots(s) {
     const { g, u } = this;
     g.lineCap = 'round';
@@ -506,6 +517,8 @@ const REACT = {
   spot(e) { this.say('!', xOf(e.c), yOf(e.c), 1.1, HUE.watcher); },
   dig(e) { this.burst(e.x, e.y, 18, '#5b6b54', 4); },
   breath(e) { this.ring(e.x, e.y, 3.5, '#bfe9f5'); },
+  singe(e) { this.burst(e.x, e.y, 14, '#ffd08a', 5); },
+  spared(e) { const x = xOf(e.c), y = yOf(e.c); this.flash(x, y, 8, 0.6); this.ring(x, y, 3, '#f2a541'); this.say('spared', x, y - 0.6, 0.8, '#f2a541'); this.jolt(0.4); },
   toll() { this.ring(8, 9, 14, '#f2a541'); this.jolt(0.5); },
   bossDown(e) { this.flash(e.x, e.y, 22, 2); for (const r of [3, 6, 10]) this.ring(e.x, e.y, r, '#f2a541'); this.burst(e.x, e.y, 120, HUE[e.ghost], 10, 1.6); this.jolt(0.9); },
   hat(e) { this.flash(e.x, e.y, 9, 0.7); for (const r of [1.6, 3]) this.ring(e.x, e.y, r, '#f2a541'); this.burst(e.x, e.y, 50, '#f2a541', 8, 1.3); this.say('your hat back: an extra life', e.x, e.y - 0.8, 0.6, '#f2a541'); },

@@ -25,7 +25,7 @@ const CORNER = { hound: cell(15, 1), shade: cell(1, 1), gnawer: cell(1, 17), twi
 
 function aim(s, g) {
   const p = s.player, px = xOf(p.c), py = yOf(p.c);
-  if (s.last >= 0 && steps(p.c, s.last) > 5) return s.last; // they know which grain you need
+  if (s.last >= 0 && (s.watch || 0) % 14 < 8 && steps(p.c, s.last) > 5) return s.last; // they know which grain you need, but cannot sit still for long
   if (s.scatter) return CORNER[g.type];
   if (g.type === 'shade') return clampCell(px + 4 * DX[p.dir], py + 4 * DY[p.dir]);
   if (g.type === 'twin') return clampCell(2 * px - 8, 2 * py - 9); // the far side of you from the middle

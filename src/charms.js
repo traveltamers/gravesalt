@@ -20,3 +20,19 @@ export const CHARMS = {
 };
 
 export const count = (s, id) => s.charms[id] || 0;
+
+// Some pairs bind when one keeper wears both, and do something neither does alone.
+export const BONDS = {
+  trail:      { name: 'Salt Trail',            of: ['boots', 'coarse'],   text: 'The ground burns behind you, and hunters who follow burn with it.' },
+  horseshoe:  { name: 'Horseshoe',             of: ['magnet', 'iron'],    text: 'Your shots turn towards the dead.' },
+  home:       { name: 'The Long Way Home',     of: ['pierce', 'bounce'],  text: 'Your shots take corner after corner, twice as far.' },
+  meal:       { name: 'Bone Meal',             of: ['shards', 'brine'],   text: 'Bone shards explode.' },
+  procession: { name: 'Procession',            of: ['lantern', 'wick'],   text: 'Another light joins the circle, further out.' },
+  angelus:    { name: 'Angelus',               of: ['rosary', 'toll'],    text: 'Every fifteenth of the dead in one streak rings the bell, and the yard bursts.' },
+  hands:      { name: 'Both Hands',            of: ['quick', 'pouch'],    text: 'Every great shot leaves ten strange ones in the gun.' },
+  window:     { name: 'Candle in the Window',  of: ['wax', 'wick'],       text: 'Once a night, when you are caught, a corner candle goes out instead of you.' },
+};
+export const bound = (s, id) => BONDS[id].of.every((c) => count(s, c));
+export const bondsOf = (s) => Object.keys(BONDS).filter((id) => bound(s, id));
+// What taking this charm would bind.
+export const wouldBind = (s, charm) => Object.keys(BONDS).filter((id) => BONDS[id].of.includes(charm) && !bound(s, id) && BONDS[id].of.every((c) => c === charm || count(s, c)));
