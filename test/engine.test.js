@@ -885,7 +885,7 @@ test('the bone lock marks a try like a fair judge', () => {
   assert.deepEqual(mark([0, 1, 2, 3], [4, 0, 0, 5]), { right: 0, near: 1 });
 });
 
-test('the bone lock opens for the right four, and after seven wrong tries shows you out', () => {
+test('the bone lock opens for the right four, and after five wrong tries shows you out', () => {
   const tap = (s, input) => { tick(s, input); tick(s, STILL); };
   const turn = (s) => { while (s.below.at < 4) tap(s, { dir: -1, fire: true }); tap(s, { dir: -1, fire: true }); };
   const good = fallen('lock');
@@ -897,6 +897,6 @@ test('the bone lock opens for the right four, and after seven wrong tries shows 
   assert.equal(good.picks, 2);
   const bad = fallen('lock');
   bad.below.code = [5, 4, 3, 2];
-  for (let i = 0; i < 7; i++) { assert.equal(bad.below.over, null); turn(bad); }
+  for (let i = 0; i < 5; i++) { assert.equal(bad.below.over, null); turn(bad); }
   assert.deepEqual(bad.below.over, { won: false });
 });

@@ -454,7 +454,7 @@ test('a bot plays both rooms on the page, they say what to do, and a closed tab 
       if (fire !== space) { if (fire) u.down('Space'); else u.up('Space'); space = fire; }
     }); };
     t.down('ArrowLeft'); t.run(0.1); t.up('ArrowLeft');
-    assert.match(t.ids.quota.textContent, kind === 'ranks' ? /^32 standing$/ : /^7 tries left$/);
+    assert.match(t.ids.quota.textContent, kind === 'ranks' ? /^32 standing$/ : /^5 tries left$/);
     t.fire('pagehide');
     const again = await new Tab({ store: t.store }).boot();
     again.run(0.3);

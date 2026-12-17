@@ -9,7 +9,7 @@ export const ROOMS = {
   lock:  { name: 'The Bone Lock', rule: 'Up and down change a bone. Fire moves on, then turns the key.' },
 };
 export const FLOOR = 15.8;       // where the keeper stands in the ranks
-export const BONES = 6, SLOTS = 4, TRIES = 7;
+export const BONES = 6, SLOTS = 4, TRIES = 5;
 export const FALL = 0.6;         // seconds of falling before the room is there
 const REACH = 14.6;              // the dead have you when they come this low
 const COLS = 8, ROWS = 4;
