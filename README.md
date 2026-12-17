@@ -26,6 +26,7 @@ A gamepad works too.
 - Five grains make a shot. Burst ghosts drop souls, and souls are worth a grain each.
 - Strange salt loads five special shots: ember explodes, moon flies over the hedges, storm leaps from ghost to ghost. Three grains of it lie about each night, and every tenth burst in one vigil leaves another.
 - Salt you pick up with a full pouch is not wasted. It packs into one great shot that waits until the dead are in front of you, then goes through everything in its way, hedges too. Other keepers do something else with it.
+- After the third and seventh nights comes All Souls: the hedges lie down, the salt is endless and strange, and nothing can touch you for twenty seconds.
 - The last grain of the night takes everything on the yard with it, and the dead gather round it.
 - Catch a relic you already own and it wakes, for a moment or until dawn.
 - Whatever ends your run turns up in the next one wearing your hat. Burst it to win the hat back, and a life with it.

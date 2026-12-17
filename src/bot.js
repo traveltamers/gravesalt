@@ -13,7 +13,7 @@ const LIKES = ['shards', 'cross', 'lantern', 'bounce', 'pierce', 'quick', 'coars
 
 function dangers(s, k) {
   const bad = new Uint8Array(N);
-  if (s.fear > 1) return bad;
+  if (s.fear > 1 || s.feast) return bad;
   for (const g of s.hunters) {
     const far = flood(s.wall, g.c);
     for (let c = 0; c < N; c++) if (far[c] >= 0 && far[c] <= k.shy - 1) bad[c] = 1;
@@ -28,7 +28,7 @@ function dangers(s, k) {
 
 // The first step of the shortest safe walk to something worth having.
 function seek(s, from, bad) {
-  const want = (c) => s.grain[c] || s.souls.some((o) => Math.hypot(o.x - xOf(c), o.y - yOf(c)) < 1) || s.relic?.c === c || (s.fear > 1.5 && s.hunters.some((g) => g.c === c));
+  const want = (c) => s.grain[c] || (s.feast && s.dreads.some((g) => Math.hypot(g.x - xOf(c), g.y - yOf(c)) < 2)) || s.souls.some((o) => Math.hypot(o.x - xOf(c), o.y - yOf(c)) < 1) || s.relic?.c === c || (s.fear > 1.5 && s.hunters.some((g) => g.c === c));
   const first = new Int8Array(N).fill(-1), queue = [from];
   first[from] = 4;
   for (let i = 0; i < queue.length; i++) {
@@ -81,7 +81,7 @@ export class Bot {
     const p = s.player, from = p.p > 0.5 ? NEXT[p.c][p.dir] : p.c, bad = dangers(s, k);
     let dir = seek(s, from, bad), fire = false;
     if (dir < 0 || dir > 3) dir = flee(s, from);
-    if ((s.ammo > 0 || s.strange) && s.fear <= 0) {
+    if ((s.ammo > 0 || s.strange || s.feast) && s.fear <= 0) {
       const shot = [p.dir, dir, 0, 1, 2, 3].find((d) => d >= 0 && NEXT[from][d] >= 0 && !s.wall[NEXT[from][d]] && lined(s, d, d === p.dir ? k.aim : k.aim * 0.6));
       if (shot !== undefined && rand(dice) < k.trigger) { dir = shot; fire = true; }
     }

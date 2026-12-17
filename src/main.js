@@ -71,6 +71,9 @@ function answer(ev, now) {
     if (e.type === 'great') tell(s.who === 'keeper' ? 'great' : `great ${s.who}`, `Great shot ready. Fire at the dead to let it go. It ${KEEPERS[s.who].great}.`);
     if (e.type === 'relicOut') note(`A relic: ${RELICS[e.id].name}. Catch it before it goes.`);
     if (e.type === 'relic') gain(e.id, e.wakes);
+    if (e.type === 'feast') announce();
+    if (e.type === 'feastWon') note('They lie easy now. A life for you.');
+    if (e.type === 'feastOver') view.banner = { title: `${e.n} laid to rest`, sub: e.won ? 'And a life for you' : `${s.feast.goal - e.n} short of a life` };
     if (e.type === 'last') tell('last', 'One grain left, and the dead know which. Take it and the whole yard goes up.');
     if (e.type === 'dawn') view.banner = { title: 'Dawn', sub: `+${fmt(e.bonus)}${e.unhurt ? ', never caught' : ''}${e.unlit ? `, ${e.unlit} candle${e.unlit > 1 ? 's' : ''} saved` : ''}` };
   }
@@ -152,6 +155,11 @@ function enter() {
 }
 
 function announce() {
+  if (s.feast) {
+    view.banner = { title: 'All Souls', sub: 'Nothing can touch you' };
+    note(`The hedges lie down. Endless strange salt, ${Math.ceil(s.feast.t)} seconds. Burst ${s.feast.goal} for a life.`);
+    return;
+  }
   const boss = bossFor(s.night);
   view.banner = { title: `Night ${roman(s.night)}`, sub: boss ? `${GHOSTS[boss].name} walks` : s.fog ? 'Fog' : s.dark && s.night === 1 ? `Darkness ${roman(s.dark)}` : '' };
   if (s.fog) s.dark >= 2 ? tell('fog2', 'Fog. You cannot see far. In this darkness, they can.') : tell('fog', 'Fog. You cannot see far, and neither can they.');
@@ -225,8 +233,10 @@ const put = (id, key, set) => { if (shown[id] !== key) { shown[id] = key; set($(
 
 function hud() {
   const boss = s.boss, mult = multOf(s), cap = ammoMax(s);
-  put('night', s.night, (n) => { n.textContent = `Night ${roman(s.night)}`; });
-  put('quota', boss ? GHOSTS[boss.type].name : s.left, (n) => { n.textContent = boss ? GHOSTS[boss.type].name : `${s.left} salt`; });
+  const party = s.feast;
+  put('night', party ? `feast ${party.n}` : s.night, (n) => { n.textContent = party ? `${party.n} of ${party.goal}` : `Night ${roman(s.night)}`; });
+  if (party) put('quota', `feast ${Math.ceil(party.t)}`, (n) => { n.textContent = `${Math.max(0, Math.ceil(party.t))} seconds`; });
+  else put('quota', boss ? GHOSTS[boss.type].name : s.left, (n) => { n.textContent = boss ? GHOSTS[boss.type].name : `${s.left} salt`; });
   put('candles', `${s.who}${s.hp}`, (n) => { n.innerHTML = s.hp > 5 ? `${hat(s.who)}<b>×${s.hp}</b>` : hat(s.who).repeat(Math.max(0, s.hp)); n.setAttribute('aria-label', `${s.hp} lives`); });
   put('vigil', s.vigil > 0 && mult > 1 ? Math.ceil(60 * s.vigil) : 0, (n) => {
     n.classList.toggle('on', s.vigil > 0 && mult > 1);
@@ -235,9 +245,10 @@ function hud() {
   });
   const odd = s.strange;
   const pack = (s.packed || 0) / packSize(s);
-  put('shots', `${s.ammo}/${cap}/${s.loose}/${pack}/${odd?.kind}${odd?.n}`, (n) => {
+  const ammo = party ? cap : s.ammo;
+  put('shots', `${ammo}/${cap}/${s.loose}/${pack}/${odd?.kind}${odd?.n}`, (n) => {
     n.classList.toggle('empty', unarmed(s));
-    n.innerHTML = (odd ? `<em style="--c:${STRANGE[SALTS[odd.kind]]}">${'<u></u>'.repeat(Math.min(odd.n, 10))}${odd.n > 10 ? `+${odd.n - 10}` : ''}</em>` : '') + Array.from({ length: cap }, (_, i) => `<i style="--full:${i < s.ammo ? 1 : i === s.ammo ? s.loose / grainsPerShot(s) : 0}"></i>`).join('') + (pack ? `<s class="${pack >= 1 ? 'ready' : ''}" style="--full:${pack}"></s>` : '');
+    n.innerHTML = (odd ? `<em style="--c:${STRANGE[SALTS[odd.kind]]}">${'<u></u>'.repeat(Math.min(odd.n, 10))}${odd.n > 10 ? `+${odd.n - 10}` : ''}</em>` : '') + Array.from({ length: cap }, (_, i) => `<i style="--full:${i < ammo ? 1 : i === ammo ? s.loose / grainsPerShot(s) : 0}"></i>`).join('') + (pack ? `<s class="${pack >= 1 ? 'ready' : ''}" style="--full:${pack}"></s>` : '');
     n.setAttribute('aria-label', `${s.ammo} shots${odd ? `, ${odd.n} ${odd.kind}` : ''}${greatReady(s) ? ', great shot ready' : ''}`);
   });
   put('worn', JSON.stringify(s.charms), (n) => { n.textContent = worn().join(', '); });
@@ -578,7 +589,7 @@ function frame(ms) {
   const scene = demo ? demo.s : s;
   if (s) {
     hud();
-    audio.setMood({ playing: running() && s.phase === 'play', rush: 1 - s.left / s.total, fear: s.fear > 0, boss: Boolean(s.boss), last: s.hp === 1, hush: s.last >= 0, mult: multOf(s) });
+    audio.setMood({ playing: running() && s.phase === 'play', rush: s.feast ? 0.6 : 1 - s.left / s.total, fear: s.fear > 0 || Boolean(s.feast), boss: Boolean(s.boss), last: s.hp === 1, hush: s.last >= 0, mult: multOf(s) });
   } else audio.setMood({ playing: false });
   if (scene) view.draw(scene, now, freeze > 0 ? 0 : dt);
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newRun, tick, takeCharm, unlock, keepVigil, at, ammoMax, grainsPerShot, packSize, fearMax, DARKNESS, DT } from '../src/engine.js';
-import { N, W, NEXT, START, UP, RIGHT, LEFT, cell, flood } from '../src/maze.js';
+import { newRun, tick, takeCharm, unlock, keepVigil, at, ammoMax, grainsPerShot, packSize, fearMax, DARKNESS, DT, feastAfter } from '../src/engine.js';
+import { N, W, H, NEXT, START, UP, RIGHT, LEFT, cell, flood } from '../src/maze.js';
 import { choose } from '../src/ghosts.js';
 import { CHARMS } from '../src/charms.js';
 import { rand } from '../src/rng.js';
@@ -507,4 +507,37 @@ test('a relic you own wakes when you catch it again, and one you lack does not',
   run(f, 2);
   assert.notEqual(f.hunters[0]?.c, cell(14, 9));
   for (const id of Object.keys(RELICS)) assert.ok(WAKES[grab(id)[1].wakes], id);
+});
+
+test('All Souls: open yard, endless salt, no harm, a life for enough of them, then the charms', () => {
+  const s = newRun(5);
+  s.night = 3; s.phase = 'clear'; s.clock = 0; s.ammo = 4; s.packed = 9; s.strange = { kind: 'moon', n: 2 };
+  const hp = s.hp, wanted = has(tick(s, STILL), 'feast')[0].goal;
+  assert.equal(s.phase, 'ready');
+  assert.ok(s.wall.every((w, c) => !w || c % W === 0 || c % W === W - 1 || c < W || c >= W * (H - 1)));
+  run(s, 3);
+  s.dreads = [mist(950, ...at(s.player))]; // on top of the keeper
+  const early = run(s, 5, { dir: -1, fire: true });
+  assert.equal(has(early, 'caught').length + has(early, 'dry').length, 0);
+  assert.deepEqual([s.ammo, s.packed, s.strange, s.chain], [4, 9, { kind: 'moon', n: 2 }, 0]);
+  s.feast.n = wanted - 1;
+  s.dreads = [];
+  let won = 0, over = null;
+  for (let i = 0; i < 60 * 30 && s.phase !== 'charm'; i++) {
+    if (!over && i % 30 === 0) s.dreads = [{ ...mist(960 + i, ...at(s.player)), x: at(s.player)[0] + 1.5 }];
+    for (const e of tick(s, { dir: RIGHT, fire: true })) { if (e.type === 'feastWon') won++; if (e.type === 'feastOver') over = e; }
+  }
+  assert.equal(won, 1); // once, however many more are burst
+  assert.equal(s.hp, hp + 1);
+  assert.ok(over.won && over.n >= wanted);
+  assert.equal(s.phase, 'charm');
+  takeCharm(s, s.offer[0]);
+  assert.deepEqual([s.night, s.feast, s.phase], [4, null, 'ready']);
+});
+
+test('All Souls comes after the third and seventh nights only, and leaves the charms on offer alone', () => {
+  const nights = Array.from({ length: 20 }, (_, i) => i + 1).filter(feastAfter);
+  assert.deepEqual(nights, [3, 7, 13, 17]);
+  const play = (fire) => { const s = newRun(77); s.night = 3; s.phase = 'clear'; s.clock = 0; for (let i = 0; i < 60 * 30 && s.phase !== 'charm'; i++) tick(s, { dir: i % 4, fire }); return s.offer; };
+  assert.deepEqual(play(true), play(false));
 });

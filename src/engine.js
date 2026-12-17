@@ -25,6 +25,10 @@ export const strangeShots = (s) => 5 + 3 * count(s, 'brine');
 const BLAST = 2.3, WAKE = 4.2, LEAP = 5.5;
 
 export const bossFor = (night) => (night % 10 === 5 ? 'sexton' : night % 10 === 0 ? 'king' : null);
+// All Souls: after these nights the hedges lie down for a while and the keeper cannot be touched or run dry.
+export const feastAfter = (night) => night % 10 === 3 || night % 10 === 7;
+export const FEAST = 20;
+const feastGoal = (s) => (s.night % 10 === 3 ? 80 : 120) + 10 * darkOf(s);
 export const multOf = (s) => Math.min(MAX_MULT, 1 + Math.floor(s.chain / 4));
 
 // `dark` is the darkness chosen by a keeper who has already won. Each step is worth a fifth more and
@@ -70,6 +74,7 @@ function startNight(s) {
   s.relic = null;
   s.relicDue = chooseRelic(s);
   s.boss = null;
+  s.feast = null;
   s.time = 0;
   s.hurtTonight = false;
   s.late = false;
@@ -86,6 +91,37 @@ function startNight(s) {
   if (bossFor(s.night)) raiseBoss(s, bossFor(s.night));
   for (const g of [s.boss, s.dreads[0]]) if (g) wearHat(s, g, g.type || 'dread');
   ready(s, 1.5);
+}
+
+function startFeast(s, ev) {
+  reseed(s, 'feast');
+  s.wall = s.wall.map((w, c) => (w && (xOf(c) % (W - 1) === 0 || yOf(c) % (H - 1) === 0) ? w : 0));
+  Object.assign(s, { hunters: [], dreads: [], graves: [], shots: [], souls: [], relic: null, gift: {}, last: -1, fog: false, sweep: 0, late: false, drift: 0.8 });
+  s.grain.fill(0);
+  s.left = 0;
+  s.feast = { t: FEAST, n: 0, goal: feastGoal(s), over: false };
+  for (let i = 0; i < 5; i++) addDread(s, 3, ...farEdge(s));
+  ready(s, 1.8);
+  s.player.safe = 0;
+  ev.push({ type: 'feast', goal: s.feast.goal });
+}
+
+function feast(s, input, ev) {
+  const before = s.banished;
+  movePlayer(s, input, ev);
+  fire(s, input, ev);
+  moveShots(s, ev);
+  moveDreads(s);
+  gatherSouls(s, ev);
+  const f = s.feast;
+  f.n += s.banished - before;
+  if (f.n >= f.goal && f.n - (s.banished - before) < f.goal) { s.hp++; ev.push({ type: 'feastWon' }); }
+  if ((f.t -= DT) > 0) return;
+  f.over = true;
+  s.phase = 'clear';
+  s.clock = 1.8;
+  s.shots = [];
+  ev.push({ type: 'feastOver', n: f.n, won: f.n >= f.goal });
 }
 
 // Three strange grains lie about each night. A new kind turns up on each of the first three nights.
@@ -193,6 +229,7 @@ function take(s, c, ev) {
 
 // One pinch of salt towards the next shot.
 function pinch(s, ev) {
+  if (s.feast) return; // you leave All Souls with the gun you brought
   if (s.ammo >= ammoMax(s)) { // no room: the rest is packed into one great shot
     s.loose = 0;
     if (s.packed >= packSize(s)) return;
@@ -218,7 +255,7 @@ function scrape(s, ev) {
 // ---------------------------------------------------------------- shooting
 
 export const greatReady = (s) => s.packed >= packSize(s);
-export const unarmed = (s) => s.ammo === 0 && !s.strange && !greatReady(s);
+export const unarmed = (s) => !s.feast && s.ammo === 0 && !s.strange && !greatReady(s);
 
 // The great shot is kept until there is somebody in front of the gun.
 function facing(s) {
@@ -257,16 +294,16 @@ function fire(s, input, ev) {
   const p = s.player;
   p.cool -= DT;
   if (!input.fire || p.cool > 0) return;
-  const kind = greatReady(s) && facing(s) ? 'great' : s.strange?.kind; // strange salt can wait, or a great shot never gets its turn
-  if (!kind && s.ammo <= 0) { p.cool = 0.3; ev.push({ type: 'dry' }); return; }
-  if (!kind) s.ammo--;
-  else if (kind === 'great') s.packed = 0;
-  else if (--s.strange.n <= 0) s.strange = null;
+  const kind = s.feast ? null : greatReady(s) && facing(s) ? 'great' : s.strange?.kind; // strange salt can wait, or a great shot never gets its turn
+  if (!kind && !s.feast && s.ammo <= 0) { p.cool = 0.3; ev.push({ type: 'dry' }); return; }
+  if (kind === 'great') s.packed = 0;
+  else if (kind) { if (--s.strange.n <= 0) s.strange = null; }
+  else if (!s.feast) s.ammo--;
   s.shotsFired++;
   p.cool = 0.24 / (1 + 0.5 * count(s, 'quick'));
   if (s.who === 'seamstress') p.cool *= 0.85;
   if (count(s, 'iron')) s.slow = 0.9;
-  const round = kind || (s.who === 'pale' ? 'pale' : s.who === 'gambler' && rand(s) < 0.2 ? pick(s, Object.keys(SALTS)) : null);
+  const round = kind || (s.feast ? pick(s, Object.keys(SALTS)) : s.who === 'pale' ? 'pale' : s.who === 'gambler' && rand(s) < 0.2 ? pick(s, Object.keys(SALTS)) : null);
   const [x, y] = at(p), dirs = [p.dir];
   if (count(s, 'rear')) dirs.push((p.dir + 2) % 4);
   if (count(s, 'cross')) dirs.push((p.dir + 1) % 4, (p.dir + 3) % 4);
@@ -372,14 +409,13 @@ function leap(s, b, x, y, ev) {
 // ---------------------------------------------------------------- bursting ghosts
 
 function reward(s, base, x, y, ev, extra) {
-  s.chain++;
-  s.vigil = vigilMax(s);
-  const mult = multOf(s), points = worth(s, base * mult * (given(s, 'double') ? 2 : 1));
+  if (!s.feast) { s.chain++; s.vigil = vigilMax(s); } // streaks are for the nights, where they can be lost
+  const mult = multOf(s), points = worth(s, s.feast ? 20 : base * mult * (given(s, 'double') ? 2 : 1));
   s.bestMult = Math.max(s.bestMult, mult);
   s.score += points;
   s.banished++;
   ev.push({ type: 'burst', x, y, points, mult, ...extra });
-  if (s.chain % 10 === 0) crystallise(s, x, y, ev);
+  if (!s.feast && s.chain % 10 === 0) crystallise(s, x, y, ev);
 }
 
 // Every tenth burst in one vigil leaves a strange grain on the nearest bit of path. Not when the
@@ -522,8 +558,8 @@ function moveDreads(s) {
     const [x, y] = farEdge(s), [px, py] = at(s.player);
     if (near(x, y, px, py, 5)) s.drift = DT; // never on top of you: look for another gap in the fence
     else {
-      s.drift = driftWait(s);
-      if (s.dreads.length < 3 + s.night) addDread(s, rand(s) < 0.55 ? 3 : 2, x, y);
+      s.drift = s.feast ? 0.7 : driftWait(s);
+      if (s.dreads.length < (s.feast ? 12 : 3 + s.night)) addDread(s, rand(s) < 0.55 ? 3 : 2, x, y);
     }
   }
   for (const g of s.dreads) {
@@ -716,6 +752,7 @@ export function tick(s, input) {
     return ev;
   }
   if (s.phase !== 'play') return ev;
+  if (s.feast) { feast(s, input, ev); return ev; }
   s.time += DT;
   if (!s.late && s.time > lateAt(s)) { s.late = true; ev.push({ type: 'late' }); }
   s.scatter = !s.boss && s.time % 24 < Math.max(1.5, 5 - 0.35 * s.night);
@@ -781,6 +818,7 @@ function passOn(s, ev) {
     if (s.boss) { s.boss.x = 8; s.boss.y = 3; s.boss.vx = s.boss.vy = 0; }
     return;
   }
+  if (feastAfter(s.night) && !s.feast) return startFeast(s, ev);
   reseed(s, 'dawn');
   s.offer = dealCharms(s);
   s.phase = s.night === LAST_NIGHT && !s.endless ? 'won' : 'charm';

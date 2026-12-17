@@ -147,6 +147,9 @@ const VOICE = {
   breath: () => hiss({ len: 0.8, vol: 0.25, freq: 600, q: 0.6, to: 1800 }),
   caught: () => { tone(260, { len: 0.9, vol: 0.28, type: 'sawtooth', to: 40 }); hiss({ len: 0.4, vol: 0.25, freq: 500 }); },
   bossDown: () => { tone(60, { len: 1.6, vol: 0.4, type: 'sawtooth', to: 24 }); [0, 3, 5, 8, 10, 13].forEach((n, i) => bell(note(n), 0.3 + i * 0.12, 0.14, 2.2)); },
+  feast: () => [3, 5, 7, 10, 12, 15].forEach((n, i) => bell(note(n), i * 0.07, 0.1, 1.6)),
+  feastWon: () => [7, 9, 12, 15].forEach((n, i) => bell(note(n), i * 0.09, 0.13, 1.4)),
+  feastOver: () => [12, 10, 7, 3].forEach((n, i) => bell(note(n), i * 0.14, 0.1, 1.8)),
   dawn: () => [0, 2, 4, 5, 7, 10].forEach((n, i) => bell(note(n + 3), 0.1 + i * 0.09, 0.11, 1.8)),
   dead: () => [5, 3, 2, 0].forEach((n, i) => bell(note(n) / 2, 0.05 + i * 0.28, 0.2, 2.4)),
 };

@@ -23,6 +23,14 @@ const kill = (t, hp = 1) => {
   s.dreads = [{ id: 1e6, size: 3, r: 1.15, x: s.player.c % W, y: Math.floor(s.player.c / W), vx: 0, vy: 0, hp: 1, flash: 0 }];
 };
 const pickClean = (t) => { const s = quiet(t.game.s); s.grain.fill(0); s.left = 0; };
+// All Souls, after the third and seventh nights, runs its course before the charms.
+const allSouls = (t, each) => {
+  const s = t.game.s;
+  if (!s.feast) return false;
+  assert.equal(t.panel, null);
+  for (let i = 0; i < 300 && s.phase !== 'charm'; i++) t.run(0.1, each);
+  return true;
+};
 const clean = (...tabs) => { for (const t of tabs) assert.deepEqual(t.errors.map((e) => e.stack), []); };
 
 test('every night opens the charm panel, the tenth opens the victory, and the vigil goes on', async () => {
@@ -31,6 +39,8 @@ test('every night opens the charm panel, the tenth opens the victory, and the vi
     assert.equal(t.game.s.night, night);
     pickClean(t);
     t.run(3);
+    assert.equal(allSouls(t), [3, 7].includes(night));
+    t.run(1);
     if (night === 10) {
       assert.match(t.panel, /The yard is quiet/);
       t.click('Stay for night');
@@ -166,7 +176,7 @@ test('a saved run with odd or missing parts still plays', async () => {
     s.relicDue = 1;
     s.left = 1;
     t.run(1);
-    assert.ok(s.relic);
+    assert.ok(s.relic || s.relics.length, 'no relic came'); // a lucky keeper may have caught it already
     clean(t);
   }
 });
@@ -301,7 +311,8 @@ test('a bot plays the page through forty nights without one bad frame', async ()
     });
     if (held >= 0) t.up(ARROWS[held]);
     for (let i = 0; i < 40 && ['ready', 'dying', 'clear'].includes(s.phase); i++) t.run(0.1); // the bot may have beaten the night itself
-    if (s.phase === 'play') { pickClean(t); t.run(4); }
+    if (s.phase === 'play' && !s.feast) { pickClean(t); t.run(4); }
+    allSouls(t, () => { if (s.phase === 'play' && bot.look(s).fire) t.press('Space'); });
     if (s.phase === 'won') { t.run(1); t.click('Stay for night'); }
     assert.equal(s.phase, 'charm', `night ${night}`);
     t.run(1);
@@ -309,4 +320,26 @@ test('a bot plays the page through forty nights without one bad frame', async ()
     t.run(2);
   }
   clean(t);
+});
+
+test('All Souls shows its count and its clock, survives a closed tab, and says how it went', async () => {
+  const t = await start();
+  t.game.s.night = 3;
+  pickClean(t);
+  t.run(5);
+  const s = t.game.s;
+  assert.equal(s.phase, 'play');
+  assert.match(t.ids.night.textContent, /^\d+ of 80$/);
+  assert.match(t.ids.quota.textContent, /^\d+ seconds$/);
+  assert.match(t.ids.whisper.textContent, /Endless strange salt/);
+  t.fire('pagehide');
+  const again = await new Tab({ store: t.store }).boot();
+  again.run(0.3);
+  again.press('Enter');
+  again.run(2);
+  assert.ok(again.game.s.feast && again.game.s.phase === 'play');
+  assert.ok(allSouls(again));
+  again.run(1);
+  assert.match(again.panel, /Dawn/);
+  clean(t, again);
 });

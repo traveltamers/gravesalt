@@ -36,6 +36,7 @@ async function main() {
     w.on('error', fail);
   })));
   console.log(`${out.length}/${total} games in ${((Date.now() - began) / 1000).toFixed(1)}s, slowest ${Math.max(...out.map((o) => o.ms))}ms`);
+  if (out.length < total) console.log('CUT SHORT: the longest games, mostly wins, are missing. Allow more seconds before trusting the win rate.');
   for (const skill of skills) report(skill, out.filter((o) => o.skill === skill));
 }
 
