@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The Widow now has one life, and the Pale One two
+- From far off, the dead take the Pale One for one of their own
+- Fixed the hat jumping to the wrong ghost in a crowded yard
+- Fixed being caught just after a relic stops the dead
+
 ## 0.4.0 (2026-12-17)
 
 - Charm bonds: eight pairs that combine into something new

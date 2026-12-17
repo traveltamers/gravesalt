@@ -372,7 +372,7 @@ test('each keeper brings their own gun', () => {
   g.phase = 'play';
   for (let i = 0; i < 80; i++) { g.ammo = 9; g.player.cool = 0; g.player.safe = 9; g.strange = null; g.packed = 0; for (const e of has(tick(g, { dir: -1, fire: true }), 'shot')) kinds.add(e.kind); }
   assert.ok(kinds.has(null) && kinds.size >= 3);
-  assert.deepEqual([newRun(1, [], 0, 'widow').hp, newRun(1, [], 0, 'widow').charms], [2, { lantern: 1, rosary: 1 }]);
+  assert.deepEqual([newRun(1, [], 0, 'widow').hp, newRun(1, [], 0, 'widow').charms], [1, { lantern: 1, rosary: 1 }]);
 });
 
 test('relics you lack turn up more often than ones you have', () => {
@@ -663,4 +663,40 @@ test('taking the last grain wins the night, whoever is reaching for you, and alw
   two.grain[cell(9, 9)] = two.grain[cell(7, 9)] = 1;
   two.left = 2;
   assert.equal(has(tick(two, STILL), 'bang').length, 1); // both at once, so there never was a last one
+});
+
+test('the hat goes to a half of the dread that had it, however crowded the yard', () => {
+  const s = lane();
+  s.player.safe = 99;
+  s.dreads = Array.from({ length: 30 }, (_, i) => ({ ...mist(1000 + i, 2, 2), size: 3, r: 1.15 }));
+  s.dreads.unshift({ ...mist(900, 11, 9), size: 3, r: 1.15, hat: 'keeper' });
+  run(s, 0.2, { dir: RIGHT, fire: true });
+  const holders = s.dreads.filter((d) => d.hat);
+  assert.deepEqual(holders.map((d) => d.size), [2]);
+});
+
+test('a relic that stills the dead saves you from one already within reach', () => {
+  const s = lane();
+  s.relic = { id: 'eye', c: cell(8, 9), dir: RIGHT, p: 0, t: 9 };
+  s.hunters = [hunter('hound', cell(9, 9), { p: 0.1, dir: LEFT })];
+  const first = tick(s, STILL);
+  assert.equal(has(first, 'relic').length, 1);
+  assert.ok(s.player.safe > 0.9);
+  assert.equal(has([...first, ...run(s, 0.8)], 'caught').length, 0);
+});
+
+test('from far off the dead do not know the Pale One, and close by they do', () => {
+  const heads = (who, gap) => {
+    let towards = 0;
+    for (let i = 0; i < 60; i++) {
+      const s = newRun(i, undefined, 0, who), far = flood(s.wall, START), c = far.findIndex((d) => d === gap);
+      if (c < 0) continue;
+      s.scatter = false; s.fog = false;
+      const g = hunter('hound', c, { dir: i % 4 }), aimed = choose({ ...s, who: 'keeper' }, g);
+      if (choose(s, g) === aimed) towards++;
+    }
+    return towards;
+  };
+  assert.equal(heads('pale', 5), heads('keeper', 5));
+  assert.ok(heads('pale', 16) < heads('keeper', 16) * 0.85);
 });
