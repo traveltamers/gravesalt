@@ -1,7 +1,7 @@
 // Draws the yard. Reads the game state; never changes it.
 import { W, H, N, NEXT, DX, DY, xOf, yOf, cell } from './maze.js';
 import { at, lanterns, unarmed, SALTS } from './engine.js';
-import { drawGhost, drawDread, drawKeeper, HUE } from './sprites.js';
+import { drawGhost, drawDread, drawKeeper, drawHat, HUE } from './sprites.js';
 import { Light } from './light.js';
 import { drawRelic } from './relicart.js';
 
@@ -89,7 +89,7 @@ export class View {
     for (const h of s.hunters) this.drawHunter(s, h, now);
     this.drawKeeperAt(s, now, dt);
     this.drawShots(s);
-    for (const d of s.dreads) this.twice(d.x, d.r, (x) => drawDread(g, d, x, this.px(d.y), u, now, this.harmless(s, now)));
+    for (const d of s.dreads) this.twice(d.x, d.r, (x) => { this.underHat(d, x, this.px(d.y)); drawDread(g, d, x, this.px(d.y), u, now, this.harmless(s, now)); this.hatOn(d, x, this.px(d.y - d.r * 0.8), 0.9 + d.r * 0.9); });
     if (s.boss) this.drawBoss(s, now);
     this.drawSouls(s, now);
     this.drawLight(s, now);
@@ -268,11 +268,15 @@ export class View {
 
   drawHunter(s, h, now) {
     const { g, u } = this, [x, y] = at(h);
-    this.twice(x, 0.6, (sx) => drawGhost(g, h.type, sx, this.px(y - 0.08), u * 1.22, now, {
+    this.twice(x, 0.6, (sx) => { this.underHat(h, sx, this.px(y)); drawGhost(g, h.type, sx, this.px(y - 0.08), u * 1.22, now, {
       seed: h.id, flip: h.dir === 3, white: h.flash > 0, lit: this.harmless(s, now), awake: h.awake || h.type !== 'watcher', dir: h.dir,
-    }));
+    }); this.hatOn(h, sx, this.px(y - 0.46), 1.3); });
     if (h.hp > 1 || h.type === 'gnawer') this.pips(x, y + 0.5, h.hp, '#ece5d3');
   }
+
+  // Whoever has your hat carries a little lamplight with it, so that you can pick them out.
+  underHat(d, x, y) { if (d.hat) this.glow(x, y, this.u * (1.3 + (d.r || 0.4)), 'rgba(242,165,65,.4)'); }
+  hatOn(d, x, y, size) { if (d.hat) drawHat(this.g, d.hat, x, y, this.u * size); }
 
   pips(x, y, n, color) {
     const { g, u } = this;
@@ -284,6 +288,7 @@ export class View {
     const { g, u } = this, b = s.boss, x = this.px(b.x), y = this.px(b.y);
     this.glow(x, y, u * 3, 'rgba(183,154,224,.22)');
     drawGhost(g, b.type, x, y, u * 2.15, now, { white: b.flash > 0, awake: true });
+    this.hatOn(b, x, y - u * 0.95, 2.2);
     const w = u * 3, p = b.hp / b.max, bx = Math.min(Math.max(x, w / 2 + u * 0.2), this.canvas.width - w / 2 - u * 0.2), by = Math.min(y + u * 1.42, this.canvas.height - u * 0.4);
     g.fillStyle = '#05090bcc';
     g.fillRect(bx - w / 2 - u * 0.06, by, w + u * 0.12, u * 0.26);
@@ -500,6 +505,7 @@ const REACT = {
   breath(e) { this.ring(e.x, e.y, 3.5, '#bfe9f5'); },
   toll() { this.ring(8, 9, 14, '#f2a541'); this.jolt(0.5); },
   bossDown(e) { this.flash(e.x, e.y, 22, 2); for (const r of [3, 6, 10]) this.ring(e.x, e.y, r, '#f2a541'); this.burst(e.x, e.y, 120, HUE[e.ghost], 10, 1.6); this.jolt(0.9); },
+  hat(e) { this.flash(e.x, e.y, 9, 0.7); for (const r of [1.6, 3]) this.ring(e.x, e.y, r, '#f2a541'); this.burst(e.x, e.y, 50, '#f2a541', 8, 1.3); this.say('your hat back: an extra life', e.x, e.y - 0.8, 0.6, '#f2a541'); },
   extra(e, s) { const [x, y] = at(s.player); this.say('an extra life', x, y, 0.6, '#f2a541'); },
   caught(e, s) { const [x, y] = at(s.player); this.red = 1; this.jolt(0.7); this.burst(x, y, 44, '#d8503f', 7); this.ring(x, y, 4, '#d8503f'); },
   dawn() { this.ring(8, 9, 16, '#fff3d0'); },

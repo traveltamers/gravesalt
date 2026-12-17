@@ -37,9 +37,9 @@ export const DARKNESS = [
   'The Sexton and the King take half as many shots again',
 ];
 export const MAX_DARK = DARKNESS.length;
-export function newRun(seed, deck = Object.keys(CHARMS), dark = 0, who = 'keeper', wanted = []) {
+export function newRun(seed, deck = Object.keys(CHARMS), dark = 0, who = 'keeper', wanted = [], grudge = null) {
   const s = {
-    seed, dark, who, wanted, rng: seed | 0, night: 0, phase: 'ready', clock: 0, time: 0, hp: KEEPERS[who].hp, score: 0, extras: 0,
+    seed, dark, who, wanted, grudge, rng: seed | 0, night: 0, phase: 'ready', clock: 0, time: 0, hp: KEEPERS[who].hp, score: 0, extras: 0,
     chain: 0, vigil: 0, bestMult: 1, banished: 0, shotsFired: 0, shotsHit: 0, ammo: 6, loose: 0, scraped: 0, strange: null, packed: 0, charms: { ...KEEPERS[who].charms }, deck: [...deck], fresh: [], offer: [],
     relics: [], nextId: 1, killer: null, endless: false,
   };
@@ -82,6 +82,7 @@ function startNight(s) {
   s.drift = driftWait(s);
   for (let i = 0; i < big; i++) addDread(s, 3, ...farEdge(s));
   if (bossFor(s.night)) raiseBoss(s, bossFor(s.night));
+  for (const g of [s.boss, s.dreads[0]]) if (g) wearHat(s, g, g.type || 'dread');
   ready(s, 1.5);
 }
 
@@ -413,6 +414,7 @@ function wound(s, g, ev, dir = 0) {
   const [x, y] = at(g);
   s.hunters.splice(s.hunters.indexOf(g), 1);
   reward(s, 100, x, y, ev, { ghost: g.type });
+  giveHat(s, g, x, y, ev);
   spill(s, x, y, 3);
   shards(s, x, y);
   bury(s, g.type, returnIn(s));
@@ -428,11 +430,26 @@ function splitDread(s, g, ev, dir) {
   reward(s, g.thin ? 10 : DREAD[g.size].points, g.x, g.y, ev, { ghost: 'dread', size: g.size });
   spill(s, g.x, g.y, g.thin ? 1 : DREAD[g.size].souls);
   if (g.size > 1) shards(s, g.x, g.y);
-  if (g.size === 1) return;
+  if (g.size === 1) return giveHat(s, g, g.x, g.y, ev);
   for (const side of [-1, 1]) { // the halves fly apart across the line of the shot
     const a = Math.atan2(DY[dir], DX[dir]) + side * (0.7 + rand(s) * 0.7);
     addDread(s, g.size - 1, g.x, g.y, a);
+    if (g.hat && side < 0) s.dreads.at(-1).hat = g.hat; // one half keeps it, down to the last wisp
   }
+}
+
+// Whatever ended your last run comes back wearing your hat. Burst it and the hat, a life, is yours.
+function wearHat(s, g, type) {
+  if (s.grudge?.type !== type || s.hunters.some((h) => h.hat)) return;
+  g.hat = s.grudge.who;
+  if (!('size' in g)) g.hp++;
+}
+function giveHat(s, g, x, y, ev) {
+  if (!g.hat) return;
+  s.grudge = null;
+  s.hp++;
+  spill(s, x, y, 5);
+  ev.push({ type: 'hat', x, y, who: g.hat });
 }
 
 function burstAll(s, ev) {
@@ -470,6 +487,7 @@ function tendGraves(s, ev) {
     s.graves.splice(s.graves.indexOf(g), 1);
     const dir = [0, 1, 2, 3].find((d) => openCell(s, NEXT[g.c][d]));
     s.hunters.push({ id: s.nextId++, type: g.type, c: g.c, dir, p: 0, hp: GHOSTS[g.type].hp, flash: 0 });
+    wearHat(s, s.hunters.at(-1), g.type);
     ev.push({ type: 'rise', c: g.c, ghost: g.type });
   }
 }
@@ -482,7 +500,7 @@ function moveHunters(s, ev) {
   const base = Math.min(5.6, 2.75 + 0.33 * s.night) * haste(s), low = s.left < s.total * 0.25;
   for (const g of s.hunters) {
     g.flash = Math.max(0, g.flash - DT);
-    let v = base * GHOSTS[g.type].speed;
+    let v = base * GHOSTS[g.type].speed * (g.hat ? 1.08 : 1);
     if (g.type === 'hound' && low) v *= 1.14;
     if (g.type === 'watcher') {
       const was = g.awake;
@@ -547,6 +565,7 @@ function fellBoss(s, b, ev) {
   s.graves = [];
   s.sweep = 3; // a moment to gather the souls, then dawn, however much salt is left
   s.player.safe = 4;
+  giveHat(s, b, b.x, b.y, ev);
   ev.push({ type: 'bossDown', x: b.x, y: b.y, ghost: b.type });
 }
 
@@ -655,6 +674,7 @@ function devour(s, g, x, y, ev) {
   s.hunters.splice(s.hunters.indexOf(g), 1);
   s.eaten++;
   reward(s, 100 * 2 ** Math.min(s.eaten, 5), x, y, ev, { ghost: g.type, devoured: s.eaten });
+  giveHat(s, g, x, y, ev);
   spill(s, x, y, 3);
   bury(s, g.type, returnIn(s));
 }

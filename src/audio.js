@@ -138,6 +138,7 @@ const VOICE = {
   relic: () => [5, 8, 10, 12, 15].forEach((n, i) => bell(note(n), i * 0.07, 0.12, 1.4)),
   toll: () => bell(98, 0.05, 0.4, 3),
   late: () => { bell(98, 0, 0.3, 2.5); bell(98, 0.7, 0.3, 2.5); },
+  hat: () => [4, 7, 9, 12, 16].forEach((n, i) => bell(note(n), i * 0.09, 0.13, 1.4)),
   extra: () => [7, 9, 12].forEach((n, i) => bell(note(n), 0.1 + i * 0.1, 0.1)),
   dig: () => { hiss({ len: 0.12, vol: 0.2, freq: 700 }); hiss({ at: 0.18, len: 0.12, vol: 0.2, freq: 600 }); },
   breath: () => hiss({ len: 0.8, vol: 0.25, freq: 600, q: 0.6, to: 1800 }),

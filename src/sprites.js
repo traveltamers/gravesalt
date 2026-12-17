@@ -137,6 +137,18 @@ function face(g, x, y, k, lit) {
   dot(g, x, y + k * 0.5, k * 0.2, k * 0.27);
 }
 
+// Your hat, on somebody else's head.
+export function drawHat(g, who, x, y, size) {
+  const { felt, band } = KEEPERS[who] || KEEPERS.keeper;
+  g.save();
+  g.translate(x, y);
+  g.rotate(-0.14);
+  g.scale(size, size);
+  g.fillStyle = felt; dot(g, 0, 0, 0.3, 0.07); g.fillRect(-0.16, -0.26, 0.32, 0.26);
+  g.fillStyle = band; g.fillRect(-0.16, -0.11, 0.32, 0.08);
+  g.restore();
+}
+
 export function drawKeeper(g, x, y, size, t, o = {}) {
   const { coat: COAT, hat: HAT, band: BAND, skin: SKIN } = KEEPERS[o.who] || KEEPERS.keeper;
   const left = o.dir === 3, up = o.dir === 0, down = o.dir === 2, step = Math.sin((o.walk || 0) * 2);

@@ -61,6 +61,8 @@ function answer(ev, now) {
     if (!view.calm) freeze = Math.max(freeze, PAUSE[e.type] || (e.type === 'burst' ? (e.devoured ? 0.16 : e.size === 3 ? 0.05 : 0.025) : 0));
     if (e.type === 'shot' || e.type === 'dry') controls.spent();
     if (e.type === 'rise') meet(e.ghost);
+    if (['rise', 'go'].includes(e.type)) hatSeen();
+    if (e.type === 'hat') { keep.grudge = null; note('You have your hat back, and a life with it.'); }
     if (e.type === 'late') note('The night grows long. The dead are quickening.');
     if (e.type === 'burst' && e.size === 3) meet('dread');
     if (e.type === 'bossDown') note(`${GHOSTS[e.ghost].name} is laid to rest.`);
@@ -79,6 +81,7 @@ function answer(ev, now) {
   }
   teach(ev);
   if (['dead', 'won', 'charm'].includes(s.phase)) {
+    if (s.phase === 'dead' && !run.daily) keep.grudge = { type: s.killer, who: s.who };
     if (s.phase !== 'charm') record(); // at once: the tab may not be there in a second
     keepRun();
     clearTimeout(after);
@@ -86,6 +89,12 @@ function answer(ev, now) {
   }
 }
 
+function hatSeen() {
+  const g = [s.boss, ...s.dreads, ...s.hunters].find((d) => d?.hat);
+  if (!g || run.hatSeen) return;
+  run.hatSeen = true;
+  note(`${g.boss ? GHOSTS[g.type].name : `That ${g.type || 'dread'}`} ended your last run and took your hat. Burst it to win the hat back.`);
+}
 const hiredTonight = () => [].concat(run.hired || []);
 function gain(id) {
   const first = !keep.relics[id];
@@ -97,11 +106,12 @@ function gain(id) {
   else note(first ? `${RELICS[id].name} is yours to keep.` : `Another ${RELICS[id].name}.`);
 }
 
+const grudge = () => (keep.grudge && Object.hasOwn(GHOSTS, keep.grudge.type) && known(keep.grudge.who) ? { ...keep.grudge } : null);
 const chosen = () => (hired(keep.who, keep.relics) ? keep.who : 'keeper');
 function begin(seed, day = null, dark = day ? 0 : keep.dark, who = day ? 'keeper' : chosen()) {
   bury(slot(day));
   run = { daily: day, target: day ? keep.daily[day]?.score || 0 : keep.best, deeds: [], finds: [], counted: 0 };
-  s = newRun(seed, day ? undefined : deckFor(keep), dark, who, day ? [] : Object.keys(RELICS).filter((id) => !keep.relics[id])); // tonight's yard is the same for everyone
+  s = newRun(seed, day ? undefined : deckFor(keep), dark, who, day ? [] : Object.keys(RELICS).filter((id) => !keep.relics[id]), day ? null : grudge()); // tonight's yard is the same for everyone
   enter();
   announce();
 }
@@ -206,8 +216,8 @@ const meet = (type) => { if (keep.learned.includes('burst')) tell(type, `${GHOST
 // ---------------------------------------------------------------- reading the game
 
 const hat = (who) => {
-  const { coat, band } = KEEPERS[who] || KEEPERS.keeper, felt = `fill="color-mix(in srgb, ${coat} 72%, #fff)"`;
-  return `<svg viewBox="0 0 30 24" aria-hidden="true"><path d="M8 18V5q7-4 14 0v13z" ${felt}/><path d="M8 12h14v4H8z" fill="${band}"/><ellipse cx="15" cy="18.5" rx="14" ry="3.5" ${felt}/></svg>`;
+  const { felt, band } = KEEPERS[who] || KEEPERS.keeper;
+  return `<svg viewBox="0 0 30 24" aria-hidden="true"><path d="M8 18V5q7-4 14 0v13z" fill="${felt}"/><path d="M8 12h14v4H8z" fill="${band}"/><ellipse cx="15" cy="18.5" rx="14" ry="3.5" fill="${felt}"/></svg>`;
 };
 const shown = {};
 const put = (id, key, set) => { if (shown[id] !== key) { shown[id] = key; set($(id)); } }; // touch the page only when it changes
@@ -367,7 +377,7 @@ function over() {
   panel({ Enter: on, Space: on, KeyR: again, Escape: title },
     el('h2', {}, beat && run.target ? 'Your best yet' : 'The dead have you'),
     el('p', { className: 'big' }, fmt(s.score)),
-    el('p', {}, `${taker}.`),
+    el('p', {}, run.daily ? `${taker}.` : `${taker} and kept your hat.`),
     nearly() ? el('p', { className: 'nearly' }, nearly()) : '',
     newest ? '' : el('p', {}, `${s.banished} laid to rest. Best streak ×${s.bestMult}. ${Math.round((100 * s.shotsHit) / Math.max(1, s.shotsFired))}% of shots hit.`),
     ...spoils(),

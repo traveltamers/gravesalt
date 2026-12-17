@@ -109,6 +109,32 @@ test('the death screen says what nearly went right', async () => {
   clean(t);
 });
 
+test('the dread that ends your run has your hat in the next one, until you win it back, and never in tonight’s yard', async () => {
+  const t = await start();
+  kill(t);
+  t.run(5);
+  assert.match(t.ids.panel.textContent, /A dread took you on night I and kept your hat/);
+  t.click('Again');
+  t.run(0.5);
+  const s = t.game.s;
+  assert.equal(s.dreads.filter((d) => d.hat === 'keeper').length, 1);
+  t.run(2);
+  quiet(s);
+  s.dreads = [{ id: 1e6, size: 1, r: 0.42, x: s.player.c % W, y: Math.floor(s.player.c / W), vx: 0, vy: 0, hp: 1, flash: 0, hat: 'keeper' }];
+  s.fear = 5; // harmless, so running into it bursts it
+  const lives = s.hp;
+  t.run(0.5, () => { s.player.safe = 9; s.shots.push({ kind: null, id: s.nextId++, x: s.dreads[0]?.x ?? 0, y: s.dreads[0]?.y ?? 0, dir: 1, t: 1, turns: 0, hit: [], counts: false }); });
+  assert.equal(s.hp, lives + 1);
+  assert.equal(t.game.keep.grudge, null);
+  kill(t);
+  t.run(5);
+  t.click('Title');
+  t.click('Tonight');
+  t.run(1);
+  assert.ok(t.game.s.dreads.every((d) => !d.hat));
+  clean(t);
+});
+
 test('the same yard again means the same keeper, whoever is chosen for new runs', async () => {
   const t = await start(with_({ relics: SHELF('button', 'thimble', 'penny', 'key') }));
   const walls = t.game.s.wall.join('');

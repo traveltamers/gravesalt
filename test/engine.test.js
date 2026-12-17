@@ -447,3 +447,29 @@ test('every keeper has a great shot of their own, kept until it would hit', () =
   for (const who of ['keeper', 'seamstress', 'gambler', 'widow', 'pale']) { const s = as(who, []); tick(s, { dir: -1, fire: true }); assert.equal(s.packed, packSize(s), who); }
 });
 function tickShots(s) { tick(s, { dir: -1, fire: true }); return s.shots.map((b) => b.kind); }
+
+test('whatever ended the last run comes back in your hat, and bursting it gives a life', () => {
+  const grudge = (type) => ({ type, who: 'widow' });
+  // a hunter: the first of its kind to rise, and only one
+  const h = newRun(6, undefined, 0, 'keeper', [], grudge('shade'));
+  h.phase = 'play';
+  h.graves = [{ type: 'shade', wait: 0, c: -1, t: 0 }, { type: 'shade', wait: 0, c: -1, t: 0 }];
+  h.player.safe = 9;
+  run(h, 0.1);
+  assert.deepEqual(h.hunters.map((g) => g.hat), ['widow', undefined]);
+  // it takes one shot more, then the hat is yours, once
+  const s = Object.assign(lane(), { grudge: grudge('shade') });
+  s.hunters = [hunter('shade', cell(15, 9), { hp: 2, hat: 'widow' })];
+  assert.equal(has(fireOne(s, 0.5), 'hat').length, 0);
+  s.player = { ...s.player, c: cell(8, 9), p: 0, cool: 0 };
+  assert.equal(has(fireOne(s, 0.4), 'hat').length, 1);
+  assert.deepEqual([s.hp, s.grudge], [4, null]);
+  // a dread: the hat goes down through the halves to the last wisp
+  const d = newRun(6, undefined, 0, 'keeper', [], grudge('dread'));
+  assert.equal(d.dreads.filter((g) => g.hat).length, 1);
+  const m = Object.assign(lane(), { grudge: grudge('dread'), dreads: [{ ...mist(901, 12, 9), size: 2, r: 0.74, hat: 'widow' }] });
+  assert.equal(has(fireOne(m, 0.28), 'hat').length, 0);
+  assert.equal(m.dreads.filter((g) => g.hat).length, 1);
+  // the same seed with nobody to settle with has no hats in it
+  assert.ok(newRun(6).dreads.every((g) => !g.hat));
+});
