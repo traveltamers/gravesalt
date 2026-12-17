@@ -1,0 +1,23 @@
+name: Bug
+description: Something went wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what you saw.
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Browser and device
+      placeholder: Safari on an iPhone 15
+    validations:
+      required: true
+  - type: input
+    id: run
+    attributes:
+      label: Night, keeper and darkness
+      placeholder: Night 6, The Widow, darkness II
