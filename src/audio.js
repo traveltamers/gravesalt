@@ -109,7 +109,11 @@ function beat(i, at) {
 // ---------------------------------------------------------------- effects
 
 const VOICE = {
-  grain: (e) => { const k = e.n % 2; hiss({ len: 0.035, vol: 0.05, freq: 5200 }); tone(k ? 392 : 330, { len: 0.055, vol: 0.05, type: 'triangle', to: k ? 520 : 262 }); },
+  grain: (e) => { // one dry stroke of a brush, forward and back
+    const f = (e.n % 2 ? 2900 : 3700) * (0.94 + Math.random() * 0.12);
+    hiss({ len: 0.026, vol: 0.3, freq: f, q: 0.9, to: f * 1.5 });
+    hiss({ at: 0.016, len: 0.014, vol: 0.13, freq: 6800, q: 0.8 });
+  },
   load: () => { hiss({ len: 0.03, vol: 0.13, freq: 2200, q: 5 }); tone(880, { len: 0.05, vol: 0.035, type: 'square' }); },
   great: () => [3, 8, 10].forEach((n, i) => bell(note(n), i * 0.05, 0.09, 1)),
   shot: (e) => {
