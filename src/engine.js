@@ -94,7 +94,7 @@ function startNight(s) {
   for (let i = 0; i < big; i++) addDread(s, 3, ...farEdge(s));
   if (bossFor(s.night)) raiseBoss(s, bossFor(s.night));
   for (const g of [s.boss, s.dreads[0]]) if (g) wearHat(s, g, g.type || 'dread');
-  ready(s, 1.5);
+  ready(s);
 }
 
 function startFeast(s, ev) {
@@ -105,7 +105,7 @@ function startFeast(s, ev) {
   s.left = 0;
   s.feast = { t: FEAST, n: 0, goal: feastGoal(s), over: false };
   for (let i = 0; i < 5; i++) addDread(s, 3, ...farEdge(s));
-  ready(s, 1.8);
+  ready(s);
   s.player.safe = 0;
   ev.push({ type: 'feast', goal: s.feast.goal });
 }
@@ -149,9 +149,25 @@ function cast(s) {
   return Array.from({ length: n }, (_, i) => list[i % list.length]);
 }
 
-function ready(s, t) {
+// Nothing stirs until the player presses a way to go, and that is the way the keeper sets off.
+export function holdStill(s) {
   s.phase = 'ready';
-  s.clock = t;
+  s.clock = 0.4;
+  s.held = null; // a key still down from before is not an answer
+  s.lean = -1;
+}
+export const waysOut = (s) => [0, 1, 2, 3].filter((d) => openCell(s, NEXT[s.player.c][d]) || (s.player.p > 0 && d % 2 === s.player.dir % 2));
+
+function lean(s, dir) {
+  s.held ??= dir;
+  if (dir < 0) s.held = -1;
+  else if (dir !== s.held && waysOut(s).includes(dir)) s.lean = dir;
+  s.clock -= DT;
+  return s.clock <= 0 && s.lean >= 0;
+}
+
+function ready(s) {
+  holdStill(s);
   s.player = { c: START, dir: 3, want: 3, p: 0, moving: false, safe: 2.2, cool: 0 };
   s.fear = 0;
   s.eaten = 0;
@@ -811,8 +827,11 @@ function caught(s, type, ev) {
 
 export function tick(s, input) {
   const ev = [];
-  if (s.phase === 'ready' || s.phase === 'dying' || s.phase === 'clear') {
-    if (input.dir >= 0) s.player.want = input.dir; // you may lean into the first step
+  if (s.phase === 'ready') {
+    if (lean(s, input.dir)) passOn(s, ev);
+    return ev;
+  }
+  if (s.phase === 'dying' || s.phase === 'clear') {
     if ((s.clock -= DT) <= 0) passOn(s, ev);
     return ev;
   }
@@ -877,13 +896,13 @@ function endNight(s, ev) {
 }
 
 function passOn(s, ev) {
-  if (s.phase === 'ready') { s.phase = 'play'; ev.push({ type: 'go' }); return; }
+  if (s.phase === 'ready') { s.player.want = s.lean; if (!s.player.p) s.player.dir = s.lean; s.phase = 'play'; ev.push({ type: 'go' }); return; }
   if (s.phase === 'dying') {
     if (s.hp <= 0) { s.phase = 'dead'; ev.push({ type: 'dead' }); return; }
     for (const g of s.hunters) bury(s, g.type, 0.4 + rand(s) * 2); // everyone back to their corners
     s.hunters = [];
     s.graves.forEach((g) => { g.c = -1; g.t = RISE; });
-    ready(s, 1.1);
+    ready(s);
     const [px, py] = at(s.player);
     for (const g of s.dreads) if (near(g.x, g.y, px, py, 4)) g.y = wrap(g.y + H / 2, H);
     if (s.boss) { s.boss.x = 8; s.boss.y = 3; s.boss.vx = s.boss.vy = 0; }

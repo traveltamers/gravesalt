@@ -4,16 +4,25 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Tab } from './browser.js';
 import { Bot, chooseCharm } from '../src/bot.js';
+import { waysOut } from '../src/engine.js';
 import { W } from '../src/maze.js';
 
 const ARROWS = ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'];
 const quiet = (s) => Object.assign(s, { hunters: [], dreads: [], graves: [], shots: [], boss: null, drift: 999, relicDue: 0, fear: 0 });
+// The night waits until you press a way to go.
+const setOff = (t) => {
+  t.run(0.5);
+  t.press(ARROWS[waysOut(t.game.s)[0]]);
+  t.run(0.1);
+  assert.equal(t.game.s.phase, 'play');
+};
 async function start(options) {
   const t = await new Tab(options).boot();
   t.run(0.3);
   t.press('Enter');
   t.run(2);
-  assert.equal(t.game.s.phase, 'play');
+  assert.equal(t.game.s.phase, 'ready');
+  setOff(t);
   return t;
 }
 const kill = (t, hp = 1) => {
@@ -27,6 +36,7 @@ const pickClean = (t) => { const s = quiet(t.game.s); s.grain.fill(0); s.left = 
 const allSouls = (t, each) => {
   const s = t.game.s;
   if (!s.feast) return false;
+  if (s.phase === 'ready') setOff(t);
   assert.equal(t.panel, null);
   for (let i = 0; i < 300 && s.phase !== 'charm'; i++) t.run(0.1, each);
   return true;
@@ -50,6 +60,7 @@ test('every night opens the charm panel, the tenth opens the victory, and the vi
     t.press('Digit1');
     t.run(2);
     assert.equal(t.panel, null);
+    setOff(t);
   }
   clean(t);
 });
@@ -112,6 +123,8 @@ test('one press goes from a win into the new darkness, and from a full shelf int
 test('the death screen says what nearly went right', async () => {
   const t = await start(with_({ best: 100000 }));
   kill(t);
+  t.game.s.grain.fill(0);
+  t.game.s.grain[W + 1] = 1;
   t.game.s.left = 1;
   t.run(5);
   assert.match(t.ids.panel.textContent, /One grain of salt from dawn/);
@@ -128,7 +141,7 @@ test('the dread that ends your run has your hat in the next one, until you win i
   t.run(0.5);
   const s = t.game.s;
   assert.equal(s.dreads.filter((d) => d.hat === 'keeper').length, 1);
-  t.run(2);
+  setOff(t);
   quiet(s);
   s.dreads = [{ id: 1e6, size: 1, r: 0.42, x: s.player.c % W, y: Math.floor(s.player.c / W), vx: 0, vy: 0, hp: 1, flash: 0, hat: 'keeper' }];
   s.fear = 5; // harmless, so running into it bursts it
@@ -210,6 +223,7 @@ test('an old tab cannot undo what a newer one has saved', async () => {
   b.run(0.2);
   b.press('Enter');
   b.run(2);
+  setOff(b);
   b.game.s.score = 50000;
   kill(b);
   b.run(4);
@@ -256,8 +270,14 @@ test('held keys: they outlast a panel, and their repeats press nothing', async (
   t.run(3);
   t.down('ArrowRight');
   t.press('Digit1');
-  t.run(0.5);
-  assert.equal(t.game.s.player.want, 1);
+  t.run(1);
+  assert.equal(t.game.s.phase, 'ready'); // a key still down is not an answer
+  const other = waysOut(t.game.s).find((d) => d !== 1);
+  t.down(ARROWS[other]);
+  t.run(0.1);
+  t.up(ARROWS[other]);
+  t.run(0.1);
+  assert.deepEqual([t.game.s.phase, t.game.s.player.want], ['play', 1]);
   t.up('ArrowRight');
   t.run(2);
   t.press('Escape');
@@ -300,17 +320,20 @@ test('a gamepad that rests off centre does not take the controls', async () => {
 test('a bot plays the page through forty nights without one bad frame', async () => {
   const t = await start();
   for (let night = 1; night <= 40; night++) {
+    if (night > 1) setOff(t);
     const s = t.game.s, bot = new Bot('expert', night);
     let held = -1;
     t.run(9, () => {
       s.hp = 9;
+      if (s.phase === 'ready' && held >= 0) { t.up(ARROWS[held]); held = -1; }
+      else if (s.phase === 'ready' && s.clock < 0) t.press(ARROWS[waysOut(s)[0]]);
       if (s.phase !== 'play') return;
       const { dir, fire } = bot.look(s);
       if (dir >= 0 && dir !== held) { if (held >= 0) t.up(ARROWS[held]); t.down(ARROWS[dir]); held = dir; }
       if (fire) t.press('Space');
     });
     if (held >= 0) t.up(ARROWS[held]);
-    for (let i = 0; i < 40 && ['ready', 'dying', 'clear'].includes(s.phase); i++) t.run(0.1); // the bot may have beaten the night itself
+    for (let i = 0; i < 40 && ['ready', 'dying', 'clear'].includes(s.phase); i++) { if (s.phase === 'ready') setOff(t); else t.run(0.1); } // the bot may have beaten the night itself
     if (s.phase === 'play' && !s.feast) { pickClean(t); t.run(4); }
     allSouls(t, () => { if (s.phase === 'play' && bot.look(s).fire) t.press('Space'); });
     if (s.phase === 'won') { t.run(1); t.click('Stay for night'); }
@@ -328,16 +351,16 @@ test('All Souls shows its count and its clock, survives a closed tab, and says h
   pickClean(t);
   t.run(5);
   const s = t.game.s;
-  assert.equal(s.phase, 'play');
+  assert.match(t.ids.whisper.textContent, /Endless strange salt/);
+  setOff(t);
   assert.match(t.ids.night.textContent, /^\d+ of 80$/);
   assert.match(t.ids.quota.textContent, /^\d+ seconds$/);
-  assert.match(t.ids.whisper.textContent, /Endless strange salt/);
   t.fire('pagehide');
   const again = await new Tab({ store: t.store }).boot();
   again.run(0.3);
   again.press('Enter');
   again.run(2);
-  assert.ok(again.game.s.feast && again.game.s.phase === 'play');
+  assert.ok(again.game.s.feast && again.game.s.phase === 'ready');
   assert.ok(allSouls(again));
   again.run(1);
   assert.match(again.panel, /Dawn/);

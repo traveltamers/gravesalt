@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newRun, tick, takeCharm, unlock, keepVigil, at, ammoMax, grainsPerShot, packSize, fearMax, DARKNESS, DT, feastAfter, lanterns } from '../src/engine.js';
+import { newRun, tick, takeCharm, unlock, keepVigil, at, waysOut, ammoMax, grainsPerShot, packSize, fearMax, DARKNESS, DT, feastAfter, lanterns } from '../src/engine.js';
 import { N, W, H, NEXT, START, UP, RIGHT, LEFT, cell, flood } from '../src/maze.js';
 import { choose } from '../src/ghosts.js';
 import { CHARMS, BONDS, bondsOf, wouldBind } from '../src/charms.js';
@@ -104,6 +104,9 @@ test('being caught costs a candle and play resumes; the last one ends the run', 
   run(s, 1);
   assert.deepEqual([s.hp, s.phase], [1, 'dying']);
   for (let i = 0; i < 200; i++) tick(s, STILL);
+  assert.equal(s.phase, 'ready');
+  s.wall[START + 1] = 0; // this made-up yard has no way out of where the keeper starts
+  tick(s, { dir: RIGHT, fire: false });
   assert.equal(s.phase, 'play');
   s.player.safe = 0;
   s.hunters = [hunter('hound', s.player.c)];
@@ -515,6 +518,7 @@ test('All Souls: open yard, endless salt, no harm, a life for enough of them, th
   const hp = s.hp, wanted = has(tick(s, STILL), 'feast')[0].goal;
   assert.equal(s.phase, 'ready');
   assert.ok(s.wall.every((w, c) => !w || c % W === 0 || c % W === W - 1 || c < W || c >= W * (H - 1)));
+  for (let i = 0; i < 60; i++) tick(s, { dir: i % 30 ? -1 : RIGHT, fire: false });
   run(s, 3);
   s.dreads = [mist(950, ...at(s.player))]; // on top of the keeper
   const early = run(s, 5, { dir: -1, fire: true });
@@ -772,4 +776,35 @@ test('a charm says when it has helped you, and only then', () => {
   const s = lane({ wick: 1 });
   s.grain[s.player.c] = 2;
   assert.deepEqual(ids(tick(s, STILL)), ['wick']);
+});
+
+test('a night waits for as long as you like, then sets off the way you press', () => {
+  for (let seed = 1; seed <= 30; seed++) {
+    const s = newRun(seed), ways = waysOut(s), shut = [0, 1, 2, 3].find((d) => !ways.includes(d));
+    const before = JSON.stringify([s.dreads, s.graves, s.hunters, s.time]);
+    for (let i = 0; i < 600; i++) tick(s, { dir: -1, fire: i % 2 === 0 });
+    assert.equal(s.phase, 'ready');
+    if (shut !== undefined) { tick(s, { dir: shut, fire: false }); assert.equal(s.phase, 'ready'); }
+    assert.equal(JSON.stringify([s.dreads, s.graves, s.hunters, s.time]), before);
+    const way = ways[seed % ways.length], c = s.player.c;
+    tick(s, STILL);
+    assert.equal(has(tick(s, { dir: way, fire: false }), 'go').length, 1);
+    for (let i = 0; i < 14; i++) tick(s, STILL);
+    assert.equal(s.player.dir, way);
+    assert.ok(s.player.c === NEXT[c][way] || s.player.p > 0);
+  }
+});
+
+test('a key held since before the night does not start it, but one pressed early does', () => {
+  const s = newRun(4), [way] = waysOut(s), tap = { dir: way, fire: false };
+  for (let i = 0; i < 120; i++) tick(s, tap);
+  assert.equal(s.phase, 'ready');
+  tick(s, STILL);
+  tick(s, tap);
+  assert.equal(s.phase, 'play');
+  const t = newRun(4);
+  tick(t, STILL);
+  tick(t, tap);
+  for (let i = 0; i < 40; i++) tick(t, STILL);
+  assert.equal(t.phase, 'play');
 });

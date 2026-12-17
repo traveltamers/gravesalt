@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The night waits for you to press a way to go, then sets off that way
+- A dry brush of sound for every grain of salt
 - Dares: at some dawns, agree to a nastier night and win a life or a second charm if you are never caught
 - The name of a charm glows whenever it helps you
 - The Widow now has one life, and the Pale One two

@@ -1,5 +1,5 @@
 import { DARES, PRIZES } from './dares.js';
-import { newRun, tick, takeCharm, unlock, keepVigil, bossFor, multOf, vigilMax, ammoMax, grainsPerShot, packSize, greatReady, unarmed, MAX_DARK, DARKNESS, SALTS, DT } from './engine.js';
+import { newRun, tick, takeCharm, holdStill, unlock, keepVigil, bossFor, multOf, vigilMax, ammoMax, grainsPerShot, packSize, greatReady, unarmed, MAX_DARK, DARKNESS, SALTS, DT } from './engine.js';
 import { CHARMS, BONDS, count, bondsOf, wouldBind } from './charms.js';
 import { GHOSTS } from './ghosts.js';
 import { RELICS, WAKES } from './relics.js';
@@ -138,7 +138,7 @@ function resume(where) {
     if (!Array.isArray(state.wall) || !state.player || !Number.isFinite(state.score)) throw new Error('not a run');
     s = state;
     run = { daily: null, target: 0, counted: 0, ...rest, deeds: rest.deeds || [], finds: rest.finds || [] };
-    if (s.phase === 'play') { s.phase = 'ready'; s.clock = 1.4; }
+    if (s.phase === 'play' || s.phase === 'ready') holdStill(s);
     s.drift ??= 20; // runs saved before dreads blew in, before there were other keepers, and so on
     if (!known(s.who)) s.who = 'keeper';
     if (!Array.isArray(s.wanted)) s.wanted = [];

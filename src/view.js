@@ -1,6 +1,6 @@
 // Draws the yard. Reads the game state; never changes it.
 import { W, H, N, NEXT, DX, DY, xOf, yOf, cell } from './maze.js';
-import { at, lanterns, unarmed, SALTS } from './engine.js';
+import { at, waysOut, lanterns, unarmed, SALTS } from './engine.js';
 import { drawGhost, drawDread, drawKeeper, drawHat, HUE } from './sprites.js';
 import { Light } from './light.js';
 import { drawRelic } from './relicart.js';
@@ -96,6 +96,7 @@ export class View {
     this.drawLight(s, now);
     this.drawParts(now, dt);
     this.drawFloats(now);
+    if (s.phase === 'ready') this.drawWaysOut(s, now);
     if (this.banner) this.drawBanner();
     g.restore();
     this.drawPain(s, now, dt);
@@ -430,6 +431,23 @@ export class View {
       g.fillText(f.text, x, y);
     }
     g.globalAlpha = 1;
+  }
+
+  // Which ways the keeper could set off, while the night waits for them.
+  drawWaysOut(s, now) {
+    const { g, u } = this, [x, y] = at(s.player), out = 0.95 + (this.calm ? 0 : 0.12 * Math.sin(now * 5));
+    g.fillStyle = '#f2a541';
+    for (const d of waysOut(s)) {
+      g.save();
+      g.translate(this.px(x + DX[d] * out), this.px(y + DY[d] * out));
+      g.rotate((d * Math.PI) / 2);
+      g.beginPath();
+      g.moveTo(0, -0.24 * u);
+      g.lineTo(0.22 * u, 0.14 * u);
+      g.lineTo(-0.22 * u, 0.14 * u);
+      g.fill();
+      g.restore();
+    }
   }
 
   drawBanner() {

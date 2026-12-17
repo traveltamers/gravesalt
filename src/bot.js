@@ -1,6 +1,6 @@
 // Players for measuring balance, and for the title screen. They react late and aim badly on purpose.
 import { NEXT, N, DX, DY, xOf, yOf, flood } from './maze.js';
-import { at, tick, takeCharm } from './engine.js';
+import { at, tick, takeCharm, waysOut } from './engine.js';
 import { rand } from './rng.js';
 
 // react: seconds between looks. dread: how wide a berth it gives. slip: how often it presses nothing useful.
@@ -73,6 +73,7 @@ export class Bot {
   constructor(skill, seed = 1) { this.k = SKILL[skill]; this.dice = { rng: seed }; this.wait = 0; this.input = { dir: -1, fire: false }; }
 
   look(s) {
+    if (s.phase === 'ready') return { dir: s.clock > 0 ? -1 : waysOut(s)[0], fire: false };
     this.wait -= 1 / 60;
     if (this.wait > 0 || s.phase !== 'play') return this.input;
     const { k, dice } = this;
