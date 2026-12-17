@@ -51,7 +51,11 @@ test('winning opens the next darkness, which the title then offers and new runs 
   t.run(4);
   assert.match(t.ids.panel.textContent, /Darkness I is open/);
   t.click('Title');
-  t.click('ordinary night');
+  t.click('New runs');
+  t.click('No darkness');
+  assert.match(t.panel, /Candles burn half as long/);
+  t.click('Back');
+  assert.match(t.panel, /darkness I/);
   t.press('Enter');
   t.run(1);
   assert.equal(t.game.s.dark, 1);
@@ -64,7 +68,7 @@ const with_ = (keep) => ({ store: { 'gravesalt.2': JSON.stringify(keep) } });
 test('somebody who won before there was a darkness has the first one open, and the fifth opens nothing more', async () => {
   const t = await new Tab(with_({ wins: 2, best: 9 })).boot();
   t.run(0.3);
-  assert.match(t.panel, /ordinary night/);
+  assert.match(t.panel, /New runs: The Keeper/);
   const u = await start(with_({ wins: 9, darkest: 5, dark: 5 }));
   assert.equal(u.game.s.dark, 5);
   u.game.s.night = 10;
@@ -239,7 +243,7 @@ test('a bot plays the page through forty nights without one bad frame', async ()
       if (fire) t.press('Space');
     });
     if (held >= 0) t.up(ARROWS[held]);
-    for (let i = 0; i < 40 && ['ready', 'dying'].includes(s.phase); i++) t.run(0.1);
+    for (let i = 0; i < 40 && ['ready', 'dying', 'clear'].includes(s.phase); i++) t.run(0.1); // the bot may have beaten the night itself
     if (s.phase === 'play') { pickClean(t); t.run(4); }
     if (s.phase === 'won') { t.run(1); t.click('Stay for night'); }
     assert.equal(s.phase, 'charm', `night ${night}`);

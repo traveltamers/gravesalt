@@ -59,6 +59,8 @@ button:focus-visible { text-decoration: underline; text-underline-offset: 5px; }
 #panel.title > div { display: grid; justify-items: center; gap: 8px; }
 #app:has(#panel.title:not([hidden])) :is(#hud, #foot) { visibility: hidden; }
 #panel.title p { color: var(--bone); }
+#panel .rules { max-width: 46ch; font-size: 15px; text-wrap: balance; }
+#panel .rules:empty { display: none; }
 #panel .earned { color: #7ae8aa; }
 #panel dl { width: min(440px, 86vw); text-align: left; display: grid; gap: 2px; }
 #panel dt { font: 400 21px/1.15 "Fell SC"; margin-top: 8px; }

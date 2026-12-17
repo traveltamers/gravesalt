@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newRun, tick, takeCharm, unlock, keepVigil, at, ammoMax, grainsPerShot, packSize, DT } from '../src/engine.js';
+import { newRun, tick, takeCharm, unlock, keepVigil, at, ammoMax, grainsPerShot, packSize, fearMax, DARKNESS, DT } from '../src/engine.js';
 import { N, W, NEXT, START, UP, RIGHT, LEFT, cell, flood } from '../src/maze.js';
 import { choose } from '../src/ghosts.js';
 import { CHARMS } from '../src/charms.js';
@@ -344,11 +344,21 @@ test('spare salt packs a great shot, which goes through a line of the dead', () 
   assert.ok(s.packed < packSize(s));
 });
 
+test('each darkness adds its own rule to the ones before', () => {
+  const at = (dark, night) => { const s = newRun(8, undefined, dark); while (s.night < night) { s.phase = 'charm'; takeCharm(s, null); } return s; };
+  const fogs = (dark) => [2, 3, 6, 7, 8, 9].reduce((n, night) => n + Array.from({ length: 30 }, (_, i) => { const s = newRun(i, undefined, dark); while (s.night < night) { s.phase = 'charm'; takeCharm(s, null); } return s.fog; }).filter(Boolean).length, 0);
+  assert.equal(fearMax(at(1, 3)), fearMax(at(0, 3)) / 2);
+  assert.ok(fogs(2) > 2 * fogs(1));
+  assert.ok(at(3, 6).drift === 2 * at(4, 6).drift);
+  assert.equal(at(5, 5).boss.hp, 1.5 * at(4, 5).boss.hp);
+  assert.equal(DARKNESS.length, 5);
+});
+
 test('darkness pays a fifth more for each step, and brings hunters back sooner', () => {
   const kill = (dark) => { const s = lane(); s.dark = dark; s.hunters = [hunter('shade', cell(11, 9))]; const [b] = has(fireOne(s, 0.4), 'burst'); return [b.points, s.graves[0].wait]; };
   const [plain, wait] = kill(0), [rich, sooner] = kill(5);
   assert.equal(rich, plain * 2);
-  assert.ok(sooner < wait * 0.5);
+  assert.ok(sooner < wait * 0.75);
 });
 
 test('each keeper brings their own gun', () => {

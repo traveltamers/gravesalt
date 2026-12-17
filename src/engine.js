@@ -17,7 +17,7 @@ export const ammoMax = (s) => keeperOf(s).pouch + 6 * count(s, 'pouch');
 export const grainsPerShot = (s) => Math.max(1, 5 - 2 * count(s, 'coarse'));
 export const packSize = (s) => (count(s, 'pouch') ? 8 : 14); // spare grains in a great shot
 export const vigilMax = (s) => 4 + 1.5 * count(s, 'rosary');
-export const fearMax = (s) => Math.max(3, 7.5 - 0.35 * s.night) + 3 * count(s, 'wick');
+export const fearMax = (s) => Math.max(3, 7.5 - 0.35 * s.night) * (s.dark >= 1 ? 0.5 : 1) + 3 * count(s, 'wick');
 // Strange salt: grains 3 and up. Each loads a handful of shots that cost nothing and do something else.
 export const SALTS = { ember: 3, moon: 4, storm: 5 };
 const SALT_OF = { 3: 'ember', 4: 'moon', 5: 'storm' };
@@ -27,9 +27,16 @@ const BLAST = 2.3, LEAP = 5.5;
 export const bossFor = (night) => (night % 10 === 5 ? 'sexton' : night % 10 === 0 ? 'king' : null);
 export const multOf = (s) => Math.min(MAX_MULT, 1 + Math.floor(s.chain / 4));
 
-export const MAX_DARK = 5;
-
-// `dark` is the darkness chosen by a keeper who has already won: 0 to 5, each worth a fifth more.
+// `dark` is the darkness chosen by a keeper who has already won. Each step is worth a fifth more and
+// adds one rule to those before it.
+export const DARKNESS = [
+  'Candles burn half as long',
+  'Fog comes often and no longer hides you',
+  'Hunters climb out again twice as fast',
+  'Dreads blow in twice as often',
+  'The Sexton and the King take half as many shots again',
+];
+export const MAX_DARK = DARKNESS.length;
 export function newRun(seed, deck = Object.keys(CHARMS), dark = 0, who = 'keeper', wanted = []) {
   const s = {
     seed, dark, who, wanted, rng: seed | 0, night: 0, phase: 'ready', clock: 0, time: 0, hp: KEEPERS[who].hp, score: 0, extras: 0,
@@ -66,7 +73,8 @@ function startNight(s) {
   s.time = 0;
   s.hurtTonight = false;
   s.late = false;
-  s.fog = s.night === 4 || (s.night > 5 && !bossFor(s.night) && rand(s) < 0.35);
+  const murk = s.dark >= 2; // fog on most nights
+  s.fog = s.night === 4 || (s.night > (murk ? 1 : 5) && !bossFor(s.night) && rand(s) < (murk ? 0.6 : 0.35));
   s.sweep = 0;
   s.ammo = Math.max(s.ammo, 6);
   cast(s).forEach((type, i) => bury(s, type, i * (s.night === 1 ? 14 : 1.5) + rand(s))); // the first night begins gently
@@ -85,10 +93,10 @@ function scatterStrange(s) {
 }
 
 // Fresh dreads keep blowing in over the fence, sooner on later nights.
-const driftWait = (s) => (s.night === 1 ? 45 : Math.max(9, 26 - 2 * s.night)) * (1 - 0.1 * darkOf(s));
+const driftWait = (s) => (s.night === 1 ? 45 : Math.max(9, 26 - 2 * s.night)) * (s.dark >= 4 ? 0.5 : 1);
 const darkOf = (s) => s.dark || 0;
 const worth = (s, points) => Math.round(points * (1 + 0.2 * darkOf(s)));
-const returnIn = (s) => (5 + rand(s) * 2) * (1 - 0.12 * darkOf(s));
+const returnIn = (s) => (5 + rand(s) * 2) * (s.dark >= 3 ? 0.5 : 1);
 
 // Two hunters on the first night, rising to six, with each newcomer guaranteed on its first night.
 function cast(s) {
@@ -442,7 +450,7 @@ export const lateAt = (s) => (s.boss?.type === 'sexton' ? 170 : 110);
 const haste = (s) => Math.min(1.7, 1 + 0.012 * Math.max(0, s.time - lateAt(s)));
 
 function moveHunters(s, ev) {
-  const base = Math.min(5.6, 2.75 + 0.33 * s.night) * haste(s) * (1 + 0.03 * darkOf(s)), low = s.left < s.total * 0.25;
+  const base = Math.min(5.6, 2.75 + 0.33 * s.night) * haste(s), low = s.left < s.total * 0.25;
   for (const g of s.hunters) {
     g.flash = Math.max(0, g.flash - DT);
     let v = base * GHOSTS[g.type].speed;
@@ -481,7 +489,7 @@ const wrap = (v, size) => (v < -0.5 ? v + size : v >= size - 0.5 ? v - size : v)
 // ---------------------------------------------------------------- bosses
 
 function raiseBoss(s, type) {
-  const hp = GHOSTS[type].boss + 8 * Math.floor((s.night - 1) / 10);
+  const hp = Math.round((GHOSTS[type].boss + 8 * Math.floor((s.night - 1) / 10)) * (s.dark >= 5 ? 1.5 : 1));
   s.boss = { id: s.nextId++, boss: true, type, size: 4, r: 1.35, x: 8, y: 3, vx: 0, vy: 0, hp, max: hp, flash: 0, act: 4 };
 }
 
