@@ -397,3 +397,20 @@ test('a dare can be taken, taken back and saved, and two charms are chosen when 
   assert.ok(s.charms.boots && s.charms.wax);
   clean(t);
 });
+
+test('the name of a charm glows when it helps you, and then stops', async () => {
+  const t = await start();
+  t.run(3);
+  const s = t.game.s, name = () => t.ids.worn.children.find((n) => /Long Wick/.test(n.textContent));
+  Object.assign(s, { hp: 9, charms: { wick: 1, boots: 1 } });
+  t.run(0.1);
+  assert.ok(!name().classList.contains('lit'));
+  s.hunters = []; s.dreads = [];
+  s.grain[s.player.c] = 2;
+  t.run(0.1);
+  assert.ok(name().classList.contains('lit'));
+  s.player.safe = 9;
+  t.run(1.5);
+  assert.ok(!name().classList.contains('lit'));
+  clean(t);
+});

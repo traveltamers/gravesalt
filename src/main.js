@@ -59,6 +59,7 @@ function answer(ev, now) {
   view.now = now;
   view.react(ev, s);
   for (const e of ev) {
+    if (e.type === 'helped') lit[e.id] = s.time;
     if (!view.calm) freeze = Math.max(freeze, PAUSE[e.type] || (e.type === 'burst' ? (e.devoured ? 0.16 : e.size === 3 ? 0.05 : 0.025) : 0));
     if (e.type === 'shot' || e.type === 'dry') controls.spent();
     if (e.type === 'rise') meet(e.ghost);
@@ -155,6 +156,7 @@ function enter() {
   controls.settle();
   closePanel();
   owed = freeze = 0;
+  lit = {};
   shownScore = -1;
 }
 
@@ -235,6 +237,8 @@ const hat = (who) => {
 const shown = {};
 const put = (id, key, set) => { if (shown[id] !== key) { shown[id] = key; set($(id)); } }; // touch the page only when it changes
 
+let names = [];
+let lit = {}; // when each charm or bond last did something, in seconds of the night
 function hud() {
   const boss = s.boss, mult = multOf(s), cap = ammoMax(s);
   const party = s.feast;
@@ -255,7 +259,12 @@ function hud() {
     n.innerHTML = (odd ? `<em style="--c:${STRANGE[SALTS[odd.kind]]}">${'<u></u>'.repeat(Math.min(odd.n, 10))}${odd.n > 10 ? `+${odd.n - 10}` : ''}</em>` : '') + Array.from({ length: cap }, (_, i) => `<i style="--full:${i < ammo ? 1 : i === ammo ? s.loose / grainsPerShot(s) : 0}"></i>`).join('') + (pack ? `<s class="${pack >= 1 ? 'ready' : ''}" style="--full:${pack}"></s>` : '');
     n.setAttribute('aria-label', `${s.ammo} shots${odd ? `, ${odd.n} ${odd.kind}` : ''}${greatReady(s) ? ', great shot ready' : ''}`);
   });
-  put('worn', JSON.stringify(s.charms) + (s.hurtTonight ? '' : s.omen?.id), (n) => { n.textContent = [...(s.omen && !s.hurtTonight ? [`Dared: ${lower(DARES[s.omen.id].name)}`] : []), ...worn()].join(', '); });
+  put('worn', JSON.stringify(s.charms) + (s.hurtTonight ? '' : s.omen?.id), (n) => {
+    const all = [...(s.omen && !s.hurtTonight ? [[`Dared: ${lower(DARES[s.omen.id].name)}`]] : []), ...worn()];
+    names = all.map(([name, ...ids]) => ({ ids, node: el('span', {}, name) }));
+    n.replaceChildren(...names.flatMap(({ node }, i) => (i ? [', ', node] : [node])));
+  });
+  for (const { node, ids } of names) node.classList.toggle('lit', ids.some((id) => s.time >= lit[id] && s.time < lit[id] + 0.7)); // it glows when it helps you
   if (shownScore !== s.score) {
     shownScore = shownScore < 0 ? s.score : shownScore + Math.ceil((s.score - shownScore) / 5);
     $('score').textContent = fmt(shownScore);
@@ -263,9 +272,10 @@ function hud() {
 }
 const lower = (text) => text[0].toLowerCase() + text.slice(1);
 // A bond stands in for the two charms that made it.
+// The name of each charm worn, or of the bond it is part of, with every id that name answers to.
 const worn = () => {
   const bonds = bondsOf(s), inBond = bonds.flatMap((b) => BONDS[b].of);
-  return [...bonds.map((b) => BONDS[b].name), ...Object.entries(s.charms).filter(([id]) => !inBond.includes(id)).map(([id, n]) => CHARMS[id].name + (n > 1 ? ` ${roman(n)}` : ''))];
+  return [...bonds.map((b) => [BONDS[b].name, b, ...BONDS[b].of]), ...Object.entries(s.charms).filter(([id]) => !inBond.includes(id)).map(([id, n]) => [CHARMS[id].name + (n > 1 ? ` ${roman(n)}` : ''), id])];
 };
 
 // ---------------------------------------------------------------- panels

@@ -761,3 +761,15 @@ test('being caught loses the dare once, and no dare comes before a boss', () => 
     assert.equal(t.dare, null);
   }
 });
+
+test('a charm says when it has helped you, and only then', () => {
+  const ids = (ev) => has(ev, 'helped').map((e) => e.id);
+  const shot = (charms, dreads) => { const s = lane(charms); s.player.safe = 99; s.dreads = dreads; return ids(run(s, 0.6, { dir: RIGHT, fire: true })); };
+  assert.deepEqual(shot({ rear: 1 }, [mist(901, 12, 9)]), []);
+  assert.ok(shot({ rear: 1 }, [mist(901, 5, 9)]).includes('rear'));
+  assert.deepEqual(shot({ pierce: 1 }, [mist(901, 12, 9)]), []);
+  assert.ok(shot({ pierce: 1 }, [mist(901, 11, 9), mist(902, 12, 9)]).includes('pierce'));
+  const s = lane({ wick: 1 });
+  s.grain[s.player.c] = 2;
+  assert.deepEqual(ids(tick(s, STILL)), ['wick']);
+});

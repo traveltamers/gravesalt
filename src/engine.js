@@ -217,6 +217,7 @@ function burnTrail(s, ev) {
     f.t = 0;
     g.burnt = s.time + 0.4;
     ev.push({ type: 'singe', x, y });
+    helped(ev, 'trail');
     wound(s, g, ev, g.dir);
   }
 }
@@ -232,6 +233,7 @@ function take(s, c, ev) {
     s.eaten = 0;
     for (const g of s.hunters) if (g.p > 0) { g.c = NEXT[g.c][g.dir]; g.p = 1 - g.p; g.dir = (g.dir + 2) % 4; } // they turn and run
     ev.push({ type: 'candle', c });
+    if (count(s, 'wick')) helped(ev, 'wick');
     return;
   }
   if (what > 2) {
@@ -239,6 +241,7 @@ function take(s, c, ev) {
     s.score += worth(s, 50);
     s.strange = { kind, n: s.strange?.kind === kind ? s.strange.n + n : n };
     ev.push({ type: 'strange', c, kind });
+    if (count(s, 'brine')) helped(ev, 'brine');
     return;
   }
   s.score += worth(s, 10);
@@ -317,6 +320,7 @@ function fire(s, input, ev) {
   if (!kind && !s.feast && s.ammo <= 0) { p.cool = 0.3; ev.push({ type: 'dry' }); return; }
   if (kind === 'great') {
     s.packed = 0;
+    if (bound(s, 'hands')) helped(ev, 'hands');
     if (bound(s, 'hands')) s.strange = { kind: s.strange?.kind || pick(s, Object.keys(SALTS)), n: (s.strange?.n || 0) + 10 };
   }
   else if (kind) { if (--s.strange.n <= 0) s.strange = null; }
@@ -330,7 +334,7 @@ function fire(s, input, ev) {
   if (count(s, 'rear')) dirs.push((p.dir + 2) % 4);
   if (count(s, 'cross')) dirs.push((p.dir + 1) % 4, (p.dir + 3) % 4);
   if (kind === 'great') greatShot(s, x, y, dirs, ev);
-  else dirs.forEach((dir, i) => shoot(s, x, y, dir, i === 0, round));
+  else dirs.forEach((dir, i) => { shoot(s, x, y, dir, i === 0, round).why = i && (dir === (p.dir + 2) % 4 ? 'rear' : 'cross'); });
   ev.push({ type: 'shot', x, y, dir: p.dir, kind: round });
 }
 
@@ -373,7 +377,7 @@ function bend(s, b) {
   for (const d of [(b.dir + 1) % 4, (b.dir + 3) % 4]) {
     for (let i = 1, n = NEXT[c][d]; i <= 6 && openCell(s, n); i++, n = NEXT[n][d]) {
       if (!everyone(s).some((g) => { const [x, y] = placeOf(g); return g.hp > 0 && !b.hit.includes(g.id) && near(x, y, xOf(n), yOf(n), (g.r || 0.42) + 0.1); })) continue;
-      Object.assign(b, { dir: d, x: xOf(c), y: yOf(c), bend: b.bend - 1 });
+      Object.assign(b, { dir: d, x: xOf(c), y: yOf(c), bend: b.bend - 1, bent: true });
       return true;
     }
   }
@@ -385,6 +389,7 @@ function glance(s, b, ev) {
   const ways = [(b.dir + 1) % 4, (b.dir + 3) % 4].filter((d) => c >= 0 && openCell(s, NEXT[c][d]));
   if (b.turns > 0 && ways.length) {
     b.turns--;
+    b.turned = true;
     b.dir = pick(s, ways);
     b.x = xOf(c);
     b.y = yOf(c);
@@ -395,6 +400,9 @@ function glance(s, b, ev) {
   else ev.push({ type: 'spent', x: b.x, y: b.y });
 }
 
+// A charm or a bond has just done something for you, so the page can show which.
+const helped = (ev, id) => ev.push({ type: 'helped', id });
+
 function strike(s, b, ev) {
   for (const g of [...s.hunters, ...s.dreads, ...(s.boss ? [s.boss] : [])]) {
     if (b.t <= 0) return;
@@ -402,6 +410,10 @@ function strike(s, b, ev) {
     if (g.hp <= 0 || b.hit.includes(g.id) || !near(b.x, b.y, x, y, r + (b.kind === 'great' ? 0.8 : 0.18))) continue;
     b.hit.push(g.id);
     if (b.counts && b.hit.length === 1) s.shotsHit++;
+    if (b.why) helped(ev, b.why);
+    if (b.turned) helped(ev, 'bounce');
+    if (b.bent) helped(ev, 'horseshoe');
+    if (b.hit.length > 1 && b.kind !== 'great' && count(s, 'pierce')) helped(ev, 'pierce');
     if (b.kind === 'great') g.hp = Math.max(1, g.hp - (g.boss && !b.counts ? 0 : 3)); // four shots' worth, and it does not stop
     else if (!count(s, 'pierce') && s.who !== 'seamstress' && b.kind !== 'moon') b.t = 0;
     wound(s, g, ev, b.dir);
@@ -498,7 +510,7 @@ function wound(s, g, ev, dir = 0) {
 }
 
 function shards(s, x, y) {
-  if (count(s, 'shards')) for (let d = 0; d < 4; d++) if (openCell(s, tileAt(x, y))) shoot(s, Math.round(x), Math.round(y), d, false, bound(s, 'meal') ? 'ember' : null);
+  if (count(s, 'shards')) for (let d = 0; d < 4; d++) if (openCell(s, tileAt(x, y))) shoot(s, Math.round(x), Math.round(y), d, false, bound(s, 'meal') ? 'ember' : null).why = 'shards';
 }
 
 function splitDread(s, g, ev, dir) {
@@ -722,7 +734,7 @@ function tendRelic(s, ev) {
     s.relic = null;
     ev.push({ type: 'relic', id: r.id, x, y, points, wakes });
     if (wakes) wake(s, wakes, ev);
-    if (count(s, 'toll')) { ev.push({ type: 'toll' }); burstAll(s, ev); }
+    if (count(s, 'toll')) { ev.push({ type: 'toll' }); helped(ev, 'toll'); burstAll(s, ev); }
   } else if ((r.t -= DT) <= 0) { s.relic = null; ev.push({ type: 'relicGone', x, y }); }
 }
 
@@ -741,6 +753,7 @@ function burnLanterns(s, ev) {
       const [gx, gy] = 'size' in g ? [g.x, g.y] : at(g);
       if (g.hp <= 0 || s.time < (g.burnt || 0) || !near(x, y, gx, gy, ('size' in g ? g.r : 0.4) + 0.15)) continue;
       g.burnt = s.time + 0.6;
+      if (count(s, 'lantern')) helped(ev, 'lantern');
       wound(s, g, ev);
     }
   }
@@ -781,6 +794,7 @@ function caught(s, type, ev) {
     s.grain[candle] = 0;
     s.player.safe = 3;
     ev.push({ type: 'spared', c: candle });
+    helped(ev, 'window');
     return;
   }
   s.hp--;
@@ -819,7 +833,7 @@ export function tick(s, input) {
   }
   if (count(s, 'lantern') || given(s, 'lamp')) burnLanterns(s, ev);
   if (s.trail.length) burnTrail(s, ev);
-  if (s.bell) { s.bell = false; ev.push({ type: 'toll' }); burstAll(s, ev); }
+  if (s.bell) { s.bell = false; ev.push({ type: 'toll' }); helped(ev, 'angelus'); burstAll(s, ev); }
   if (s.left > 0 || s.boss) touch(s, ev); // whoever takes the last of the salt has won the night
   if (s.phase !== 'play') return ev;
   gatherSouls(s, ev);
