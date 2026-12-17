@@ -6,6 +6,8 @@
 
 A maze chase that shoots back. Free, in your browser, on a phone or a desktop.<br>No download, no account, no ads.
 
+[![tests](https://github.com/traveltamers/gravesalt/actions/workflows/test.yml/badge.svg)](https://github.com/traveltamers/gravesalt/actions/workflows/test.yml)
+
 ### [▶ Play now](https://traveltamers.github.io/gravesalt/)
 
 <img src="docs/night.jpg" width="560" alt="A keeper runs a hedge maze leaving a trail of burning salt, with ghosts closing in">
