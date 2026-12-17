@@ -1,9 +1,9 @@
-@font-face { font-family: Fell; src: url(fonts/IMFeENrm28P.ttf); font-display: block; }
-@font-face { font-family: Fell; font-style: italic; src: url(fonts/IMFeENit28P.ttf); font-display: block; }
-@font-face { font-family: "Fell SC"; src: url(fonts/IMFeENsc28P.ttf); font-display: block; }
+@font-face { font-family: Fell; src: url(assets/fonts/IMFeENrm28P.ttf); font-display: block; }
+@font-face { font-family: Fell; font-style: italic; src: url(assets/fonts/IMFeENit28P.ttf); font-display: block; }
+@font-face { font-family: "Fell SC"; src: url(assets/fonts/IMFeENsc28P.ttf); font-display: block; }
 /* Fell's old-style 10 reads as IO, so numerals come from Averia. */
-@font-face { font-family: Fell; src: url(fonts/AveriaSerifLibre-Regular.ttf); unicode-range: U+30-39, U+2B, U+D7; font-display: block; }
-@font-face { font-family: "Fell SC"; src: url(fonts/AveriaSerifLibre-Regular.ttf); unicode-range: U+30-39, U+2B, U+D7; font-display: block; }
+@font-face { font-family: Fell; src: url(assets/fonts/AveriaSerifLibre-Regular.ttf); unicode-range: U+30-39, U+2B, U+D7; font-display: block; }
+@font-face { font-family: "Fell SC"; src: url(assets/fonts/AveriaSerifLibre-Regular.ttf); unicode-range: U+30-39, U+2B, U+D7; font-display: block; }
 :root { --ink: #0d1418; --soil: #16211f; --bone: #ece5d3; --dim: #9aa39a; --flame: #f2a541; --blood: #d8503f; }
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; background: var(--ink); color: var(--bone); overflow: hidden; overscroll-behavior: none; }
