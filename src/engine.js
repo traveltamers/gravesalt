@@ -509,8 +509,8 @@ function splitDread(s, g, ev, dir) {
   if (g.size === 1) return giveHat(s, g, g.x, g.y, ev);
   for (const side of [-1, 1]) { // the halves fly apart across the line of the shot
     const a = Math.atan2(DY[dir], DX[dir]) + side * (0.7 + rand(s) * 0.7);
-    addDread(s, g.size - 1, g.x, g.y, a);
-    if (g.hat && side < 0) s.dreads.at(-1).hat = g.hat; // one half keeps it, down to the last wisp
+    const half = addDread(s, g.size - 1, g.x, g.y, a, false, Boolean(g.hat) && side < 0);
+    if (g.hat && side < 0) half.hat = g.hat; // one half keeps it, down to the last wisp
   }
 }
 
@@ -541,10 +541,11 @@ function farEdge(s) {
   return [side < 2 ? side * (W - 1) : rand(s) * W, side < 2 ? rand(s) * 8 : 0];
 }
 
-function addDread(s, size, x, y, angle = rand(s) * 6.283, thin = false) {
-  if (s.dreads.length > 26) return;
+function addDread(s, size, x, y, angle = rand(s) * 6.283, thin = false, must = false) {
+  if (s.dreads.length > 26 && !must) return null;
   const v = DREAD[size].speed * (0.68 + rand(s) * 0.3 + s.night * 0.04);
   s.dreads.push({ id: s.nextId++, size, r: DREAD[size].r, x, y, vx: Math.cos(angle) * v, vy: Math.sin(angle) * v, hp: 1, flash: 0, thin });
+  return s.dreads.at(-1);
 }
 
 // Hunters climb out of the ground well away from you, and the ground glows first.
@@ -685,7 +686,8 @@ function wake(s, what, ev) {
   else if (what === 'streak') { s.chain = Math.max(s.chain + 12, 12); s.vigil = vigilMax(s) + 3; }
   else if (what === 'toll') burstAll(s, ev);
   else if (what === 'safe') s.player.safe = Math.max(s.player.safe, 8);
-  else s.gift[what] = { freeze: 5, hide: 12 }[what] || TILL_DAWN;
+  else if (what === 'freeze') { s.gift.freeze = 5; s.player.safe = Math.max(s.player.safe, 1); } // or whoever is already on top of you would still have you
+  else s.gift[what] = { hide: 12 }[what] || TILL_DAWN;
 }
 
 function chooseRelic(s) {
@@ -836,7 +838,7 @@ export function tick(s, input) {
   return ev;
 }
 
-// The last grain takes everything with it, except whoever has your hat: that has to be won.
+// The last grain takes everything with it. The hat is not won that way: whoever has it will be back.
 function bang(s, ev) {
   for (const g of [...s.hunters, ...s.dreads]) g.hat = null;
   ev.push({ type: 'bang', c: s.last >= 0 ? s.last : s.player.c });
