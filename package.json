@@ -1,12 +1,18 @@
 {
   "name": "gravesalt",
-  "version": "0.2.0",
-  "description": "Gather the salt. Shoot the dead.",
+  "version": "0.4.0",
+  "description": "A maze chase that shoots back. Gather the salt, shoot the dead.",
   "type": "module",
   "license": "MIT",
   "scripts": {
     "start": "node tools/serve.js",
     "test": "node --test",
     "sim": "node tools/sim.js"
-  }
+  },
+  "homepage": "https://traveltamers.github.io/gravesalt/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/traveltamers/gravesalt.git"
+  },
+  "private": true
 }

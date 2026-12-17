@@ -1,0 +1,26 @@
+# Changelog
+
+## 0.4.0 (2026-12-17)
+
+- Charm bonds: eight pairs that combine into something new
+- All Souls, a bonus round after nights three and seven
+- The last grain of each night sets off the whole yard
+- Relics you already own wake when caught again
+- Whatever ends your run returns wearing your hat
+- A great shot for every keeper, and a rule for every darkness
+
+## 0.3.0 (2026-12-16)
+
+- Four new keepers
+- Great shots and five levels of darkness
+- Lantern light and fog nights
+
+## 0.2.0 (2026-12-16)
+
+- Rebuilt as a real-time maze shooter
+- Strange salt, charms and deeds
+- Fixed the game stopping at the end of each night
+
+## 0.1.0 (2026-12-16)
+
+- First version, a turn-based game about drawing circles of salt

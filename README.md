@@ -1,74 +1,93 @@
+<div align="center">
+
 # GRAVESALT
 
 **Gather the salt. Shoot the dead.**
 
-Play it in a browser: https://traveltamers.github.io/gravesalt/
+A maze chase that shoots back. Free, in your browser, on a phone or a desktop.<br>No download, no account, no ads.
 
-A graveyard maze chase. You run the hedge paths picking up salt, and salt is your
-ammunition. Hunters come after you along the paths. Dreads drift straight through the
-hedges, and when you shoot one it splits, and splits again. Clear every grain and the
-night is over.
+### [▶ Play now](https://traveltamers.github.io/gravesalt/)
 
-![The keeper runs between hedges while mist dreads drift overhead](shot.jpg)
+<img src="docs/night.jpg" width="560" alt="A keeper runs a hedge maze leaving a trail of burning salt, with ghosts closing in">
 
-## How to play
+</div>
 
-| | Keys | Touch |
+## TL;DR
+
+- Salt is your ammunition. Clear every grain to survive the night.
+- Hunters run the paths. Dreads drift through hedges, and split when shot.
+- Choose a charm each dawn. Some pairs bind into something stronger.
+- Ten nights, two bosses, five keepers, five levels of darkness.
+- One shared yard a day, the same for everyone.
+
+| Fog nights | All Souls |
+|---|---|
+| <img src="docs/fog.jpg" width="380" alt="Fog hides the maze beyond the keeper's lantern"> | <img src="docs/all-souls.jpg" width="380" alt="The bonus round: no hedges and a yard full of ghosts"> |
+
+## Can you...
+
+- [ ] clear the tenth night and see the sun come up?
+- [ ] find all eight charm bonds?
+- [ ] win your hat back from whatever took it?
+- [ ] beat a friend in tonight's yard? Press **Copy result** and send it to them.
+
+**[Find out →](https://traveltamers.github.io/gravesalt/)**
+
+## Controls
+
+| | Keyboard | Touch |
 |---|---|---|
-| Run | Arrow keys or WASD | Swipe |
-| Fire | Space (or J, X, Z), hold to keep firing | Tap, hold, or the Fire button |
+| Run | Arrows or WASD | Swipe |
+| Fire | Space | Tap |
 | Take a charm | 1, 2, 3 | Tap |
-| Pause | Esc or P | Pause |
+| Pause | Esc | Pause |
 | Sound | M | Sound |
 
-A gamepad works too.
+Gamepads work too.
 
-- Five grains make a shot. Burst ghosts drop souls, and souls are worth a grain each.
-- Strange salt loads five special shots: ember explodes, moon flies over the hedges, storm leaps from ghost to ghost. Three grains of it lie about each night, and every tenth burst in one vigil leaves another.
-- Salt you pick up with a full pouch is not wasted. It packs into one great shot that waits until the dead are in front of you, then goes through everything in its way, hedges too. Other keepers do something else with it.
-- Eight pairs of charms bind when you wear both, into something neither does alone: shots that turn towards the dead, ground that burns behind you, a candle that goes out in your place.
-- After the third and seventh nights comes All Souls: the hedges lie down, the salt is endless and strange, and nothing can touch you for twenty seconds.
-- The last grain of the night takes everything on the yard with it, and the dead gather round it.
-- Catch a relic you already own and it wakes, for a moment or until dawn.
-- Whatever ends your run turns up in the next one wearing your hat. Burst it to win the hat back, and a life with it.
-- A candle in each corner turns the yard around: for a few seconds you can run the dead down, and each one is worth double the last. A candle you leave unlit is worth points at dawn.
-- Keep bursting things to build a streak, which multiplies everything up to nine times.
-- Some nights there is fog. You see as far as your lantern, the flash of your gun and a few pairs of eyes. They cannot find you from far off either.
-- One relic wanders the yard each night. Catch it and it stays in your reliquary for good. There are sixteen, on four shelves, and a full shelf brings a new keeper with a gun of their own.
-- Take one charm between nights: shots that turn corners, a lantern that circles you, and so on. Deeds unlock new ones to choose from.
-- Ten nights. Something worse leads the fifth and the tenth. Then, if you like, forever. Each win opens a darker, better-paid set of nights, five in all, and each adds a rule of its own.
+## Run it locally
 
-"Tonight's yard" gives everyone the same graveyard for the day.
+No build step and nothing to install but [Node](https://nodejs.org) (built on version 24).
 
-The first version was a slower game about walking circles of salt around ghosts. It is
-still here, under the tag `circles`.
-
-## Running it
-
-There is nothing to build and nothing to install.
-
-```
-node tools/serve.js     # http://localhost:8137
-node --test             # the rules
-node tools/sim.js 24 35 # bots play 24 games per skill level, at most 35 s
+```sh
+npm start       # http://localhost:8137
+npm test        # rules, fuzzing and the real page
+npm run sim     # bots play many games to measure balance
 ```
 
-## How it is put together
+## How it works
 
-| File | What it does |
+The rules are a pure function: `tick(state, input)` moves the game on by 1/60 s and returns events. The page draws and plays those events. The same seed and inputs always give the same game, which makes it easy to test and to balance with bots.
+
+```
+src/
+  engine.js                        rules
+  maze.js  ghosts.js               yard and enemies
+  charms.js  relics.js  deeds.js   things to find and unlock
+  keepers.js                       characters
+  view.js  light.js  sprites.js    drawing, all in code
+  audio.js                         sound and music, all synthesised
+  main.js  input.js  store.js      page, controls, saving
+  bot.js                           computer players
+test/                              tests
+tools/                             local server and balance simulator
+```
+
+## Join in
+
+GRAVESALT is open to everyone, and you don't have to write code to help.
+
+| You | Do this |
 |---|---|
-| `src/engine.js` | The rules. `tick(state, input)` advances a sixtieth of a second and returns a list of events. No DOM. |
-| `src/maze.js` | Grows a symmetrical maze with no dead ends |
-| `src/ghosts.js` | What each ghost is and how it chooses its way |
-| `src/charms.js`, `src/relics.js`, `src/deeds.js` | Charms, relics, and the deeds that unlock charms |
-| `src/view.js`, `src/sprites.js`, `src/relicart.js` | Canvas drawing. Every figure is drawn in code. |
-| `src/light.js` | Lantern light, hedge shadows and fog |
-| `src/audio.js` | Every sound and the music, synthesised |
-| `src/input.js`, `src/main.js`, `src/store.js` | Controls, menus, the game loop, saving |
-| `src/bot.js`, `tools/sim.js` | Bots of three skill levels, used to balance the game. One plays behind the title. |
+| **Played it?** | [Say what was fun and what wasn't](https://github.com/traveltamers/gravesalt/issues/new?template=idea.yml). It shapes what comes next. |
+| **Broke it?** | [Report the bug](https://github.com/traveltamers/gravesalt/issues/new?template=bug.yml). A sentence is enough. |
+| **Have an idea?** | A charm, a ghost, a bond, a new kind of night: [pitch it](https://github.com/traveltamers/gravesalt/issues/new?template=idea.yml). |
+| **Write code?** | Start with a charm. It is one line in `charms.js`, a few in `engine.js` and a test. [Here's how](CONTRIBUTING.md). |
 
-Runs are deterministic: the same seed and the same inputs give the same game.
+If you enjoyed it, a ⭐ helps other people find it.
+
+See what's new in the [changelog](CHANGELOG.md).
 
 ## License
 
-Code is MIT. The typefaces are IM Fell English and Averia Serif Libre, both under the SIL Open Font License.
+Code is [MIT](LICENSE). The typefaces, IM Fell English and Averia Serif Libre, are under the [SIL Open Font License](assets/fonts).
