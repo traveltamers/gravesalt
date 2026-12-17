@@ -15,7 +15,7 @@ const SHOT_SPEED = 17, RISE = 1.4, EXTRA = [10000, 50000, 200000, 500000, 100000
 const keeperOf = (s) => KEEPERS[s.who] || KEEPERS.keeper;
 export const ammoMax = (s) => keeperOf(s).pouch + 6 * count(s, 'pouch');
 export const grainsPerShot = (s) => Math.max(1, 5 - 2 * count(s, 'coarse'));
-export const packSize = (s) => (count(s, 'pouch') ? 8 : 14); // spare grains in a great shot
+export const packSize = (s) => (count(s, 'pouch') ? 14 : 22); // spare grains in a great shot
 export const vigilMax = (s) => 4 + 1.5 * count(s, 'rosary');
 export const fearMax = (s) => Math.max(3, 7.5 - 0.35 * s.night) * (s.dark >= 1 ? 0.5 : 1) + 3 * count(s, 'wick');
 // Strange salt: grains 3 and up. Each loads a handful of shots that cost nothing and do something else.
@@ -231,7 +231,7 @@ function facing(s) {
   });
 }
 
-// What fourteen spare grains become depends on who packed them.
+// What the spare grains become depends on who packed them.
 function greatShot(s, x, y, dirs, ev) {
   if (s.who === 'widow') { // everything close by, at once
     const b = { hit: [], dir: s.player.dir };
@@ -254,7 +254,7 @@ function fire(s, input, ev) {
   const p = s.player;
   p.cool -= DT;
   if (!input.fire || p.cool > 0) return;
-  const kind = s.strange?.kind || (greatReady(s) && facing(s) ? 'great' : null);
+  const kind = greatReady(s) && facing(s) ? 'great' : s.strange?.kind; // strange salt can wait, or a great shot never gets its turn
   if (!kind && s.ammo <= 0) { p.cool = 0.3; ev.push({ type: 'dry' }); return; }
   if (!kind) s.ammo--;
   else if (kind === 'great') s.packed = 0;

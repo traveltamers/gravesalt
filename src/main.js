@@ -66,7 +66,7 @@ function answer(ev, now) {
     if (e.type === 'bossDown') note(`${GHOSTS[e.ghost].name} is laid to rest.`);
     if (e.type === 'strange') learn(e.kind);
     if (e.type === 'packing') tell('packing', 'Your pouch is full. Spare salt packs into one great shot.');
-    if (e.type === 'great') tell(s.who === 'keeper' ? 'great' : `great ${s.who}`, `A great shot is ready. It ${KEEPERS[s.who].great}.`);
+    if (e.type === 'great') tell(s.who === 'keeper' ? 'great' : `great ${s.who}`, `Great shot ready. Fire at the dead to let it go. It ${KEEPERS[s.who].great}.`);
     if (e.type === 'relicOut') note(`A relic: ${RELICS[e.id].name}. Catch it before it goes.`);
     if (e.type === 'relic') gain(e.id);
     if (e.type === 'dawn') view.banner = { title: 'Dawn', sub: `+${fmt(e.bonus)}${e.unhurt ? ', never caught' : ''}${e.unlit ? `, ${e.unlit} candle${e.unlit > 1 ? 's' : ''} saved` : ''}` };
@@ -205,7 +205,10 @@ const meet = (type) => { if (keep.learned.includes('burst')) tell(type, `${GHOST
 
 // ---------------------------------------------------------------- reading the game
 
-const HAT = '<svg viewBox="0 0 30 24" aria-hidden="true"><path d="M8 18V5q7-4 14 0v13z" fill="#8a6647"/><path d="M8 12h14v4H8z" fill="#d8503f"/><ellipse cx="15" cy="18.5" rx="14" ry="3.5" fill="#a57c57"/></svg>';
+const hat = (who) => {
+  const { coat, band } = KEEPERS[who] || KEEPERS.keeper, felt = `fill="color-mix(in srgb, ${coat} 72%, #fff)"`;
+  return `<svg viewBox="0 0 30 24" aria-hidden="true"><path d="M8 18V5q7-4 14 0v13z" ${felt}/><path d="M8 12h14v4H8z" fill="${band}"/><ellipse cx="15" cy="18.5" rx="14" ry="3.5" ${felt}/></svg>`;
+};
 const shown = {};
 const put = (id, key, set) => { if (shown[id] !== key) { shown[id] = key; set($(id)); } }; // touch the page only when it changes
 
@@ -213,11 +216,11 @@ function hud() {
   const boss = s.boss, mult = multOf(s), cap = ammoMax(s);
   put('night', s.night, (n) => { n.textContent = `Night ${roman(s.night)}`; });
   put('quota', boss ? GHOSTS[boss.type].name : s.left, (n) => { n.textContent = boss ? GHOSTS[boss.type].name : `${s.left} salt`; });
-  put('candles', s.hp, (n) => { n.innerHTML = s.hp > 5 ? `${HAT}<b>×${s.hp}</b>` : HAT.repeat(Math.max(0, s.hp)); n.setAttribute('aria-label', `${s.hp} lives`); });
+  put('candles', `${s.who}${s.hp}`, (n) => { n.innerHTML = s.hp > 5 ? `${hat(s.who)}<b>×${s.hp}</b>` : hat(s.who).repeat(Math.max(0, s.hp)); n.setAttribute('aria-label', `${s.hp} lives`); });
   put('vigil', s.vigil > 0 && mult > 1 ? Math.ceil(60 * s.vigil) : 0, (n) => {
     n.classList.toggle('on', s.vigil > 0 && mult > 1);
     n.firstElementChild.style.setProperty('--left', `${(100 * s.vigil) / vigilMax(s)}%`);
-    n.lastElementChild.textContent = `vigil ×${mult}`;
+    n.lastElementChild.textContent = `streak ×${mult}`;
   });
   const odd = s.strange;
   const pack = (s.packed || 0) / packSize(s);
@@ -256,7 +259,6 @@ const button = (text, onclick, className = '') => el('button', { type: 'button',
 const row = (...kids) => el('div', { className: 'row' }, ...kids);
 const fresh = () => begin((Math.random() * 2 ** 31) | 0);
 const playDaily = () => (keep.nightly?.daily === today() ? resume('nightly') : begin(hashSeed('gravesalt ' + today()), today()));
-const darkName = () => (keep.dark ? `Darkness ${roman(keep.dark)}, points +${20 * keep.dark}%` : 'No darkness');
 const rules = (dark) => (dark ? `${DARKNESS.slice(0, dark).join('. ')}.` : '');
 // Throwing away a run takes two presses.
 const replace = (e) => {
@@ -277,9 +279,9 @@ function title() {
     el('div', {}, el('h1', {}, 'Gravesalt'), el('p', {}, 'Gather the salt. Shoot the dead.')),
     el('div', {},
       button(keep.run ? `Continue night ${roman(keep.run.state?.night || 1)}` : 'Begin', go, 'go'),
-      row(keep.run ? button('New run', replace) : '', button(tonight ? `Tonight’s yard, night ${roman(keep.nightly.state?.night || 1)}` : d ? `Tonight’s yard: ${fmt(d.score)}` : 'Tonight’s yard', playDaily)),
+      row(keep.run ? button('New run', replace) : '', button(tonight ? `Tonight’s yard, night ${roman(keep.nightly.state?.night || 1)}` : d ? `Tonight’s yard: ${fmt(d.score)}` : 'Tonight’s yard, the same for everyone', playDaily)),
       row(button(`Reliquary ${found().length}/${Object.keys(RELICS).length}`, () => reliquary(title)), button('Deeds', () => deeds(title)), button('The dead', () => spirits(title))),
-      keep.darkest || others() ? button(`New runs: ${KEEPERS[chosen()].name}${keep.dark ? `, darkness ${roman(keep.dark)}` : ''}`, setup) : '',
+      keep.darkest || others() ? button(`Change ${[others() && 'keeper', keep.darkest && 'darkness'].filter(Boolean).join(' or ')}`, setup) : '',
       keep.best ? el('p', {}, `Best ${fmt(keep.best)}, night ${roman(keep.bestNight)}`) : ''));
   $('panel').className = 'title';
 }
@@ -288,20 +290,29 @@ const others = () => Object.keys(KEEPERS).some((who) => who !== 'keeper' && hire
 
 // How new runs will go, once there is anything to choose.
 function setup() {
-  const law = el('p', { className: 'rules' }, rules(keep.dark) || 'The nights as they come.');
-  const darker = (e) => {
-    keep.dark = (keep.dark + 1) % (keep.darkest + 1);
-    save(keep);
-    e.currentTarget.textContent = darkName();
-    law.textContent = rules(keep.dark) || 'The nights as they come.';
+  const who = el('p', { className: 'rules' }), law = el('p', { className: 'rules' }), marks = [];
+  const choice = (kids, is, pick, label) => {
+    const b = el('button', { type: 'button', onclick: () => { pick(); save(keep); show(); } }, ...kids);
+    if (label) b.setAttribute('aria-label', label);
+    marks.push([b, is]);
+    return b;
   };
-  panel({ Escape: title, Enter: title }, el('h2', {}, 'New runs'),
-    others() ? button(KEEPERS[chosen()].name, () => reliquary(setup)) : '',
-    others() ? el('p', { className: 'rules' }, `${KEEPERS[chosen()].text} Their great shot ${KEEPERS[chosen()].great}.`) : '',
-    keep.darkest ? button(darkName(), darker) : '',
-    keep.darkest ? law : '',
-    button('Back', title, 'go'));
+  const show = () => {
+    for (const [b, is] of marks) { b.classList.toggle('on', is()); b.setAttribute('aria-pressed', is()); }
+    who.textContent = describe(chosen());
+    law.textContent = keep.dark ? rules(keep.dark) : 'The ordinary game. Each darkness is harder and worth more points.';
+  };
+  const people = Object.keys(KEEPERS).filter((id) => hired(id, keep.relics)).map((id) => choice([portrait(id, 46)], () => chosen() === id, () => { keep.who = id; }, KEEPERS[id].name));
+  const darks = Array.from({ length: keep.darkest + 1 }, (_, d) => choice([d ? `${roman(d)} +${20 * d}%` : 'None'], () => keep.dark === d, () => { keep.dark = d; }, d ? `Darkness ${roman(d)}` : 'No darkness'));
+  show();
+  panel({ Escape: title }, el('h2', {}, 'New runs'),
+    ...(others() ? [el('h3', {}, 'Keeper'), el('div', { className: 'picks' }, ...people), who] : []),
+    ...(keep.darkest ? [el('h3', {}, 'Darkness'), el('div', { className: 'picks' }, ...darks), law] : []),
+    button(keep.run ? 'New run' : 'Begin', keep.run ? replace : fresh, 'go'),
+    button('Back', title));
 }
+const describe = (who) => `${KEEPERS[who].name}. ${KEEPERS[who].text} Their great shot ${KEEPERS[who].great}.`;
+const portrait = (who, size) => picture(size, (g, c) => drawKeeper(g, c, c + size * 0.04, size * 1.9, 0, { who, dir: 2 }));
 
 function offer() {
   const list = el('div', { className: 'charms' }), keys = { Escape: paused };
@@ -334,12 +345,12 @@ function settle(state, of) {
   if (of.daily && state.score > (keep.daily[of.daily]?.score || 0)) keep.daily = { [of.daily]: { score: state.score, night: state.night } };
   save(keep);
 }
-const record = () => { if (s.phase === 'won') { keep.wins++; const next = Math.min(MAX_DARK, (s.dark || 0) + 1); if (next > keep.darkest) keep.darkest = run.darker = next; } settle(s, run); };
+const record = () => { if (s.phase === 'won') { keep.wins++; const next = Math.min(MAX_DARK, (s.dark || 0) + 1); if (next > keep.darkest) keep.darkest = run.darker = next; run.won = true; keep.laurels[s.who] = Math.max(keep.laurels[s.who] || 0, (s.dark || 0) + 1); } settle(s, run); };
 
 const tale = () => [
   `GRAVESALT${run.daily ? ' ' + run.daily : ''}${s.who && s.who !== 'keeper' ? `, ${KEEPERS[s.who].name}` : ''}`,
   `Night ${roman(s.night)}${s.dark ? `, darkness ${roman(s.dark)}` : ''}, ${fmt(s.score)} points`,
-  `${s.banished} laid to rest, best vigil ×${s.bestMult}${s.relics.length ? `, ${s.relics.length} relic${s.relics.length > 1 ? 's' : ''}` : ''}`,
+  `${s.banished} laid to rest, best streak ×${s.bestMult}${s.relics.length ? `, ${s.relics.length} relic${s.relics.length > 1 ? 's' : ''}` : ''}`,
   'https://traveltamers.github.io/gravesalt/',
 ].join('\n');
 
@@ -352,15 +363,17 @@ function over() {
   const beat = s.score > run.target, killer = GHOSTS[s.killer];
   const taker = `${killer.boss ? killer.name : `A ${s.killer}`} took you on night ${roman(s.night)}`;
   const again = () => { run.daily ? playDaily() : fresh(); }, same = () => begin(s.seed, null, s.dark, s.who);
-  const close = s.boss && killer.boss ? ` ${killer.name} had ${s.boss.hp} of ${s.boss.max} left.` : '';
-  panel({ Enter: again, Space: again, KeyR: again, Escape: title },
+  const newest = joined().at(-1), on = newest ? () => playAs(newest) : again; // somebody new is the best reason to go again
+  panel({ Enter: on, Space: on, KeyR: again, Escape: title },
     el('h2', {}, beat && run.target ? 'Your best yet' : 'The dead have you'),
     el('p', { className: 'big' }, fmt(s.score)),
-    el('p', {}, run.target > s.score ? `${taker}, ${fmt(run.target - s.score)} short of your best.${close}` : `${taker}.${close}`),
-    el('p', {}, `${s.banished} laid to rest. Best vigil ×${s.bestMult}. ${Math.round((100 * s.shotsHit) / Math.max(1, s.shotsFired))}% of shots hit.`),
+    el('p', {}, `${taker}.`),
+    nearly() ? el('p', { className: 'nearly' }, nearly()) : '',
+    newest ? '' : el('p', {}, `${s.banished} laid to rest. Best streak ×${s.bestMult}. ${Math.round((100 * s.shotsHit) / Math.max(1, s.shotsFired))}% of shots hit.`),
     ...spoils(),
-    button('Again', again, 'go'),
-    row(run.daily ? '' : button('Same yard', same), button('Copy result', share), button('Title', title)));
+    ...invitations(),
+    button(newest ? `Play as ${KEEPERS[newest].name}` : 'Again', on, 'go'),
+    row(newest ? button('Again', again) : '', run.daily ? '' : button('Same yard', same), button('Copy result', share), button('Title', title)));
   settlePanel();
 }
 
@@ -369,22 +382,58 @@ function spoils() {
   const next = nextDeed(keep);
   return [
     run.finds.length ? relicRow(run.finds) : '',
-    ...hiredTonight().filter(known).map((who) => el('p', { className: 'earned' }, `${KEEPERS[who].name} can keep the yard now. Choose them in the reliquary.`)),
     run.deeds.length ? el('p', { className: 'earned' }, `New charm${run.deeds.length > 1 ? 's' : ''} unlocked: ${run.deeds.map((id) => CHARMS[id].name).join(', ')}. From now on you may be offered ${run.deeds.length > 1 ? 'them' : 'it'} at dawn.`) : '',
-    next ? el('p', {}, `Next charm: ${CHARMS[next].name}. ${DEEDS[next].text}${DEEDS[next].so ? ` (${DEEDS[next].so({ s, keep })})` : ''}.`) : '',
+    next ? el('p', {}, `Next charm: ${CHARMS[next].name}. ${DEEDS[next].text}${DEEDS[next].so ? ` (${DEEDS[next].so({ s, keep })})` : ''}.`) : joined().length ? '' : el('p', {}, goal()),
   ];
 }
 
+// The one thing that went closest to right.
+function nearly() {
+  if (s.boss && s.boss.hp < s.boss.max) return `${GHOSTS[s.boss.type].name} had ${s.boss.hp} of ${s.boss.max} left.`;
+  if (!s.boss && s.left <= 15) return s.left === 1 ? 'One grain of salt from dawn.' : `${s.left} grains of salt from dawn.`;
+  const short = run.target - s.score;
+  if (short > 0 && short < run.target * 0.2) return `${fmt(short)} short of your best.`;
+  const who = Object.keys(KEEPERS).slice(1).find((id) => shelfOf(id).filter((r) => !keep.relics[r]).length === 1);
+  return who ? `One relic from ${KEEPERS[who].name.replace('The', 'the')}.` : '';
+}
+
+// Something to aim for when every charm is found: the relics, then a win for each keeper in the dark.
+function goal() {
+  const missing = Object.keys(RELICS).length - found().length;
+  if (missing) return `${missing} relic${missing > 1 ? 's' : ''} still to find. Each full shelf brings a new keeper.`;
+  for (let d = 0; d <= keep.darkest; d++) for (const who of Object.keys(KEEPERS)) {
+    if ((keep.laurels[who] || 0) <= d) return `${KEEPERS[who].name} has not yet won ${d ? `in darkness ${roman(d)}` : 'a run'}.`;
+  }
+  return 'Every keeper has won in every darkness. The dead have started telling stories about you.';
+}
+
+// New keepers and new darknesses, each with a way straight into them.
+function invitations() {
+  const dark = run.darker || 0;
+  return [
+    ...joined().map((who) => el('figure', { className: 'hired' }, portrait(who, 72), el('figcaption', {}, describe(who)),
+      who === joined().at(-1) && s.phase === 'dead' ? '' : button(`Play as ${KEEPERS[who].name}`, () => playAs(who)))),
+    dark ? el('p', { className: 'earned' }, `Darkness ${roman(dark)} is open to you. ${DARKNESS[dark - 1]}, and every point is worth more.`) : '',
+    dark && s.phase === 'dead' ? button(`Play in darkness ${roman(dark)}`, () => intoDark(dark)) : '',
+  ];
+}
+const joined = () => hiredTonight().filter(known);
+const playAs = (who) => { keep.who = who; save(keep); fresh(); };
+const intoDark = (dark) => { keep.dark = dark; save(keep); fresh(); };
+
 function victory() {
   const stay = () => { keepVigil(s); keepRun(); offer(); };
-  panel({ Enter: stay, Escape: title },
+  const on = () => (run.darker ? intoDark(run.darker) : fresh());
+  panel({ Enter: on, Escape: title },
     el('h2', {}, 'The yard is quiet'),
     el('p', { className: 'big' }, fmt(s.score)),
-    el('p', {}, `The Hollow King is under the ground. ${s.banished} laid to rest, best vigil ×${s.bestMult}.`),
-    run.darker ? el('p', { className: 'earned' }, `Darkness ${roman(run.darker)} is open to you. ${DARKNESS[run.darker - 1]}, and points are worth more. Set it under New runs on the title.`) : '',
+    el('p', {}, `The Hollow King is under the ground, and ${KEEPERS[s.who].name.replace('The', 'the')} has seen the sun come up${s.dark ? ` in darkness ${roman(s.dark)}` : ''}. ${s.banished} laid to rest, best streak ×${s.bestMult}.`),
     ...spoils(),
-    button(`Stay for night ${roman(s.night + 1)}`, stay, 'go'),
+    ...invitations(),
+    button(run.darker ? `Begin again in darkness ${roman(run.darker)}` : 'Begin again', on, 'go'),
+    button(`Stay for night ${roman(s.night + 1)}`, stay),
     row(button('Copy result', share), button('Title', title)));
+  $('panel').className = 'sunrise';
   settlePanel();
 }
 
@@ -392,8 +441,8 @@ function paused() {
   const back = s.phase === 'charm' ? offer : () => { closePanel(); controls.settle(); };
   const charms = Object.entries(s.charms);
   panel({ Escape: back, Enter: back, Space: back, KeyP: back }, el('h2', {}, 'Night ' + roman(s.night)),
-    s.who !== 'keeper' || s.dark ? el('p', {}, [KEEPERS[s.who].name, s.dark ? `darkness ${roman(s.dark)}` : ''].filter(Boolean).join(', ')) : '',
-    s.dark ? el('p', { className: 'rules' }, rules(s.dark)) : '',
+    el('p', { className: 'rules' }, describe(s.who)),
+    s.dark ? el('p', { className: 'rules' }, `Darkness ${roman(s.dark)}. ${rules(s.dark)}`) : '',
     charms.length ? el('dl', {}, ...charms.flatMap(([id, n]) => [el('dt', {}, CHARMS[id].name + (n > 1 ? ` ${roman(n)}` : '')), el('dd', {}, CHARMS[id].text)])) : '',
     el('p', {}, 'Arrows or swipe to run. Space or tap to fire.'),
     button('Back to the yard', back, 'go'),
@@ -432,15 +481,16 @@ function reliquary(back) {
   };
   const shelf = el('div', { className: 'shelf' });
   const person = (who) => {
-    const have = hired(who, keep.relics), k = KEEPERS[who];
-    const b = tag(who, have, picture(46, (g, c) => drawKeeper(g, c, c + 2, 88, 0, { who, dir: 2 })), k.name, () => {
+    const have = hired(who, keep.relics), k = KEEPERS[who], won = keep.laurels[who] || 0;
+    const b = tag(who, have, portrait(who, 46), k.name, () => {
       if (have) { keep.who = who; save(keep); mark(); }
       const left = shelfOf(who).filter((id) => !keep.relics[id]).length;
-      note.textContent = `${k.name}. ${k.text} Their great shot ${k.great}. ${have ? 'New runs will use them.' : `${left} more relic${left > 1 ? 's' : ''} from this shelf to bring them.`}`;
+      note.textContent = `${describe(who)} ${have ? `${won ? `Has won ${won > 1 ? `in darkness ${roman(won - 1)}` : 'a run'}. ` : ''}New runs will use them.` : `${left} more relic${left > 1 ? 's' : ''} from this shelf to bring them.`}`;
     });
     b.classList.add('person');
     b.classList.toggle('away', !have);
     b.dataset.who = who;
+    if (won) b.append(el('b', {}, won > 1 ? roman(won - 1) : '✦'));
     return b;
   };
   const mark = () => { for (const b of shelf.querySelectorAll('.person')) b.classList.toggle('on', b.dataset.who === (chosen())); };
@@ -449,6 +499,7 @@ function reliquary(back) {
   shelf.append(home);
   mark();
   panel({ Escape: back }, el('h2', {}, 'Reliquary'), shelf, note, button('Back', back, 'go'));
+  $('panel').className = 'reliquary';
 }
 
 function spirits(back) {

@@ -27,7 +27,7 @@ A gamepad works too.
 - Strange salt loads five special shots: ember explodes, moon flies over the hedges, storm leaps from ghost to ghost. Three grains of it lie about each night, and every tenth burst in one vigil leaves another.
 - Salt you pick up with a full pouch is not wasted. It packs into one great shot that waits until the dead are in front of you, then goes through everything in its way, hedges too. Other keepers do something else with it.
 - A candle in each corner turns the yard around: for a few seconds you can run the dead down, and each one is worth double the last. A candle you leave unlit is worth points at dawn.
-- Keep bursting things to build a vigil, which multiplies everything up to nine times.
+- Keep bursting things to build a streak, which multiplies everything up to nine times.
 - Some nights there is fog. You see as far as your lantern, the flash of your gun and a few pairs of eyes. They cannot find you from far off either.
 - One relic wanders the yard each night. Catch it and it stays in your reliquary for good. There are sixteen, on four shelves, and a full shelf brings a new keeper with a gun of their own.
 - Take one charm between nights: shots that turn corners, a lantern that circles you, and so on. Deeds unlock new ones to choose from.

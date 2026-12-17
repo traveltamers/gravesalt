@@ -51,11 +51,10 @@ test('winning opens the next darkness, which the title then offers and new runs 
   t.run(4);
   assert.match(t.ids.panel.textContent, /Darkness I is open/);
   t.click('Title');
-  t.click('New runs');
-  t.click('No darkness');
+  t.click('Change darkness');
+  t.click('I +20%');
   assert.match(t.panel, /Candles burn half as long/);
   t.click('Back');
-  assert.match(t.panel, /darkness I/);
   t.press('Enter');
   t.run(1);
   assert.equal(t.game.s.dark, 1);
@@ -68,7 +67,7 @@ const with_ = (keep) => ({ store: { 'gravesalt.2': JSON.stringify(keep) } });
 test('somebody who won before there was a darkness has the first one open, and the fifth opens nothing more', async () => {
   const t = await new Tab(with_({ wins: 2, best: 9 })).boot();
   t.run(0.3);
-  assert.match(t.panel, /New runs: The Keeper/);
+  assert.match(t.ids.panel.textContent, /Change darkness/);
   const u = await start(with_({ wins: 9, darkest: 5, dark: 5 }));
   assert.equal(u.game.s.dark, 5);
   u.game.s.night = 10;
@@ -77,6 +76,37 @@ test('somebody who won before there was a darkness has the first one open, and t
   assert.match(u.panel, /The yard is quiet/);
   assert.doesNotMatch(u.panel, /is open to you/);
   clean(t, u);
+});
+
+test('one press goes from a win into the new darkness, and from a full shelf into the new keeper', async () => {
+  const t = await start();
+  t.game.s.night = 10;
+  pickClean(t);
+  t.run(4);
+  t.click('Begin again in darkness I');
+  t.run(3);
+  assert.deepEqual([t.game.s.dark, t.game.s.night, t.saved.laurels], [1, 1, { keeper: 1 }]);
+  const u = await start(with_({ relics: SHELF('button', 'thimble', 'penny') })), s = quiet(u.game.s);
+  s.hp = 9;
+  s.player.p = 0;
+  s.relic = { id: 'key', c: s.player.c, dir: 1, p: 0, t: 9 };
+  u.run(0.2);
+  kill(u);
+  u.run(5);
+  u.click('Play as The Seamstress');
+  u.run(1);
+  assert.equal(u.game.s.who, 'seamstress');
+  clean(t, u);
+});
+
+test('the death screen says what nearly went right', async () => {
+  const t = await start(with_({ best: 100000 }));
+  kill(t);
+  t.game.s.left = 1;
+  t.run(5);
+  assert.match(t.ids.panel.textContent, /One grain of salt from dawn/);
+  assert.doesNotMatch(t.ids.panel.textContent, /short of your best/);
+  clean(t);
 });
 
 test('the same yard again means the same keeper, whoever is chosen for new runs', async () => {
@@ -92,7 +122,8 @@ test('the same yard again means the same keeper, whoever is chosen for new runs'
   t.press('Escape');
   t.run(1);
   t.click('Title');
-  assert.match(t.panel, /New runs: The Seamstress/);
+  t.click('Change keeper');
+  assert.match(t.panel, /The Seamstress\. Fires needles/);
   clean(t);
 });
 

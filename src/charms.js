@@ -14,7 +14,7 @@ export const CHARMS = {
   wick:    { name: 'Long Wick',       max: 2, text: 'Corner candles burn three seconds longer.' },
   iron:    { name: 'Cold Iron',       max: 1, text: 'Hunters slow down whenever you fire.' },
   lantern: { name: 'Corpse Lantern',  max: 2, text: 'A light circles you and burns what it touches.' },
-  rosary:  { name: 'Rosary',          max: 2, text: 'Your vigil, the score multiplier, fades more slowly.' },
+  rosary:  { name: 'Rosary',          max: 2, text: 'Your streak, which multiplies every score, fades more slowly.' },
   brine:   { name: 'Witch’s Brine',   max: 2, text: 'Strange salt loads three more shots.' },
   toll:    { name: 'Passing Bell',    max: 1, text: 'Taking a relic bursts everything on the yard.' },
 };
