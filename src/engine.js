@@ -22,7 +22,7 @@ export const fearMax = (s) => Math.max(3, 7.5 - 0.35 * s.night) * (s.dark >= 1 ?
 export const SALTS = { ember: 3, moon: 4, storm: 5 };
 const SALT_OF = { 3: 'ember', 4: 'moon', 5: 'storm' };
 export const strangeShots = (s) => 5 + 3 * count(s, 'brine');
-const BLAST = 2.3, LEAP = 5.5;
+const BLAST = 2.3, WAKE = 4.2, LEAP = 5.5;
 
 export const bossFor = (night) => (night % 10 === 5 ? 'sexton' : night % 10 === 0 ? 'king' : null);
 export const multOf = (s) => Math.min(MAX_MULT, 1 + Math.floor(s.chain / 4));
@@ -222,8 +222,32 @@ function facing(s) {
   const [x, y] = at(s.player), d = s.player.dir;
   return everyone(s).some((g) => {
     const [gx, gy] = placeOf(g), ahead = (gx - x) * DX[d] + (gy - y) * DY[d], aside = Math.abs((gx - x) * DY[d]) + Math.abs((gy - y) * DX[d]);
-    return g.hp > 0 && ahead > 0 && ahead < 13 && aside < (g.r || 0.42) + 0.8;
+    const wide = (g.r || 0.42) + 0.8;
+    if (g.hp <= 0) return false;
+    if (s.who === 'widow') return near(gx, gy, x, y, WAKE - 0.5 + (g.r || 0.3));
+    if (s.who === 'seamstress') return aside < wide || Math.abs(ahead) < wide;
+    if (s.who === 'pale') return aside < wide;
+    return ahead > 0 && ahead < 13 && aside < wide;
   });
+}
+
+// What fourteen spare grains become depends on who packed them.
+function greatShot(s, x, y, dirs, ev) {
+  if (s.who === 'widow') { // everything close by, at once
+    const b = { hit: [], dir: s.player.dir };
+    blast(s, b, x, y, ev, WAKE, true);
+    if (b.hit.length) s.shotsHit++;
+    s.player.safe = Math.max(s.player.safe, 0.8); // what splits is left standing next to them
+  } else if (s.who === 'seamstress') { // three needles abreast on every side
+    for (let d = 0; d < 4; d++) for (const o of [0, -0.9, 0.9]) shoot(s, x + DY[d] * o, y + DX[d] * o, d, d === dirs[0] && !o, 'needle');
+  } else if (s.who === 'gambler') {
+    dirs.forEach((dir, i) => Object.keys(SALTS).forEach((salt, j) => shoot(s, x, y, dir, i + j === 0, salt)));
+  } else {
+    dirs.forEach((dir, i) => {
+      const b = shoot(s, x, y, dir, i === 0, 'great');
+      if (s.who === 'pale') { b.round = true; b.t = (DX[dir] ? W : H) / SHOT_SPEED; } // once round the yard and home
+    });
+  }
 }
 
 function fire(s, input, ev) {
@@ -243,15 +267,18 @@ function fire(s, input, ev) {
   const [x, y] = at(p), dirs = [p.dir];
   if (count(s, 'rear')) dirs.push((p.dir + 2) % 4);
   if (count(s, 'cross')) dirs.push((p.dir + 1) % 4, (p.dir + 3) % 4);
-  dirs.forEach((dir, i) => shoot(s, x, y, dir, i === 0, round));
+  if (kind === 'great') greatShot(s, x, y, dirs, ev);
+  else dirs.forEach((dir, i) => shoot(s, x, y, dir, i === 0, round));
   ev.push({ type: 'shot', x, y, dir: p.dir, kind: round });
 }
 
 function shoot(s, x, y, dir, counts = false, kind = null) {
-  s.shots.push({ kind, id: s.nextId++, x, y, dir, t: 1.1, turns: 2 * count(s, 'bounce'), hit: [], counts });
+  const b = { kind, id: s.nextId++, x, y, dir, t: 1.1, turns: 2 * count(s, 'bounce'), hit: [], counts };
+  s.shots.push(b);
+  return b;
 }
 
-const OVER = ['moon', 'great', 'pale']; // these clear the hedges
+const OVER = ['moon', 'great', 'pale', 'needle']; // these clear the hedges
 const tileAt = (x, y) => { const c = Math.round(y) * W + ((Math.round(x) + W) % W); return y < -0.5 || y > H - 0.5 ? -1 : c; };
 
 function moveShots(s, ev) {
@@ -260,9 +287,10 @@ function moveShots(s, ev) {
     for (let i = 0; i < 2 && b.t > 0; i++) { // two half steps, so nothing is skipped over
       const nx = b.x + DX[b.dir] * SHOT_SPEED * DT / 2, ny = b.y + DY[b.dir] * SHOT_SPEED * DT / 2;
       if (OVER.includes(b.kind)) { // over the hedges and out of the yard
-        b.x = nx;
-        b.y = ny;
-        if (nx < -0.5 || nx > W - 0.5 || ny < -0.5 || ny > H - 0.5) b.t = 0; else strike(s, b, ev);
+        b.x = b.round ? (nx + W) % W : nx;
+        b.y = b.round ? (ny + H) % H : ny;
+        if (b.round) strike(s, b, ev);
+        else if (nx < -0.5 || nx > W - 0.5 || ny < -0.5 || ny > H - 0.5) b.t = 0; else strike(s, b, ev);
         continue;
       }
       if (!openCell(s, tileAt(nx + DX[b.dir] * 0.2, ny + DY[b.dir] * 0.2))) { glance(s, b, ev); continue; }
@@ -308,13 +336,14 @@ const everyone = (s) => [...s.hunters, ...s.dreads, ...(s.boss ? [s.boss] : [])]
 const placeOf = (g) => ('size' in g ? [g.x, g.y] : at(g));
 
 // Ember salt goes off where it lands. What splits out of the blast is not caught in it.
-function blast(s, b, x, y, ev) {
+function blast(s, b, x, y, ev, r = BLAST, great = false) {
   const mark = s.nextId;
-  ev.push({ type: 'blast', x, y, r: BLAST });
+  ev.push({ type: 'blast', x, y, r, great });
   for (const g of everyone(s)) {
     const [gx, gy] = placeOf(g);
-    if (g.hp <= 0 || g.id >= mark || b.hit.includes(g.id) || !near(x, y, gx, gy, BLAST + (g.r || 0.3))) continue;
+    if (g.hp <= 0 || g.id >= mark || b.hit.includes(g.id) || !near(x, y, gx, gy, r + (g.r || 0.3))) continue;
     b.hit.push(g.id);
+    if (great) g.hp = Math.max(1, g.hp - 3);
     wound(s, g, ev, b.dir);
   }
 }

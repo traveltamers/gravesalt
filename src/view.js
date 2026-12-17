@@ -9,7 +9,7 @@ const PAD = 0.3; // tiles of border either side of the maze
 const ease = (p) => 1 - (1 - Math.min(1, Math.max(0, p))) ** 3;
 const speck = (c, i) => { const v = Math.sin(c * 127.1 + i * 311.7) * 43758.5453; return v - Math.floor(v); };
 export const STRANGE = { 3: '#ff7a3c', 4: '#a58bff', 5: '#ffe45e' };
-const TAIL = { ember: STRANGE[3], moon: STRANGE[4], storm: STRANGE[5], great: '#fff3cf', pale: '#bfe9ff' };
+const TAIL = { ember: STRANGE[3], moon: STRANGE[4], storm: STRANGE[5], great: '#fff3cf', pale: '#bfe9ff', needle: '#f0e6cc' };
 const hexA = (h) => `rgba(${parseInt(h.slice(1, 3), 16)},${parseInt(h.slice(3, 5), 16)},${parseInt(h.slice(5, 7), 16)},`;
 const HUES = [150, 190, 130, 215, 268, 170, 235, 100, 200, 290];
 
@@ -324,7 +324,7 @@ export class View {
       trail.addColorStop(1, `${hexA(tail)}0)`);
       g.strokeStyle = trail;
       const great = b.kind === 'great';
-      g.lineWidth = u * (great ? 1.1 : b.kind ? 0.32 : s.who === 'seamstress' ? 0.1 : 0.2);
+      g.lineWidth = u * (great ? 1.1 : b.kind === 'needle' ? 0.14 : b.kind ? 0.32 : s.who === 'seamstress' ? 0.1 : 0.2);
       g.beginPath(); g.moveTo(x, y); g.lineTo(tx, ty); g.stroke();
       g.fillStyle = '#ffffff';
       g.beginPath(); g.arc(x, y, u * (great ? 0.6 : 0.11), 0, 7); g.fill();
@@ -462,7 +462,7 @@ const REACT = {
   },
   strange(e) { const c = STRANGE[SALTS[e.kind]]; this.ring(xOf(e.c), yOf(e.c), 2.4, c); this.burst(xOf(e.c), yOf(e.c), 22, c, 5); },
   crystal(e) { this.ring(xOf(e.c), yOf(e.c), 2, '#fff8e6'); this.burst(xOf(e.c), yOf(e.c), 14, '#fff8e6', 3); },
-  blast(e) { this.flash(e.x, e.y, 6.5, 0.6); this.ring(e.x, e.y, e.r, STRANGE[3]); this.ring(e.x, e.y, e.r * 0.6, '#fff1c9'); this.burst(e.x, e.y, 46, STRANGE[3], 9, 1.4); this.jolt(0.4); },
+  blast(e) { const hue = e.great ? '#7ae8aa' : STRANGE[3]; this.flash(e.x, e.y, e.great ? 10 : 6.5, 0.6); this.ring(e.x, e.y, e.r, hue); this.ring(e.x, e.y, e.r * 0.6, '#fff1c9'); this.burst(e.x, e.y, e.great ? 80 : 46, hue, 9, 1.4); this.jolt(0.4); },
   leap(e) {
     const points = e.path.flatMap(([x, y], i) => {
       const n = e.path[i + 1];

@@ -422,3 +422,28 @@ test('no keeper is offered a charm their gun makes useless', () => {
     assert.deepEqual(s.offer, ['boots']);
   }
 });
+
+test('every keeper has a great shot of their own, kept until it would hit', () => {
+  const as = (who, hunters, charms) => { const s = Object.assign(lane(charms), { who, hunters }); s.packed = packSize(s); return s; };
+  const all = (s, secs) => { s.player.want = s.player.dir; const ev = tick(s, { dir: -1, fire: true }); s.wall = s.wall.map((w, c) => (c === s.player.c ? 0 : 1)); return ev.concat(run(s, secs)); };
+  const on = (x, y) => hunter('shade', cell(x, y));
+  // needles: all four sides at once
+  assert.equal(has(all(as('seamstress', [on(12, 9), on(4, 9), on(8, 5), on(8, 13)]), 0.5), 'burst').length, 4);
+  // three salts at once
+  assert.deepEqual(new Set(tickShots(as('gambler', [on(12, 9)]))), new Set(['ember', 'moon', 'storm']));
+  // everything close by, nothing far off, and no shot at all
+  const w = as('widow', [on(10, 9), on(6, 9), on(8, 6), on(15, 9)]), ev = all(w, 0.1);
+  assert.equal(has(ev, 'burst').length, 3);
+  assert.equal(w.shots.length, 0);
+  assert.ok(w.player.safe > 0.5);
+  const far = as('widow', [on(15, 9)]);
+  tick(far, { dir: -1, fire: true });
+  assert.equal(far.packed, packSize(far));
+  // round the yard: it comes at whoever stands behind
+  const p = as('pale', [on(3, 9)]);
+  assert.equal(has(all(p, 1.2), 'burst').length, 1);
+  assert.equal(p.shots.length, 0);
+  // nobody's is lost on the empty air
+  for (const who of ['keeper', 'seamstress', 'gambler', 'widow', 'pale']) { const s = as(who, []); tick(s, { dir: -1, fire: true }); assert.equal(s.packed, packSize(s), who); }
+});
+function tickShots(s) { tick(s, { dir: -1, fire: true }); return s.shots.map((b) => b.kind); }

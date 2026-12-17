@@ -66,7 +66,7 @@ function answer(ev, now) {
     if (e.type === 'bossDown') note(`${GHOSTS[e.ghost].name} is laid to rest.`);
     if (e.type === 'strange') learn(e.kind);
     if (e.type === 'packing') tell('packing', 'Your pouch is full. Spare salt packs into one great shot.');
-    if (e.type === 'great') tell('great', 'A great shot is ready. Fire at the dead and it goes through everything, hedges too.');
+    if (e.type === 'great') tell(s.who === 'keeper' ? 'great' : `great ${s.who}`, `A great shot is ready. It ${KEEPERS[s.who].great}.`);
     if (e.type === 'relicOut') note(`A relic: ${RELICS[e.id].name}. Catch it before it goes.`);
     if (e.type === 'relic') gain(e.id);
     if (e.type === 'dawn') view.banner = { title: 'Dawn', sub: `+${fmt(e.bonus)}${e.unhurt ? ', never caught' : ''}${e.unlit ? `, ${e.unlit} candle${e.unlit > 1 ? 's' : ''} saved` : ''}` };
@@ -297,7 +297,7 @@ function setup() {
   };
   panel({ Escape: title, Enter: title }, el('h2', {}, 'New runs'),
     others() ? button(KEEPERS[chosen()].name, () => reliquary(setup)) : '',
-    others() ? el('p', { className: 'rules' }, KEEPERS[chosen()].text) : '',
+    others() ? el('p', { className: 'rules' }, `${KEEPERS[chosen()].text} Their great shot ${KEEPERS[chosen()].great}.`) : '',
     keep.darkest ? button(darkName(), darker) : '',
     keep.darkest ? law : '',
     button('Back', title, 'go'));
@@ -436,7 +436,7 @@ function reliquary(back) {
     const b = tag(who, have, picture(46, (g, c) => drawKeeper(g, c, c + 2, 88, 0, { who, dir: 2 })), k.name, () => {
       if (have) { keep.who = who; save(keep); mark(); }
       const left = shelfOf(who).filter((id) => !keep.relics[id]).length;
-      note.textContent = `${k.name}. ${k.text} ${have ? 'New runs will use them.' : `${left} more relic${left > 1 ? 's' : ''} from this shelf to bring them.`}`;
+      note.textContent = `${k.name}. ${k.text} Their great shot ${k.great}. ${have ? 'New runs will use them.' : `${left} more relic${left > 1 ? 's' : ''} from this shelf to bring them.`}`;
     });
     b.classList.add('person');
     b.classList.toggle('away', !have);
