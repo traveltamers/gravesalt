@@ -700,3 +700,64 @@ test('from far off the dead do not know the Pale One, and close by they do', () 
   assert.equal(heads('pale', 5), heads('keeper', 5));
   assert.ok(heads('pale', 16) < heads('keeper', 16) * 0.85);
 });
+
+// A keeper at dawn with a dare on the table, taken or not.
+const dared = (id, prize = 'life', on = true, seed = 5) => {
+  const s = newRun(seed);
+  Object.assign(s, { night: 5, phase: 'charm', offer: ['boots', 'wax', 'quick'], dare: { id, prize, on } });
+  takeCharm(s, 'boots');
+  return s;
+};
+
+test('each dare makes the night worse in its own way, and only if you took it', () => {
+  const plain = dared('thin', 'life', false);
+  assert.equal(plain.omen, null);
+  assert.equal(plain.dare, null);
+  assert.equal(grainsPerShot(dared('thin')), grainsPerShot(plain) + 3);
+  assert.ok(plain.grain.includes(2) && !dared('snuffed').grain.includes(2));
+  assert.equal(dared('blind').fog, true);
+  assert.equal(dared('swarm').dreads.length, plain.dreads.length + 2);
+  const speed = (s) => { s.phase = 'play'; s.player.safe = 99; s.dreads = []; s.hunters = [hunter('hound', cell(1, 1))]; const g = s.hunters[0]; let far = 0, was = g.p; for (let i = 0; i < 30; i++) { tick(s, STILL); far += (g.p - was + 1) % 1; was = g.p; } return far; };
+  assert.ok(speed(dared('fleet')) > speed(plain) * 1.1);
+});
+
+test('a dare pays only if you were never caught, and only once', () => {
+  const finish = (s, hurt) => {
+    const ev = [];
+    Object.assign(s, { phase: 'play', hurtTonight: hurt, hunters: [], dreads: [], relicDue: 0 });
+    s.player.safe = 99;
+    s.grain.fill(0);
+    s.left = 0;
+    for (let i = 0; i < 600 && s.phase !== 'charm'; i++) ev.push(...tick(s, STILL));
+    return ev;
+  };
+  const life = dared('thin'), before = life.hp;
+  assert.equal(has(finish(life, false), 'dawn')[0].dare, 'life');
+  assert.equal(life.hp, before + 1);
+  const hurt = dared('thin');
+  finish(hurt, true);
+  assert.equal(hurt.hp, before);
+
+  const two = dared('thin', 'charm');
+  finish(two, false);
+  const [a, b] = two.offer, night = two.night;
+  assert.ok(takeCharm(two, a));
+  assert.equal(two.phase, 'charm');
+  assert.ok(!two.offer.includes(a) && two.night === night);
+  assert.ok(takeCharm(two, b));
+  assert.equal(two.night, night + 1);
+  assert.ok(two.charms[a] && two.charms[b]);
+});
+
+test('being caught loses the dare once, and no dare comes before a boss', () => {
+  const s = dared('thin');
+  Object.assign(s, { phase: 'play', hp: 5, dreads: [], hunters: [hunter('hound', s.player.c)] });
+  s.player.safe = 0;
+  assert.equal(has(run(s, 0.2), 'dareLost').length, 1);
+  for (let seed = 1; seed < 20; seed++) {
+    const t = newRun(seed);
+    Object.assign(t, { night: 4, phase: 'clear', clock: 0.001, offer: [] });
+    for (let i = 0; i < 2000 && t.phase !== 'charm'; i++) tick(t, STILL);
+    assert.equal(t.dare, null);
+  }
+});

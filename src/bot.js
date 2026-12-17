@@ -96,11 +96,11 @@ export function chooseCharm(s, skill, dice) {
   return s.offer.slice().sort((a, b) => LIKES.indexOf(a) - LIKES.indexOf(b))[0];
 }
 
-export function playOut(s, skill, { maxTime = 1500, onEvents } = {}) {
+export function playOut(s, skill, { maxTime = 1500, onEvents, dares } = {}) {
   const bot = new Bot(skill, s.seed ^ 0x5bd1e995);
   let clock = 0;
   while (s.phase !== 'dead' && s.phase !== 'won' && clock < maxTime) {
-    if (s.phase === 'charm') { takeCharm(s, chooseCharm(s, skill, bot.dice)); continue; }
+    if (s.phase === 'charm') { if (s.dare) s.dare.on = Boolean(dares?.(s)); takeCharm(s, chooseCharm(s, skill, bot.dice)); continue; }
     clock += 1 / 60;
     const ev = tick(s, bot.look(s));
     if (ev.length) onEvents?.(ev, s);

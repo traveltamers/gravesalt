@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Dares: at some dawns, agree to a nastier night and win a life or a second charm if you are never caught
 - The Widow now has one life, and the Pale One two
 - From far off, the dead take the Pale One for one of their own
 - Fixed the hat jumping to the wrong ghost in a crowded yard

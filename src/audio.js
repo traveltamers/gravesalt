@@ -143,6 +143,7 @@ const VOICE = {
   spared: () => { hiss({ len: 0.35, vol: 0.2, freq: 1400, to: 300 }); [10, 7, 3].forEach((n, i) => bell(note(n), i * 0.1, 0.12, 1.4)); },
   singe: () => hiss({ len: 0.12, vol: 0.09, freq: 3200, to: 900 }),
   toll: () => bell(98, 0.05, 0.4, 3),
+  dareLost: () => { [7, 3, 0].forEach((n, i) => bell(note(n), 0.2 + i * 0.16, 0.12, 1.2)); },
   late: () => { bell(98, 0, 0.3, 2.5); bell(98, 0.7, 0.3, 2.5); },
   hat: () => [4, 7, 9, 12, 16].forEach((n, i) => bell(note(n), i * 0.09, 0.13, 1.4)),
   extra: () => [7, 9, 12].forEach((n, i) => bell(note(n), 0.1 + i * 0.1, 0.1)),

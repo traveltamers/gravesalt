@@ -5,6 +5,7 @@ import { hashSeed, rand, randInt, pick, shuffle } from './rng.js';
 import { GHOSTS, HUNTERS, DREAD, choose, sees, isGate } from './ghosts.js';
 import { CHARMS, count, bound, wouldBind } from './charms.js';
 import { RELICS } from './relics.js';
+import { DARES, PRIZES, daring } from './dares.js';
 import { KEEPERS } from './keepers.js';
 
 export const DT = 1 / 60;
@@ -14,7 +15,7 @@ const SHOT_SPEED = 17, RISE = 1.4, EXTRA = [10000, 50000, 200000, 500000, 100000
 
 const keeperOf = (s) => KEEPERS[s.who] || KEEPERS.keeper;
 export const ammoMax = (s) => keeperOf(s).pouch + 6 * count(s, 'pouch');
-export const grainsPerShot = (s) => Math.max(1, 5 - 2 * count(s, 'coarse'));
+export const grainsPerShot = (s) => Math.max(1, 5 - 2 * count(s, 'coarse')) + (daring(s, 'thin') ? 3 : 0);
 export const packSize = (s) => (count(s, 'pouch') ? 14 : 22); // spare grains in a great shot
 export const vigilMax = (s) => 4 + 1.5 * count(s, 'rosary');
 export const fearMax = (s) => Math.max(3, 7.5 - 0.35 * s.night) * (s.dark >= 1 ? 0.5 : 1) + 3 * count(s, 'wick');
@@ -61,7 +62,7 @@ function startNight(s) {
   reseed(s, 'night');
   s.wall = growMaze(s);
   s.grain = s.wall.map((w) => (w ? 0 : 1));
-  for (const c of CANDLES) s.grain[c] = 2;
+  for (const c of CANDLES) s.grain[c] = daring(s, 'snuffed') ? 1 : 2;
   s.grain[START] = 0;
   scatterStrange(s);
   s.left = s.grain.filter(isSalt).length;
@@ -84,11 +85,11 @@ function startNight(s) {
   s.gift = {}; // what woken relics are doing, and for how many seconds more
   s.last = -1; // where the last grain is, once there is only one
   const murk = s.dark >= 2; // fog on most nights
-  s.fog = s.night === 4 || (s.night > (murk ? 1 : 5) && !bossFor(s.night) && rand(s) < (murk ? 0.6 : 0.35));
+  s.fog = s.night === 4 || (s.night > (murk ? 1 : 5) && !bossFor(s.night) && rand(s) < (murk ? 0.6 : 0.35)) || daring(s, 'blind');
   s.sweep = 0;
   s.ammo = Math.max(s.ammo, 6);
   cast(s).forEach((type, i) => bury(s, type, i * (s.night === 1 ? 14 : 1.5) + rand(s))); // the first night begins gently
-  const big = bossFor(s.night) ? 1 : Math.min(1 + Math.floor(s.night / 2), 5);
+  const big = bossFor(s.night) ? 1 : Math.min(1 + Math.floor(s.night / 2), 5) + (daring(s, 'swarm') ? 2 : 0);
   s.drift = driftWait(s);
   for (let i = 0; i < big; i++) addDread(s, 3, ...farEdge(s));
   if (bossFor(s.night)) raiseBoss(s, bossFor(s.night));
@@ -135,7 +136,7 @@ function scatterStrange(s) {
 }
 
 // Fresh dreads keep blowing in over the fence, sooner on later nights.
-const driftWait = (s) => (s.night === 1 ? 45 : Math.max(9, 26 - 2 * s.night)) * (s.dark >= 4 ? 0.5 : 1);
+const driftWait = (s) => (s.night === 1 ? 45 : Math.max(9, 26 - 2 * s.night)) * (s.dark >= 4 ? 0.5 : 1) * (daring(s, 'swarm') ? 0.5 : 1);
 const darkOf = (s) => s.dark || 0;
 const worth = (s, points) => Math.round(points * (1 + 0.2 * darkOf(s)));
 const returnIn = (s) => (5 + rand(s) * 2) * (s.dark >= 3 ? 0.5 : 1);
@@ -574,7 +575,7 @@ export const lateAt = (s) => (s.boss?.type === 'sexton' ? 170 : 110);
 const haste = (s) => Math.min(1.7, 1 + 0.012 * Math.max(0, s.time - lateAt(s)));
 
 function moveHunters(s, ev) {
-  const base = Math.min(5.6, 2.75 + 0.33 * s.night) * haste(s), low = s.left < s.total * 0.25;
+  const base = Math.min(5.6, 2.75 + 0.33 * s.night) * haste(s) * (daring(s, 'fleet') ? 1.15 : 1), low = s.left < s.total * 0.25;
   for (const g of s.hunters) {
     g.flash = Math.max(0, g.flash - DT);
     let v = base * GHOSTS[g.type].speed * (g.hat ? 1.08 : 1);
@@ -783,6 +784,7 @@ function caught(s, type, ev) {
     return;
   }
   s.hp--;
+  if (s.omen && !s.hurtTonight) ev.push({ type: 'dareLost' });
   s.hurtTonight = true;
   s.killer = type;
   s.phase = 'dying';
@@ -848,13 +850,16 @@ function bang(s, ev) {
 // A corner candle left unlit is worth something at dawn, so lighting one is a choice.
 function endNight(s, ev) {
   const unlit = s.grain.filter((g) => g === 2).length;
+  const won = s.omen && !s.hurtTonight ? s.omen.prize : null;
+  if (won === 'life') s.hp++;
+  if (won === 'charm') s.picks = 2;
   const bonus = worth(s, 200 * s.night + (s.hurtTonight ? 0 : 500) + 10 * s.ammo + 250 * unlit);
   s.grain = s.grain.map(() => 0);
   s.score += bonus;
   s.phase = 'clear';
   s.clock = 1.6;
   s.shots = [];
-  ev.push({ type: 'dawn', night: s.night, bonus, unlit, unhurt: !s.hurtTonight });
+  ev.push({ type: 'dawn', night: s.night, bonus, unlit, unhurt: !s.hurtTonight, dare: won });
 }
 
 function passOn(s, ev) {
@@ -873,6 +878,7 @@ function passOn(s, ev) {
   if (feastAfter(s.night) && !s.feast) return startFeast(s, ev);
   reseed(s, 'dawn');
   s.offer = dealCharms(s);
+  s.dare = s.night >= 2 && !bossFor(s.night + 1) ? { id: pick(s, Object.keys(DARES)), prize: pick(s, Object.keys(PRIZES)) } : null;
   s.phase = s.night === LAST_NIGHT && !s.endless ? 'won' : 'charm';
   ev.push({ type: s.phase }); // the page opens its panels on events, so every change of phase has one
 }
@@ -901,6 +907,13 @@ export function takeCharm(s, id) {
   s.fresh = (s.fresh || []).filter((f) => !s.offer.includes(f));
   if (id === 'wax') s.hp++;
   if (id === 'pouch') { s.ammo += 6; s.packed = great ? packSize(s) : Math.min(s.packed || 0, packSize(s) - 1); }
+  if (id && (s.picks = (s.picks || 1) - 1) > 0 && s.offer.length > 1) { // a dare won: one more
+    s.offer = s.offer.filter((o) => o !== id && count(s, o) < CHARMS[o].max);
+    return true;
+  }
+  s.picks = 1;
+  s.omen = s.dare?.on ? s.dare : null;
+  s.dare = null;
   startNight(s);
   return true;
 }

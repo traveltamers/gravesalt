@@ -1,3 +1,4 @@
+import { DARES, PRIZES } from './dares.js';
 import { newRun, tick, takeCharm, unlock, keepVigil, bossFor, multOf, vigilMax, ammoMax, grainsPerShot, packSize, greatReady, unarmed, MAX_DARK, DARKNESS, SALTS, DT } from './engine.js';
 import { CHARMS, BONDS, count, bondsOf, wouldBind } from './charms.js';
 import { GHOSTS } from './ghosts.js';
@@ -76,6 +77,8 @@ function answer(ev, now) {
     if (e.type === 'feastWon') note('They lie easy now. A life for you.');
     if (e.type === 'feastOver') view.banner = { title: `${e.n} laid to rest`, sub: e.won ? 'And a life for you' : `${s.feast.goal - e.n} short of a life` };
     if (e.type === 'last') tell('last', 'One grain left, and the dead know which. Take it and the whole yard goes up.');
+    if (e.type === 'dareLost') note('Caught. The dare is lost, but the night is not.');
+    if (e.type === 'dawn' && e.dare) note(e.dare === 'life' ? 'You won the dare. A life for you.' : 'You won the dare. Two charms for you.');
     if (e.type === 'dawn') view.banner = { title: 'Dawn', sub: `+${fmt(e.bonus)}${e.unhurt ? ', never caught' : ''}${e.unlit ? `, ${e.unlit} candle${e.unlit > 1 ? 's' : ''} saved` : ''}` };
   }
   const won = tally(ev, s, keep);
@@ -162,8 +165,8 @@ function announce() {
     return;
   }
   const boss = bossFor(s.night);
-  view.banner = { title: `Night ${roman(s.night)}`, sub: boss ? `${GHOSTS[boss].name} walks` : s.fog ? 'Fog' : s.dark && s.night === 1 ? `Darkness ${roman(s.dark)}` : '' };
-  if (s.fog) s.dark >= 2 ? tell('fog2', 'Fog. You cannot see far. In this darkness, they can.') : tell('fog', 'Fog. You cannot see far, and neither can they.');
+  view.banner = { title: `Night ${roman(s.night)}`, sub: boss ? `${GHOSTS[boss].name} walks` : s.omen ? `Dared: ${lower(DARES[s.omen.id].name)}` : s.fog ? 'Fog' : s.dark && s.night === 1 ? `Darkness ${roman(s.dark)}` : '' };
+  if (s.fog && s.omen?.id !== 'blind') s.dark >= 2 ? tell('fog2', 'Fog. You cannot see far. In this darkness, they can.') : tell('fog', 'Fog. You cannot see far, and neither can they.');
   if (boss) tell(boss, `${GHOSTS[boss].name}. ${GHOSTS[boss].hint}`);
 }
 
@@ -252,7 +255,7 @@ function hud() {
     n.innerHTML = (odd ? `<em style="--c:${STRANGE[SALTS[odd.kind]]}">${'<u></u>'.repeat(Math.min(odd.n, 10))}${odd.n > 10 ? `+${odd.n - 10}` : ''}</em>` : '') + Array.from({ length: cap }, (_, i) => `<i style="--full:${i < ammo ? 1 : i === ammo ? s.loose / grainsPerShot(s) : 0}"></i>`).join('') + (pack ? `<s class="${pack >= 1 ? 'ready' : ''}" style="--full:${pack}"></s>` : '');
     n.setAttribute('aria-label', `${s.ammo} shots${odd ? `, ${odd.n} ${odd.kind}` : ''}${greatReady(s) ? ', great shot ready' : ''}`);
   });
-  put('worn', JSON.stringify(s.charms), (n) => { n.textContent = worn().join(', '); });
+  put('worn', JSON.stringify(s.charms) + (s.hurtTonight ? '' : s.omen?.id), (n) => { n.textContent = [...(s.omen && !s.hurtTonight ? [`Dared: ${lower(DARES[s.omen.id].name)}`] : []), ...worn()].join(', '); });
   if (shownScore !== s.score) {
     shownScore = shownScore < 0 ? s.score : shownScore + Math.ceil((s.score - shownScore) / 5);
     $('score').textContent = fmt(shownScore);
@@ -347,11 +350,11 @@ function offer() {
   const take = (id) => {
     const before = bondsOf(s);
     if (!takeCharm(s, id)) return;
+    const again = s.phase === 'charm'; // a dare won: one more to choose
     const made = bondsOf(s).filter((b) => !before.includes(b));
     for (const b of made) keep.bonds[b] = 1;
     keepRun();
-    enter();
-    announce();
+    if (again) offer(); else { enter(); announce(); }
     if (made.length) audio.play([{ type: 'bond' }]);
     for (const b of made) note(`${BONDS[b].of.map((c) => CHARMS[c].name).join(' and ')} bind. ${BONDS[b].name}: ${lower(BONDS[b].text)}`);
   };
@@ -365,8 +368,17 @@ function offer() {
       ...wouldBind(s, id).map((b) => el('em', {}, `Binds with ${CHARMS[BONDS[b].of.find((c) => c !== id)].name}. ${BONDS[b].text}`))));
   });
   const none = !s.offer.length;
+  let dare = '';
+  if (s.dare) {
+    const { id, prize } = s.dare, says = el('strong', {});
+    const show = () => { dare.setAttribute('aria-pressed', String(Boolean(s.dare.on))); says.textContent = s.dare.on ? `Dared: ${lower(DARES[id].name)}` : `A dare: ${lower(DARES[id].name)}`; };
+    const flip = () => { s.dare.on = !s.dare.on; show(); keepRun(); };
+    dare = el('button', { type: 'button', className: 'dare', onclick: flip }, el('kbd', {}, 'D'), says, el('span', {}, `${DARES[id].text} Get through the night uncaught and win ${PRIZES[prize]}.`));
+    show();
+    keys.KeyD = flip;
+  }
   if (none) keys.Enter = keys.Space = () => take(null);
-  panel(keys, el('h2', {}, 'Dawn'), el('p', {}, none ? 'You already wear every charm there is.' : 'Choose a charm. You keep it until this run ends.'), none ? button('Go on', () => take(null), 'go') : list);
+  panel(keys, el('h2', {}, 'Dawn'), el('p', {}, none ? 'You already wear every charm there is.' : s.picks > 1 ? 'The dead pay what they owe. Choose two charms.' : 'Choose a charm. You keep it until this run ends.'), none ? button('Go on', () => take(null), 'go') : list, dare);
   settlePanel();
 }
 

@@ -88,6 +88,13 @@ button:focus-visible { text-decoration: underline; text-underline-offset: 5px; }
 .charms button span { color: var(--dim); font-size: 17px; }
 .charms button em { grid-column: 2; color: var(--flame); font-size: 17px; margin-top: 4px; }
 .charms button:hover, .charms button:focus-visible { border-color: var(--flame); text-decoration: none; }
+.dare { display: grid; grid-template-columns: 34px 1fr; column-gap: 12px; text-align: left; width: min(420px, 86vw); margin-top: 14px; padding: 10px 14px; background: none; border: 1px dashed #5a4a30; border-radius: 3px; }
+.dare kbd { grid-row: span 2; align-self: center; font: 24px/1 "Fell SC"; color: var(--dim); text-align: center; }
+.dare strong { font: 400 20px/1.1 "Fell SC"; }
+.dare span { color: var(--dim); font-size: 16px; }
+.dare:hover, .dare:focus-visible { border-color: var(--flame); text-decoration: none; }
+.dare[aria-pressed=true] { border: 1px solid var(--flame); background: #2b2416; }
+.dare[aria-pressed=true] kbd, .dare[aria-pressed=true] strong { color: var(--flame); }
 .spirits { display: grid; gap: 12px; text-align: left; width: min(440px, 86vw); }
 .spirits li { list-style: none; display: grid; grid-template-columns: 48px 1fr; gap: 14px; align-items: center; line-height: 1.2; }
 .spirits ul { padding: 0; }

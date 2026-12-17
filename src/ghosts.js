@@ -55,7 +55,7 @@ export function choose(s, g) {
   const back = (g.dir + 2) % 4;
   const ways = [0, 1, 2, 3].filter((d) => d !== back && NEXT[g.c][d] >= 0 && !s.wall[NEXT[g.c][d]]);
   if (!ways.length) return back;
-  if (s.fear > 0 || s.gift?.hide > 0 || (((s.fog && !(s.dark >= 2)) || s.who === 'pale') && !hears(s, g))) return ways[randInt(s, ways.length)];
+  if (s.fear > 0 || s.gift?.hide > 0 || (((s.fog && !(s.dark >= 2) && s.omen?.id !== 'blind') || s.who === 'pale') && !hears(s, g))) return ways[randInt(s, ways.length)];
   const t = aim(s, g);
   let best = ways[0], near = Infinity;
   for (const d of ways) {

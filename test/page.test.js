@@ -363,3 +363,37 @@ test('a charm that binds says so on its card, and the bond is kept in the deeds'
   assert.match(t.ids.panel.textContent, /Bonds 1\/8.*Salt Trail.*Not yet found/);
   clean(t);
 });
+
+test('a dare can be taken, taken back and saved, and two charms are chosen when it is won', async () => {
+  const t = await start();
+  pickClean(t);
+  t.run(3);
+  const s = t.game.s;
+  s.dare = { id: 'thin', prize: 'charm' };
+  s.offer = ['coarse', 'wax', 'quick'];
+  t.game.offer();
+  t.run(1);
+  assert.match(t.ids.panel.textContent, /A dare: thin salt/);
+  t.press('KeyD');
+  assert.match(t.ids.panel.textContent, /Dared: thin salt/);
+  t.press('KeyD');
+  assert.equal(s.dare.on, false);
+  t.press('KeyD');
+  t.press('Digit1');
+  t.run(1);
+  assert.equal(s.omen.id, 'thin');
+  assert.match(t.ids.worn.textContent, /^Dared: thin salt/);
+  Object.assign(s, { phase: 'charm', offer: ['boots', 'wax', 'quick'], picks: 2 });
+  t.game.offer();
+  t.run(1);
+  assert.match(t.panel, /Choose two charms/);
+  t.press('Digit1');
+  t.run(1);
+  assert.equal(s.phase, 'charm');
+  assert.match(t.panel, /Choose a charm/);
+  t.press('Digit1');
+  t.run(1);
+  assert.notEqual(s.phase, 'charm');
+  assert.ok(s.charms.boots && s.charms.wax);
+  clean(t);
+});
