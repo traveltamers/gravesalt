@@ -374,11 +374,11 @@ test('a dare can be taken, taken back and saved, and two charms are chosen when 
   t.game.offer();
   t.run(1);
   assert.match(t.ids.panel.textContent, /A dare: thin salt/);
-  t.press('KeyD');
+  t.press('Digit4');
   assert.match(t.ids.panel.textContent, /Dared: thin salt/);
-  t.press('KeyD');
+  t.press('Digit4');
   assert.equal(s.dare.on, false);
-  t.press('KeyD');
+  t.press('Digit4');
   t.press('Digit1');
   t.run(1);
   assert.equal(s.omen.id, 'thin');

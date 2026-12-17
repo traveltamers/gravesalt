@@ -383,12 +383,12 @@ function offer() {
     const { id, prize } = s.dare, says = el('strong', {});
     const show = () => { dare.setAttribute('aria-pressed', String(Boolean(s.dare.on))); says.textContent = s.dare.on ? `Dared: ${lower(DARES[id].name)}` : `A dare: ${lower(DARES[id].name)}`; };
     const flip = () => { s.dare.on = !s.dare.on; show(); keepRun(); };
-    dare = el('button', { type: 'button', className: 'dare', onclick: flip }, el('kbd', {}, 'D'), says, el('span', {}, `${DARES[id].text} Get through the night uncaught and win ${PRIZES[prize]}.`));
+    dare = el('button', { type: 'button', className: 'dare', onclick: flip }, el('kbd', {}, '4'), says, el('span', {}, `${DARES[id].text} Get through the night uncaught and win ${PRIZES[prize]}.`));
     show();
-    keys.KeyD = flip;
+    keys.Digit4 = flip;
   }
   if (none) keys.Enter = keys.Space = () => take(null);
-  panel(keys, el('h2', {}, 'Dawn'), el('p', {}, none ? 'You already wear every charm there is.' : s.picks > 1 ? 'The dead pay what they owe. Choose two charms.' : 'Choose a charm. You keep it until this run ends.'), none ? button('Go on', () => take(null), 'go') : list, dare);
+  panel(keys, el('h2', {}, 'Dawn'), el('p', {}, none ? 'You already wear every charm there is.' : s.picks > 1 ? 'The dead pay what they owe. Choose two charms.' : 'Choose a charm. You keep it until this run ends.'), dare, none ? button('Go on', () => take(null), 'go') : list);
   settlePanel();
 }
 
