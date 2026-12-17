@@ -1,4 +1,5 @@
 import { DARES, PRIZES } from './dares.js';
+import { ROOMS, TRIES } from './below.js';
 import { newRun, tick, takeCharm, holdStill, unlock, keepVigil, bossFor, multOf, vigilMax, ammoMax, grainsPerShot, packSize, greatReady, unarmed, MAX_DARK, DARKNESS, SALTS, DT } from './engine.js';
 import { CHARMS, BONDS, count, bondsOf, wouldBind } from './charms.js';
 import { GHOSTS } from './ghosts.js';
@@ -48,9 +49,15 @@ function advance(dt, now) {
   owed = Math.min(owed + dt, 0.1);
   while (owed >= DT && running() && freeze <= 0) {
     owed -= DT;
-    const ev = tick(s, controls.read());
+    const ev = tick(s, hands(controls.read()));
     if (ev.length) answer(ev, now);
   }
+}
+
+// In the ranks a finger drags the keeper about, and fires as long as it is down.
+function hands(input) {
+  if (s.below?.kind !== 'ranks' || !input.touching) return { ...input, slide: 0 };
+  return { dir: -1, fire: true, slide: (1.3 * input.slide) / view.tile };
 }
 
 const PAUSE = { caught: 0.28, candle: 0.1, bossDown: 0.35, relic: 0.12, spared: 0.28 };
@@ -61,11 +68,16 @@ function answer(ev, now) {
   for (const e of ev) {
     if (e.type === 'helped') lit[e.id] = s.time;
     if (!view.calm) freeze = Math.max(freeze, PAUSE[e.type] || (e.type === 'burst' ? (e.devoured ? 0.16 : e.size === 3 ? 0.05 : 0.025) : 0));
-    if (e.type === 'shot' || e.type === 'dry') controls.spent();
+    if (['shot', 'sling', 'slot', 'turn'].includes(e.type) || e.type === 'dry') controls.spent();
     if (e.type === 'rise') meet(e.ghost);
     if (['rise', 'go'].includes(e.type)) hatSeen();
     if (e.type === 'hat') { keep.grudge = null; note('You have your hat back, and a life with it.'); }
     if (e.type === 'spared') note('The candle in the window goes out instead of you.');
+    if (e.type === 'pit') note('The ground gives way. Something is lit down there.');
+    if (e.type === 'fall') view.banner = null;
+    if (e.type === 'land') view.banner = { title: ROOMS[e.kind].name, sub: 'Win another charm at dawn' };
+    if (e.type === 'roomOver') view.banner = e.won ? { title: 'Well played', sub: 'Another charm for you at dawn' } : { title: 'Up you go', sub: 'No harm done' };
+    if (e.type === 'climb') { controls.settle(); view.banner = null; }
     if (e.type === 'late') note('The night grows long. The dead are quickening.');
     if (e.type === 'burst' && e.size === 3) meet('dread');
     if (e.type === 'bossDown') note(`${GHOSTS[e.ghost].name} is laid to rest.`);
@@ -138,7 +150,7 @@ function resume(where) {
     if (!Array.isArray(state.wall) || !state.player || !Number.isFinite(state.score)) throw new Error('not a run');
     s = state;
     run = { daily: null, target: 0, counted: 0, ...rest, deeds: rest.deeds || [], finds: rest.finds || [] };
-    if (s.phase === 'play' || s.phase === 'ready') holdStill(s);
+    if (s.phase === 'play' || s.phase === 'ready') { if (s.below) { s.below.wait = true; s.below.was = null; s.below.held = true; } else holdStill(s); }
     s.drift ??= 20; // runs saved before dreads blew in, before there were other keepers, and so on
     if (!known(s.who)) s.who = 'keeper';
     if (!Array.isArray(s.wanted)) s.wanted = [];
@@ -200,7 +212,7 @@ function runNotes(dt) {
     current = notes.shift();
     if (current.key) { keep.seen.push(current.key); save(keep); }
   }
-  write(current?.text || LESSONS.find(([type]) => !keep.learned.includes(type))?.[1] || '');
+  write((s?.below?.age >= 0 && ROOMS[s.below.kind].rule) || current?.text || LESSONS.find(([type]) => !keep.learned.includes(type))?.[1] || '');
 }
 
 function write(text) {
@@ -243,7 +255,9 @@ function hud() {
   const boss = s.boss, mult = multOf(s), cap = ammoMax(s);
   const party = s.feast;
   put('night', party ? `feast ${party.n}` : s.night, (n) => { n.textContent = party ? `${party.n} of ${party.goal}` : `Night ${roman(s.night)}`; });
-  if (party) put('quota', `feast ${Math.ceil(party.t)}`, (n) => { n.textContent = `${Math.max(0, Math.ceil(party.t))} seconds`; });
+  const room = s.below?.age >= 0 ? s.below : null;
+  if (room) put('quota', `${room.kind} ${room.foes?.length ?? room.tries.length}`, (n) => { const left = room.foes?.length ?? TRIES - room.tries.length; n.textContent = room.foes ? `${left} standing` : `${left} ${left === 1 ? 'try' : 'tries'} left`; });
+  else if (party) put('quota', `feast ${Math.ceil(party.t)}`, (n) => { n.textContent = `${Math.max(0, Math.ceil(party.t))} seconds`; });
   else put('quota', boss ? GHOSTS[boss.type].name : s.left, (n) => { n.textContent = boss ? GHOSTS[boss.type].name : `${s.left} salt`; });
   put('candles', `${s.who}${s.hp}`, (n) => { n.innerHTML = s.hp > 5 ? `${hat(s.who)}<b>×${s.hp}</b>` : hat(s.who).repeat(Math.max(0, s.hp)); n.setAttribute('aria-label', `${s.hp} lives`); });
   put('vigil', s.vigil > 0 && mult > 1 ? Math.ceil(60 * s.vigil) : 0, (n) => {
@@ -388,7 +402,7 @@ function offer() {
     keys.Digit4 = flip;
   }
   if (none) keys.Enter = keys.Space = () => take(null);
-  panel(keys, el('h2', {}, 'Dawn'), el('p', {}, none ? 'You already wear every charm there is.' : s.picks > 1 ? 'The dead pay what they owe. Choose two charms.' : 'Choose a charm. You keep it until this run ends.'), dare, none ? button('Go on', () => take(null), 'go') : list);
+  panel(keys, el('h2', {}, 'Dawn'), el('p', {}, none ? 'You already wear every charm there is.' : s.picks > 1 ? `You have earned more than one. Choose ${['', '', 'two', 'three'][s.picks] || s.picks} charms.` : 'Choose a charm. You keep it until this run ends.'), dare, none ? button('Go on', () => take(null), 'go') : list);
   settlePanel();
 }
 
@@ -629,7 +643,7 @@ function frame(ms) {
   const scene = demo ? demo.s : s;
   if (s) {
     hud();
-    audio.setMood({ playing: running() && s.phase === 'play', rush: s.feast ? 0.6 : 1 - s.left / s.total, fear: s.fear > 0 || Boolean(s.feast), boss: Boolean(s.boss), last: s.hp === 1, hush: s.last >= 0, mult: multOf(s) });
+    audio.setMood({ playing: running() && s.phase === 'play' && !s.below, rush: s.feast ? 0.6 : 1 - s.left / s.total, fear: s.fear > 0 || Boolean(s.feast), boss: Boolean(s.boss), last: s.hp === 1, hush: s.last >= 0, mult: multOf(s) });
   } else audio.setMood({ playing: false });
   if (scene) view.draw(scene, now, freeze > 0 ? 0 : dt);
 }

@@ -7,7 +7,7 @@ const SWIPE = 16, TAP_MS = 150;
 
 export function listen({ stage, trigger, command }) {
   const held = [], firing = new Set();
-  let wish = -1, tapped = 0;
+  let wish = -1, tapped = 0, slide = 0;
   const pull = (who) => { firing.add(who); tapped = performance.now() + TAP_MS; };
   const steer = (d) => { wish = d; };
   const drop = () => { held.length = 0; firing.clear(); wish = -1; tapped = 0; };
@@ -45,9 +45,13 @@ export function listen({ stage, trigger, command }) {
   addEventListener('pointermove', (e) => {
     const f = fingers.get(e.pointerId);
     if (!f || f.trigger) return;
+    slide += e.clientX - (f.lastX ?? f.x);
+    f.lastX = e.clientX;
     const dx = e.clientX - f.x, dy = e.clientY - f.y;
     if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE) return;
-    steer(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? RIGHT : LEFT) : (dy > 0 ? DOWN : UP));
+    const d = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? RIGHT : LEFT) : (dy > 0 ? DOWN : UP);
+    if (d !== f.dir) steer(d); // one long stroke is one turn, not several
+    f.dir = d;
     f.steered = true;
     f.x = e.clientX;
     f.y = e.clientY;
@@ -84,7 +88,9 @@ export function listen({ stage, trigger, command }) {
     read() {
       const button = pad(), dir = wish;
       wish = held.length ? held.at(-1) : -1;
-      return { dir, fire: button || firing.size > 0 || performance.now() < tapped };
+      const slid = slide;
+      slide = 0;
+      return { dir, slide: slid, touching: fingers.size > 0, fire: button || firing.size > 0 || performance.now() < tapped };
     },
     spent() { tapped = 0; }, // one tap, one shot; holding keeps firing
     drop,

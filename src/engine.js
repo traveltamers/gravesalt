@@ -6,6 +6,7 @@ import { GHOSTS, HUNTERS, DREAD, choose, sees, isGate } from './ghosts.js';
 import { CHARMS, count, bound, wouldBind } from './charms.js';
 import { RELICS } from './relics.js';
 import { DARES, PRIZES, daring } from './dares.js';
+import { below, pitTonight, tendPit } from './below.js';
 import { KEEPERS } from './keepers.js';
 
 export const DT = 1 / 60;
@@ -94,6 +95,9 @@ function startNight(s) {
   for (let i = 0; i < big; i++) addDread(s, 3, ...farEdge(s));
   if (bossFor(s.night)) raiseBoss(s, bossFor(s.night));
   for (const g of [s.boss, s.dreads[0]]) if (g) wearHat(s, g, g.type || 'dread');
+  s.pit = null;
+  s.below = null;
+  s.pitDue = pitTonight(s);
   ready(s);
 }
 
@@ -138,7 +142,7 @@ function scatterStrange(s) {
 // Fresh dreads keep blowing in over the fence, sooner on later nights.
 const driftWait = (s) => (s.night === 1 ? 45 : Math.max(9, 26 - 2 * s.night)) * (s.dark >= 4 ? 0.5 : 1) * (daring(s, 'swarm') ? 0.5 : 1);
 const darkOf = (s) => s.dark || 0;
-const worth = (s, points) => Math.round(points * (1 + 0.2 * darkOf(s)));
+export const worth = (s, points) => Math.round(points * (1 + 0.2 * darkOf(s)));
 const returnIn = (s) => (5 + rand(s) * 2) * (s.dark >= 3 ? 0.5 : 1);
 
 // Two hunters on the first night, rising to six, with each newcomer guaranteed on its first night.
@@ -837,6 +841,7 @@ export function tick(s, input) {
   }
   if (s.phase !== 'play') return ev;
   if (s.feast) { feast(s, input, ev); return ev; }
+  if (s.below) { below(s, input, ev); return ev; }
   s.time += DT;
   if (!s.late && s.time > lateAt(s)) { s.late = true; ev.push({ type: 'late' }); }
   s.scatter = !s.boss && s.time % 24 < Math.max(1.5, 5 - 0.35 * s.night);
@@ -857,6 +862,7 @@ export function tick(s, input) {
   if (s.phase !== 'play') return ev;
   gatherSouls(s, ev);
   tendRelic(s, ev);
+  tendPit(s, ev);
   tendGraves(s, ev);
   regrow(s);
   scrape(s, ev);
@@ -885,7 +891,7 @@ function endNight(s, ev) {
   const unlit = s.grain.filter((g) => g === 2).length;
   const won = s.omen && !s.hurtTonight ? s.omen.prize : null;
   if (won === 'life') s.hp++;
-  if (won === 'charm') s.picks = 2;
+  if (won === 'charm') s.picks = (s.picks || 1) + 1;
   const bonus = worth(s, 200 * s.night + (s.hurtTonight ? 0 : 500) + 10 * s.ammo + 250 * unlit);
   s.grain = s.grain.map(() => 0);
   s.score += bonus;

@@ -4,6 +4,7 @@ import { at, waysOut, lanterns, unarmed, SALTS } from './engine.js';
 import { drawGhost, drawDread, drawKeeper, drawHat, HUE } from './sprites.js';
 import { Light } from './light.js';
 import { drawRelic } from './relicart.js';
+import { drawRoom, drawIris, drawPit, drawFalling } from './belowview.js';
 
 const PAD = 0.3; // tiles of border either side of the maze
 const ease = (p) => 1 - (1 - Math.min(1, Math.max(0, p))) ** 3;
@@ -34,6 +35,8 @@ export class View {
     this.pop = new Map();
     this.ground = null;
     this.walk = 0;
+    this.iris = null;
+    this.hole = { x: 8, y: 9 };
     this.now = 0;
   }
 
@@ -43,6 +46,7 @@ export class View {
     this.canvas.style.width = `${u * (W + 2 * PAD)}px`;
     this.canvas.style.height = `${u * (H + 2 * PAD)}px`;
     this.u = u * dpr;
+    this.tile = u; // in the page's own pixels
     this.canvas.width = Math.round(this.u * (W + 2 * PAD));
     this.canvas.height = Math.round(this.u * (H + 2 * PAD));
     this.ground = null;
@@ -76,6 +80,7 @@ export class View {
     const { g, u } = this;
     if (!u) return;
     this.now = now;
+    if (s.below?.age >= 0) { this.drawUnder(s, now, dt); return; }
     if (!this.ground || this.groundWall !== s.wall) this.paintGround(s);
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalAlpha = 1;
@@ -86,9 +91,10 @@ export class View {
     this.drawGrain(s, now);
     this.drawTrail(s, now);
     this.drawGraves(s, now);
+    if (s.pit) drawPit(this, s.pit, now);
     if (s.relic) this.drawRoamer(s, now);
     for (const h of s.hunters) this.drawHunter(s, h, now);
-    this.drawKeeperAt(s, now, dt);
+    if (s.below) drawFalling(this, s, now); else this.drawKeeperAt(s, now, dt);
     this.drawShots(s);
     for (const d of s.dreads) this.twice(d.x, d.r, (x) => { this.underHat(d, x, this.px(d.y)); drawDread(g, d, x, this.px(d.y), u, now, this.harmless(s, now)); this.hatOn(d, x, this.px(d.y - d.r * 0.8), 0.9 + d.r * 0.9); });
     if (s.boss) this.drawBoss(s, now);
@@ -99,7 +105,24 @@ export class View {
     if (s.phase === 'ready') this.drawWaysOut(s, now);
     if (this.banner) this.drawBanner();
     g.restore();
+    if (this.iris) drawIris(this, now);
     this.drawPain(s, now, dt);
+  }
+
+  // The rooms below have no ground, no hedges and no dark of their own.
+  drawUnder(s, now, dt) {
+    const { g, u } = this;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = 1;
+    g.save();
+    if (this.shake > 0.004) g.translate((Math.random() - 0.5) * this.shake * u, (Math.random() - 0.5) * this.shake * u);
+    this.shake *= 0.87 ** (dt * 60);
+    drawRoom(this, s, now, dt);
+    this.drawParts(now, dt);
+    this.drawFloats(now);
+    if (this.banner) this.drawBanner();
+    g.restore();
+    if (this.iris) drawIris(this, now);
   }
 
   // Things half way through a side gate show at both ends.
@@ -481,6 +504,17 @@ export class View {
 // How the yard answers each thing that happens. Called with the View as `this`.
 const REACT = {
   go() { this.banner = null; },
+  pit(e) { this.burst(xOf(e.c), yOf(e.c), 26, '#8a6a48', 3, 1.4); this.ring(xOf(e.c), yOf(e.c), 2, '#8a6a48'); this.jolt(0.3); },
+  pitShut(e) { this.burst(xOf(e.c), yOf(e.c), 10, '#8a6a48', 2); },
+  fall(e, s) { const [x, y] = at(s.player); this.hole = { x, y }; this.jolt(0.3); },
+  land(e) { this.parts = []; this.floats = []; this.rings = []; this.bolts = []; this.iris = { t: this.now, x: 8, y: e.kind === 'ranks' ? 15 : 8 }; },
+  climb(e, s) { const [x, y] = at(s.player); this.parts = []; this.floats = []; this.rings = []; this.iris = { t: this.now, x, y }; },
+  sling(e) { this.burst(e.x, e.y, 4, '#ffd98a', 3, 0.7); },
+  knock(e) { const c = e.what === 'coach' ? '#b493ff' : HUE[e.what]; this.burst(e.x, e.y, e.what === 'coach' ? 50 : 16, c, 6); this.say(String(e.points), e.x, e.y, 0.6, c); if (e.what === 'coach') { this.ring(e.x, e.y, 4, c); this.jolt(0.3); } },
+  stone(e) { this.burst(e.x, e.y, 5, '#8a9a94', 2.5, 0.8); },
+  struck(e) { this.jolt(0.6); this.burst(e.x, e.y, 30, '#d8503f', 6); this.ring(e.x, e.y, 3, '#d8503f'); },
+  turn() { this.jolt(0.12); },
+  roomOver(e) { if (e.won) { this.ring(8, 8, 12, '#f2a541'); this.burst(8, 8, 90, '#f2a541', 11, 1.4); } },
   grain(e) { this.burst(xOf(e.c), yOf(e.c), 2, '#fbf7ea', 1.6, 0.6); },
   candle(e) {
     this.flash(xOf(e.c), yOf(e.c), 11, 0.7);

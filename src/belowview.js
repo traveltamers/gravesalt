@@ -1,0 +1,209 @@
+// Draws the rooms under the yard. Called with the View, which keeps the sparks, the shaking and the scale.
+import { W, H, xOf, yOf } from './maze.js';
+import { FLOOR, SLOTS, BONES, TRIES, FALL } from './below.js';
+import { drawGhost, drawKeeper, drawHat } from './sprites.js';
+
+const INK = '#0c0908', FLAME = '#f2a541', PALE = '#7fb4c9';
+const TINT = ['#efe7d2', '#dc5a48', '#7fc98a', '#f3c552', '#6fa8dc', '#b493ff'];
+const dot = (g, x, y, rx, ry = rx) => { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill(); };
+const speck = (c, i) => { const v = Math.sin(c * 91.7 + i * 47.3) * 43758.5453; return v - Math.floor(v); };
+
+// Six bones, told apart by shape as well as by colour.
+const SHAPE = [
+  (g) => { g.rotate(-0.7); g.fillRect(-0.28, -0.07, 0.56, 0.14); for (const x of [-0.3, 0.3]) for (const y of [-0.09, 0.09]) dot(g, x, y, 0.11); }, // thigh bone
+  (g) => { dot(g, 0, -0.07, 0.31, 0.28); g.fillRect(-0.17, 0.08, 0.34, 0.25); g.fillStyle = INK; dot(g, -0.12, -0.04, 0.08); dot(g, 0.12, -0.04, 0.08); g.fillRect(-0.02, 0.17, 0.04, 0.16); }, // skull
+  (g) => { g.lineWidth = 0.1; g.lineCap = 'round'; for (const r of [0.14, 0.32]) { g.beginPath(); g.arc(0.1, 0, r, 1.75, 4.55); g.stroke(); } g.fillRect(0.1, -0.36, 0.1, 0.72); }, // ribs
+  (g) => { g.beginPath(); g.moveTo(-0.26, -0.1); g.quadraticCurveTo(-0.24, -0.36, 0, -0.24); g.quadraticCurveTo(0.24, -0.36, 0.26, -0.1); g.quadraticCurveTo(0.24, 0.1, 0.15, 0.36); g.quadraticCurveTo(0.06, 0.12, 0, 0.1); g.quadraticCurveTo(-0.06, 0.12, -0.15, 0.36); g.quadraticCurveTo(-0.24, 0.1, -0.26, -0.1); g.fill(); }, // tooth
+  (g) => { for (const a of [0, 2.094, 4.189]) { g.save(); g.rotate(a); dot(g, 0, -0.26, 0.1, 0.13); g.restore(); } dot(g, 0, 0, 0.21); g.fillStyle = INK; dot(g, 0, 0, 0.08); }, // a joint of the spine
+  (g) => { g.beginPath(); g.moveTo(-0.3, 0.3); g.quadraticCurveTo(-0.22, -0.3, 0.34, -0.32); g.quadraticCurveTo(0.06, -0.1, 0.06, 0.3); g.fill(); }, // claw
+];
+function drawBone(g, n, x, y, size, alpha = 1) {
+  g.save();
+  g.translate(x, y);
+  g.scale(size, size);
+  g.globalAlpha = alpha;
+  g.fillStyle = g.strokeStyle = TINT[n];
+  SHAPE[n](g);
+  g.restore();
+}
+
+function paintRoom(v, kind) {
+  const { u } = v, cv = document.createElement('canvas'), w = cv.width = v.canvas.width, h = cv.height = v.canvas.height, g = cv.getContext('2d');
+  g.fillStyle = '#0d0907';
+  g.fillRect(0, 0, w, h);
+  for (let r = 0, c = 0; r < 28; r++) for (let i = -1; i < 11; i++, c++) { // courses of old brick
+    g.fillStyle = `hsl(${kind === 'lock' ? 265 : 22} ${kind === 'lock' ? 10 : 18}% ${6.5 + speck(c, 1) * 3}%)`;
+    g.fillRect((i + (r % 2) / 2) * 1.8 * u + 1, r * 0.72 * u + 1, 1.8 * u - u * 0.07, 0.72 * u - u * 0.07);
+  }
+  for (const x of [0.12, 0.88]) { // a lamp on either wall
+    const light = g.createRadialGradient(w * x, h * 0.3, 0, w * x, h * 0.3, w * 0.6);
+    light.addColorStop(0, 'rgba(242,165,65,.2)');
+    light.addColorStop(1, 'rgba(242,165,65,0)');
+    g.fillStyle = light;
+    g.fillRect(0, 0, w, h);
+  }
+  if (kind === 'ranks') {
+    g.fillStyle = '#1d1410';
+    g.fillRect(0, v.px(FLOOR + 0.42), w, h);
+    for (let i = 0; i < 60; i++) { g.fillStyle = '#3a2a20'; g.fillRect(speck(i, 3) * w, v.px(FLOOR + 0.5 + speck(i, 4) * 2.4), u * 0.09, u * 0.05); }
+  }
+  const dark = g.createRadialGradient(w / 2, h / 2, h * 0.3, w / 2, h / 2, h * 0.72);
+  dark.addColorStop(0, 'rgba(5,4,6,0)');
+  dark.addColorStop(1, 'rgba(5,4,6,.85)');
+  g.fillStyle = dark;
+  g.fillRect(0, 0, w, h);
+  return cv;
+}
+
+export function drawRoom(v, s, now, dt) {
+  const { g, u } = v, b = s.below;
+  if (v.room?.kind !== b.kind || v.room.cv.width !== v.canvas.width || v.room.cv.height !== v.canvas.height) v.room = { kind: b.kind, cv: paintRoom(v, b.kind) };
+  g.drawImage(v.room.cv, 0, 0);
+  if (b.kind === 'ranks') drawRanks(v, s, b, now, dt); else drawLock(v, s, b, now);
+}
+
+// Opens out from the keeper like an eye, both going down and coming up.
+export function drawIris(v, now) {
+  const p = (now - v.iris.t) / 0.5;
+  if (p >= 1 || p < 0) { v.iris = null; return; }
+  const { g, u } = v;
+  g.fillStyle = '#050406';
+  g.beginPath();
+  g.arc(v.px(v.iris.x), v.px(v.iris.y), p * p * 22 * u, 0, 6.2832);
+  g.moveTo(0, 0);
+  for (const [x, y] of [[0, 1], [1, 1], [1, 0], [0, 0]]) g.lineTo(x * v.canvas.width, y * v.canvas.height);
+  g.fill('evenodd');
+}
+
+// ---------------------------------------------------------------- the hole in the yard
+
+export function drawPit(v, pit, now) {
+  const { g, u } = v, x = v.px(xOf(pit.c)), y = v.px(yOf(pit.c)), open = Math.min(1, pit.age / 0.7), shut = Math.min(1, pit.t / 1.2), r = 0.56 * u * open * shut;
+  if (pit.t < 4 && Math.sin(now * 14) < -0.3) return;
+  g.fillStyle = '#6b4a2c'; dot(g, x, y, r * 1.16, r);
+  g.fillStyle = '#000000'; dot(g, x, y, r, r * 0.84);
+  g.strokeStyle = FLAME;
+  g.lineWidth = u * 0.07;
+  g.lineCap = 'round';
+  for (let i = 0; i < 3; i++) { // something down there has a light on
+    const a = now * 2.2 + i * 2.094;
+    g.globalAlpha = 0.75 - 0.2 * i;
+    g.beginPath(); g.ellipse(x, y, r * (0.8 - i * 0.2), r * (0.66 - i * 0.17), 0, a, a + 1.5); g.stroke();
+  }
+  g.globalAlpha = 1;
+}
+
+export function drawFalling(v, s, now) {
+  const t = Math.min(1, (s.below.age + FALL) / FALL), { g, u } = v, x = v.px(v.hole.x), y = v.px(v.hole.y);
+  g.fillStyle = '#000000'; dot(g, x, y, 0.6 * u, 0.5 * u);
+  g.save();
+  g.translate(x, y);
+  g.rotate(v.calm ? 0 : t * 5);
+  g.globalAlpha = 1 - t * 0.7;
+  drawKeeper(g, 0, 0, u * 1.25 * (1 - 0.85 * t), now, { who: s.who, dir: 2, walk: now * 9 });
+  g.restore();
+  g.globalAlpha = 1;
+}
+
+// ---------------------------------------------------------------- the ranks
+
+function drawRanks(v, s, b, now, dt) {
+  const { g, u } = v;
+  for (const k of b.stones) { // what is left of each headstone
+    g.fillStyle = `hsl(150 6% ${18 + k.hp * 6}%)`;
+    const hgt = 0.3 + 0.15 * k.hp;
+    g.fillRect(v.px(k.x - 0.31), v.px(k.y + 0.5 - hgt), 0.62 * u, hgt * u);
+    if (k.hp < 4) { g.strokeStyle = INK; g.lineWidth = u * 0.05; g.beginPath(); g.moveTo(v.px(k.x - 0.1), v.px(k.y + 0.5 - hgt)); g.lineTo(v.px(k.x + 0.08), v.px(k.y + 0.2)); g.stroke(); }
+  }
+  for (const f of b.foes) drawGhost(g, f.type, v.px(f.x), v.px(f.y), u * 1.25 * (b.step % 2 ? 1 : 0.93), b.step * 0.9, { still: true, dir: b.dir > 0 ? 1 : 3, seed: f.col, awake: b.foes.length < 9 });
+  if (b.coach) drawCoach(g, v.px(b.coach.x), v.px(b.coach.y), u, Math.sign(b.coach.v), now);
+  g.lineCap = 'round';
+  for (const k of b.shots) for (const [w, color] of [[0.3, 'rgba(255,217,138,.35)'], [0.12, '#fffaf0']]) { g.strokeStyle = color; g.lineWidth = u * w; g.beginPath(); g.moveTo(v.px(k.x), v.px(k.y)); g.lineTo(v.px(k.x), v.px(k.y + 0.5)); g.stroke(); }
+  for (const d of b.drops) { g.save(); g.translate(v.px(d.x), v.px(d.y)); g.rotate(d.y * 2); drawBone(g, 0, 0, 0, u * 0.85); g.restore(); }
+  if (b.over && !b.over.won) return;
+  if (b.dazed > 0 && Math.sin(now * 26) < -0.2) return;
+  if (b.moving) v.walk += dt * 8;
+  drawKeeper(g, v.px(b.x), v.px(FLOOR), u * 1.3, now, { who: s.who, dir: 0, walk: b.moving ? v.walk : 0 });
+  if (!b.hat) { g.fillStyle = '#4a3626'; dot(g, v.px(b.x), v.px(FLOOR - 0.34), u * 0.17, u * 0.13); drawHat(g, s.who, v.px(b.x + 1.1), v.px(FLOOR + 0.35), u * 0.7); }
+}
+
+function drawCoach(g, x, y, u, way, now) { // a hearse, with its lamp lit
+  g.save();
+  g.translate(x, y);
+  g.scale(u * way, u);
+  g.fillStyle = '#241c2c'; g.fillRect(-0.95, -0.42, 1.5, 0.66); g.fillRect(0.5, -0.14, 0.42, 0.38);
+  g.fillStyle = '#b493ff'; g.fillRect(-0.8, -0.3, 1.18, 0.34);
+  g.fillStyle = '#3d2a1c'; g.fillRect(-0.66, -0.12, 0.9, 0.16);
+  g.fillStyle = FLAME; dot(g, 0.84, -0.2, 0.09);
+  g.strokeStyle = '#8d7450'; g.lineWidth = 0.06;
+  for (const cx of [-0.6, 0.5]) { g.beginPath(); g.arc(cx, 0.3, 0.2, 0, 6.2832); g.stroke(); const a = now * 9; g.beginPath(); g.moveTo(cx - Math.cos(a) * 0.2, 0.3 - Math.sin(a) * 0.2); g.lineTo(cx + Math.cos(a) * 0.2, 0.3 + Math.sin(a) * 0.2); g.stroke(); }
+  g.restore();
+}
+
+// ---------------------------------------------------------------- the bone lock
+
+const X = (i) => 2.1 + i * 1.85, Y = (r) => 4.3 + r * 1.55, MARKS = 10.4, KEY = X(SLOTS) + 0.5;
+
+function drawLock(v, s, b, now) {
+  const { g, u } = v, over = b.over, live = b.tries.length;
+  // The lid: what the lock wants, hidden until it is over.
+  for (let i = 0; i < SLOTS; i++) {
+    socket(v, X(i), 2.1, over?.won ? FLAME : '#4b4256');
+    if (over) drawBone(g, b.code[i], v.px(X(i)), v.px(2.1), u * 1.35);
+    else { g.fillStyle = '#6d6280'; g.font = `${u}px "Fell SC"`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', v.px(X(i)), v.px(2.1)); }
+  }
+  g.font = `italic ${0.72 * u}px Fell`;
+  g.textAlign = 'left';
+  g.textBaseline = 'middle';
+  g.fillStyle = '#a79fb0';
+  g.fillText(over ? '' : 'No two alike', v.px(MARKS - 0.4), v.px(2.1));
+  g.fillStyle = '#4b4256';
+  g.fillRect(v.px(1), v.px(3.1), 14 * u, u * 0.06);
+  for (let r = 0; r < TRIES; r++) {
+    const t = b.tries[r], mine = r === live && !over;
+    for (let i = 0; i < SLOTS; i++) {
+      socket(v, X(i), Y(r), mine && i === b.at ? FLAME : mine ? '#6d6280' : '#2c2634');
+      if (t || mine) drawBone(g, (t || b).row[i], v.px(X(i)), v.px(Y(r)), u * 1.2, t ? 0.8 : 1);
+    }
+    if (t) for (let i = 0; i < SLOTS; i++) candle(v, MARKS + i * 0.95, Y(r), i < t.right ? 2 : i < t.right + t.near ? 1 : 0, now + i);
+    if (mine) {
+      drawKey(g, v.px(KEY + 0.6), v.px(Y(r)), u, b.at === SLOTS ? FLAME : '#6d6280', b.at === SLOTS ? Math.sin(now * 6) * 0.12 : 0);
+      if (b.at < SLOTS) for (const way of [-1, 1]) arrow(g, v.px(X(b.at)), v.px(Y(r) + way * (0.86 + (v.calm ? 0 : 0.05 * Math.sin(now * 6)))), u * 0.2, way);
+    }
+  }
+  // What the candles mean, said once for good at the foot.
+  g.font = `italic ${0.62 * u}px Fell`;
+  g.textAlign = 'left';
+  g.textBaseline = 'middle';
+  g.fillStyle = '#a79fb0';
+  candle(v, 1.2, 15.15, 2, now); g.fillText('right bone, right place', v.px(1.7), v.px(15.15));
+  candle(v, 9, 15.15, 1, now); g.fillText('right bone, wrong place', v.px(9.5), v.px(15.15));
+}
+
+function socket(v, x, y, color) {
+  const { g, u } = v;
+  g.fillStyle = '#0b080d';
+  g.strokeStyle = color;
+  g.lineWidth = u * 0.07;
+  g.beginPath(); g.arc(v.px(x), v.px(y), u * 0.62, 0, 6.2832); g.fill(); g.stroke();
+}
+function arrow(g, x, y, r, way) { g.fillStyle = FLAME; g.beginPath(); g.moveTo(x, y + way * r); g.lineTo(x - r, y - way * r * 0.4); g.lineTo(x + r, y - way * r * 0.4); g.fill(); }
+function candle(v, x, y, lit, now) {
+  const { g, u } = v, cx = v.px(x), cy = v.px(y);
+  g.fillStyle = lit ? '#efe7d2' : '#39323f';
+  g.fillRect(cx - u * 0.11, cy, u * 0.22, u * 0.36);
+  if (!lit) return;
+  g.fillStyle = lit === 2 ? 'rgba(242,165,65,.3)' : 'rgba(127,180,201,.22)'; dot(g, cx, cy - u * 0.18, u * 0.36);
+  g.fillStyle = lit === 2 ? FLAME : PALE; dot(g, cx, cy - u * 0.18, u * 0.11, u * (0.2 + 0.03 * Math.sin(now * 11)));
+}
+function drawKey(g, x, y, u, color, turn) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(turn);
+  g.scale(u, u);
+  g.strokeStyle = g.fillStyle = color;
+  g.lineWidth = 0.13;
+  g.beginPath(); g.arc(-0.38, 0, 0.23, 0, 6.2832); g.stroke();
+  g.fillRect(-0.16, -0.06, 0.78, 0.12); g.fillRect(0.3, 0, 0.1, 0.26); g.fillRect(0.5, 0, 0.1, 0.2);
+  g.restore();
+}

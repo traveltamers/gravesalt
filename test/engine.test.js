@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { fallIn, mark, FLOOR } from '../src/below.js';
 import { newRun, tick, takeCharm, unlock, keepVigil, at, waysOut, ammoMax, grainsPerShot, packSize, fearMax, DARKNESS, DT, feastAfter, lanterns } from '../src/engine.js';
 import { N, W, H, NEXT, START, UP, RIGHT, LEFT, cell, flood } from '../src/maze.js';
 import { choose } from '../src/ghosts.js';
@@ -807,4 +808,95 @@ test('a key held since before the night does not start it, but one pressed early
   tick(t, tap);
   for (let i = 0; i < 40; i++) tick(t, STILL);
   assert.equal(t.phase, 'play');
+});
+
+// Falls straight into a room and waits for the ground to stop moving.
+const fallen = (kind, seed = 3, night = 4) => {
+  const s = newRun(seed);
+  Object.assign(s, { night, phase: 'play' });
+  fallIn(s, kind, []);
+  for (let i = 0; i < 60; i++) tick(s, STILL);
+  return s;
+};
+const until = (s, input, done, secs = 10) => { const ev = []; for (let i = 0; i < secs * 60 && !done(); i++) ev.push(...tick(s, typeof input === 'function' ? input(i) : input)); return ev; };
+
+test('a sinkhole opens near you on some nights, never with a boss, and closes if you leave it', () => {
+  let seen = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const s = newRun(seed);
+    while (s.night < 6) { if (s.night === 5) assert.ok(!s.pitDue); if (s.pitDue) seen++; if (s.pitDue) s.pits = 1; s.phase = 'charm'; takeCharm(s, null); }
+    assert.equal(s.pits, 1); // everyone meets one by the fourth night
+  }
+  assert.ok(seen < 100, `${seen}`);
+  const s = newRun(2);
+  Object.assign(s, { phase: 'play', pitDue: true, left: Math.floor(s.total * 0.7), relicDue: 0, hunters: [], graves: [], dreads: [], drift: 999 });
+  s.player.safe = 99;
+  assert.equal(has(tick(s, STILL), 'pit').length, 1);
+  const far = flood(s.wall, s.player.c)[s.pit.c];
+  assert.ok(far >= 3 && far <= 9, `${far}`);
+  s.grain.fill(0);
+  assert.equal(has(until(s, { dir: s.player.dir === LEFT ? LEFT : s.player.dir, fire: false }, () => !s.pit, 21), 'pitShut').length + (s.below ? 1 : 0), 1);
+});
+
+test('the yard holds still while you are below, and you climb out safe where you fell', () => {
+  const s = newRun(3);
+  Object.assign(s, { night: 4, phase: 'play' });
+  s.hunters = [hunter('hound', cell(1, 1))];
+  fallIn(s, 'lock', []);
+  const yard = () => JSON.stringify([s.hunters, s.dreads, s.grain, s.left, s.time, s.player.c, s.hp]), before = yard();
+  until(s, (i) => ({ dir: i % 4 ? -1 : i % 16 / 4, fire: i % 50 === 0 }), () => !s.below, 120);
+  assert.equal(s.below, null);
+  assert.equal(yard(), before);
+  assert.deepEqual([s.phase, s.player.safe], ['ready', 2.5]);
+});
+
+test('the ranks wait for you, march, fall to your shots, and pay a charm when the last is gone', () => {
+  const s = fallen('ranks'), b = s.below, was = JSON.stringify(b.foes);
+  for (let i = 0; i < 300; i++) tick(s, STILL);
+  assert.equal(JSON.stringify(b.foes), was);
+  b.foes = [{ x: b.x, y: 8, col: 0, type: 'hound', worth: 1 }];
+  b.drip = 99;
+  const score = s.score, ev = until(s, (i) => ({ dir: -1, fire: i > 2 }), () => !s.below);
+  assert.equal(has(ev, 'knock').length, 1);
+  assert.ok(s.score > score);
+  assert.deepEqual(has(ev, 'climb').map((e) => e.won), [true]);
+  assert.equal(s.picks, 2);
+});
+
+test('in the ranks one bone takes your hat, the next sends you up, and neither takes a life', () => {
+  const s = fallen('ranks'), b = s.below, hp = s.hp;
+  b.wait = false;
+  b.beat = b.drip = 99;
+  const hit = () => { b.drops = [{ x: b.x, y: FLOOR - 0.5 }]; return until(s, STILL, () => !b.drops.length || b.over, 1); };
+  assert.equal(has(hit(), 'struck')[0].out, false);
+  assert.equal(b.hat, false);
+  b.dazed = 0;
+  assert.equal(has(hit(), 'struck')[0].out, true);
+  until(s, STILL, () => !s.below);
+  assert.deepEqual([s.hp, s.picks || 1, s.phase], [hp, 1, 'ready']);
+});
+
+test('the bone lock marks a try like a fair judge', () => {
+  assert.deepEqual(mark([0, 1, 2, 3], [0, 1, 2, 3]), { right: 4, near: 0 });
+  assert.deepEqual(mark([0, 1, 2, 3], [3, 2, 1, 0]), { right: 0, near: 4 });
+  assert.deepEqual(mark([0, 1, 2, 3], [0, 2, 4, 5]), { right: 1, near: 1 });
+  assert.deepEqual(mark([0, 1, 2, 3], [0, 0, 0, 0]), { right: 1, near: 0 });
+  assert.deepEqual(mark([0, 1, 2, 3], [1, 1, 4, 4]), { right: 1, near: 0 });
+  assert.deepEqual(mark([0, 1, 2, 3], [4, 0, 0, 5]), { right: 0, near: 1 });
+});
+
+test('the bone lock opens for the right four, and after seven wrong tries shows you out', () => {
+  const tap = (s, input) => { tick(s, input); tick(s, STILL); };
+  const turn = (s) => { while (s.below.at < 4) tap(s, { dir: -1, fire: true }); tap(s, { dir: -1, fire: true }); };
+  const good = fallen('lock');
+  assert.equal(new Set(good.below.code).size, 4);
+  for (let i = 0; i < 4; i++) { while (good.below.row[i] !== good.below.code[i]) tap(good, { dir: UP, fire: false }); tap(good, { dir: RIGHT, fire: false }); }
+  tap(good, { dir: -1, fire: true });
+  assert.equal(good.below.over.won, true);
+  until(good, STILL, () => !good.below);
+  assert.equal(good.picks, 2);
+  const bad = fallen('lock');
+  bad.below.code = [5, 4, 3, 2];
+  for (let i = 0; i < 7; i++) { assert.equal(bad.below.over, null); turn(bad); }
+  assert.deepEqual(bad.below.over, { won: false });
 });

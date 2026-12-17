@@ -5,10 +5,11 @@ import assert from 'node:assert/strict';
 import { Tab } from './browser.js';
 import { Bot, chooseCharm } from '../src/bot.js';
 import { waysOut } from '../src/engine.js';
+import { fallIn } from '../src/below.js';
 import { W } from '../src/maze.js';
 
 const ARROWS = ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'];
-const quiet = (s) => Object.assign(s, { hunters: [], dreads: [], graves: [], shots: [], boss: null, drift: 999, relicDue: 0, fear: 0 });
+const quiet = (s) => Object.assign(s, { hunters: [], dreads: [], graves: [], pit: null, pitDue: false, shots: [], boss: null, drift: 999, relicDue: 0, fear: 0 });
 // The night waits until you press a way to go.
 const setOff = (t) => {
   t.run(0.5);
@@ -334,7 +335,7 @@ test('a bot plays the page through forty nights without one bad frame', async ()
     });
     if (held >= 0) t.up(ARROWS[held]);
     for (let i = 0; i < 40 && ['ready', 'dying', 'clear'].includes(s.phase); i++) { if (s.phase === 'ready') setOff(t); else t.run(0.1); } // the bot may have beaten the night itself
-    if (s.phase === 'play' && !s.feast) { pickClean(t); t.run(4); }
+    if (s.phase === 'play' && !s.feast) { s.below = null; pickClean(t); t.run(4); }
     allSouls(t, () => { if (s.phase === 'play' && bot.look(s).fire) t.press('Space'); });
     if (s.phase === 'won') { t.run(1); t.click('Stay for night'); }
     assert.equal(s.phase, 'charm', `night ${night}`);
@@ -435,5 +436,57 @@ test('the name of a charm glows when it helps you, and then stops', async () => 
   s.player.safe = 9;
   t.run(1.5);
   assert.ok(!name().classList.contains('lit'));
+  clean(t);
+});
+
+test('a bot plays both rooms on the page, they say what to do, and a closed tab keeps your place', async () => {
+  for (const kind of ['ranks', 'lock']) {
+    const t = await start(), s = t.game.s, bot = new Bot('expert', 2);
+    quiet(s);
+    fallIn(s, kind, []);
+    t.run(0.9);
+    assert.match(t.ids.whisper.textContent, kind === 'ranks' ? /Let none of them reach you/ : /then turns the key/);
+    const open = waysOut(s)[0];
+    const play = (u) => { let held = -1, space = false; u.run(150, () => {
+      const y = u.game.s;
+      const { dir, fire } = y.below && !y.below.over ? bot.look(y) : { dir: -1, fire: false };
+      if (dir !== held) { if (held >= 0) u.up(ARROWS[held]); if (dir >= 0) u.down(ARROWS[dir]); held = dir; }
+      if (fire !== space) { if (fire) u.down('Space'); else u.up('Space'); space = fire; }
+    }); };
+    t.down('ArrowLeft'); t.run(0.1); t.up('ArrowLeft');
+    assert.match(t.ids.quota.textContent, kind === 'ranks' ? /^32 standing$/ : /^7 tries left$/);
+    t.fire('pagehide');
+    const again = await new Tab({ store: t.store }).boot();
+    again.run(0.3);
+    again.press('Enter');
+    again.run(0.5);
+    assert.equal(again.game.s.below.kind, kind);
+    play(again);
+    assert.equal(again.game.s.below, null);
+    assert.equal(again.game.s.phase, 'ready');
+    assert.ok(open >= 0);
+    clean(t, again);
+  }
+});
+
+test('in the ranks a finger drags the keeper and fires; in the lock one stroke is one step', async () => {
+  const t = await start(), s = t.game.s;
+  quiet(s);
+  fallIn(s, 'ranks', []);
+  t.run(0.9);
+  const x = s.below.x;
+  t.ptr('pointerdown', 1, 200, 300);
+  t.run(0.05);
+  for (let i = 1; i <= 10; i++) { t.ptr('pointermove', 1, 200 + 5 * i, 300); t.run(0.02); }
+  assert.ok(s.below.x > x + 1 && s.below.shots.length > 0);
+  t.ptr('pointerup', 1, 250, 300);
+  s.below = null;
+  fallIn(s, 'lock', []);
+  t.run(0.9);
+  t.ptr('pointerdown', 1, 200, 300);
+  for (let i = 1; i <= 12; i++) { t.ptr('pointermove', 1, 200 + 10 * i, 300); t.run(0.02); }
+  t.ptr('pointerup', 1, 320, 300);
+  t.run(0.3);
+  assert.equal(s.below.at, 1);
   clean(t);
 });

@@ -1,6 +1,7 @@
 // Players for measuring balance, and for the title screen. They react late and aim badly on purpose.
 import { NEXT, N, DX, DY, xOf, yOf, flood } from './maze.js';
 import { at, tick, takeCharm, waysOut } from './engine.js';
+import { FLOOR, SLOTS, BONES, mark } from './below.js';
 import { rand } from './rng.js';
 
 // react: seconds between looks. dread: how wide a berth it gives. slip: how often it presses nothing useful.
@@ -74,6 +75,7 @@ export class Bot {
 
   look(s) {
     if (s.phase === 'ready') return { dir: s.clock > 0 ? -1 : waysOut(s)[0], fire: false };
+    if (s.below) return s.below.kind === 'ranks' ? this.shootRanks(s.below) : this.pickLock(s.below);
     this.wait -= 1 / 60;
     if (this.wait > 0 || s.phase !== 'play') return this.input;
     const { k, dice } = this;
@@ -89,7 +91,32 @@ export class Bot {
     this.input = { dir, fire };
     return this.input;
   }
+
+  // Step out from under falling bones, otherwise get beneath the nearest of the dead and fire.
+  shootRanks(b) {
+    if ((this.wait -= 1 / 60) > 0) return this.input;
+    this.wait = this.k.react * 0.6;
+    const bone = b.drops.filter((d) => d.y < FLOOR && d.y > FLOOR - 4.5 && Math.abs(d.x - b.x) < 0.75).sort((p, q) => q.y - p.y)[0];
+    const mark = b.foes.slice().sort((p, q) => Math.abs(p.x - b.x) - 0.4 * p.y - Math.abs(q.x - b.x) + 0.4 * q.y)[0];
+    const lead = mark ? mark.x + b.dir * 0.4 - b.x : 0;
+    let dir = Math.abs(lead) < 0.3 ? -1 : lead > 0 ? 1 : 3;
+    if (bone && rand(this.dice) > this.k.slip) dir = (bone.x > b.x && b.x > 1.2) || b.x > 14.8 ? 3 : 1;
+    return (this.input = { dir, fire: b.wait ? b.was !== null && !b.held : true });
+  }
+
+  // The first answer that fits every mark so far, put in one press at a time.
+  pickLock(b) {
+    if ((this.wait -= 1 / 60) > 0) return { dir: -1, fire: false };
+    this.wait = 0.12;
+    const want = LOCKS.find((c) => b.tries.every((t) => { const m = mark(c, t.row); return m.right === t.right && m.near === t.near; }));
+    if (b.at < SLOTS && b.row[b.at] !== want[b.at]) return { dir: 0, fire: false };
+    return { dir: -1, fire: true };
+  }
 }
+
+// Every lock there could be, for the bot to rule out.
+const LOCKS = [];
+(function fill(row) { if (row.length === SLOTS) LOCKS.push(row); else for (let b = 0; b < BONES; b++) if (!row.includes(b)) fill([...row, b]); })([]);
 
 export function chooseCharm(s, skill, dice) {
   if (!s.offer.length) return null;

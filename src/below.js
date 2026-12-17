@@ -1,0 +1,203 @@
+// What is under the yard. Now and then the ground gives way, and whoever steps in plays an older game
+// for a prize. The yard holds still until they climb out. Losing costs nothing.
+import { UP, RIGHT, DOWN, LEFT, xOf, yOf, flood } from './maze.js';
+import { rand, randInt, pick, shuffle } from './rng.js';
+import { DT, at, worth, holdStill, ammoMax, bossFor } from './engine.js';
+
+export const ROOMS = {
+  ranks: { name: 'The Ranks', rule: 'Left and right to move, fire to shoot. Let none of them reach you.' },
+  lock:  { name: 'The Bone Lock', rule: 'Up and down change a bone. Fire moves on, then turns the key.' },
+};
+export const FLOOR = 15.8;       // where the keeper stands in the ranks
+export const BONES = 6, SLOTS = 4, TRIES = 7;
+export const FALL = 0.6;         // seconds of falling before the room is there
+const REACH = 14.6;              // the dead have you when they come this low
+const COLS = 8, ROWS = 4;
+
+// ---------------------------------------------------------------- the hole
+
+// Settled at dusk: whether tonight has a sinkhole. By the fourth night there has always been one.
+export const pitTonight = (s) => s.night > 1 && !bossFor(s.night) && (rand(s) < 0.4 || (s.night >= 3 && !s.pits));
+
+export function tendPit(s, ev) {
+  if (!s.pit) {
+    if (!s.pitDue || s.left > s.total * 0.75 || s.left < 12) return;
+    const far = flood(s.wall, s.player.c), spots = [...far.keys()].filter((c) => far[c] >= 4 && far[c] <= 8 && s.grain[c] !== 2 && xOf(c) > 0 && xOf(c) < 16);
+    if (!spots.length) return;
+    s.pitDue = false;
+    s.pits = (s.pits || 0) + 1;
+    s.pit = { c: pick(s, spots), t: 20, age: 0, kind: Object.keys(ROOMS)[(Math.abs(s.seed) + s.pits) % 2] };
+    ev.push({ type: 'pit', c: s.pit.c });
+    return;
+  }
+  const p = s.pit, [x, y] = at(s.player);
+  p.age += DT;
+  if ((p.t -= DT) <= 0) { s.pit = null; ev.push({ type: 'pitShut', c: p.c }); return; }
+  if (p.age > 0.7 && Math.hypot(x - xOf(p.c), y - yOf(p.c)) < 0.4) fallIn(s, p.kind, ev);
+}
+
+export function fallIn(s, kind, ev) {
+  s.pit = null;
+  s.shots = [];
+  s.below = { kind, age: -FALL, wait: true, over: null, clock: 0, held: true, was: null, ...(kind === 'ranks' ? newRanks(s) : newLock(s)) };
+  ev.push({ type: 'fall', kind });
+}
+
+// One sixtieth of a second underground.
+export function below(s, input, ev) {
+  const b = s.below, was = b.age;
+  b.age += DT;
+  if (b.age < 0) return;
+  if (was < 0) ev.push({ type: 'land', kind: b.kind });
+  if (b.over) { if ((b.clock -= DT) <= 0) climb(s, ev); return; }
+  const press = presses(b, input);
+  if (b.wait) { // nothing down here moves until you do
+    if (press.dir < 0 && !press.fire) return;
+    b.wait = false;
+    ev.push({ type: 'go' });
+  }
+  if (b.kind === 'ranks') ranks(s, b, input, ev); else lock(s, b, press, ev);
+}
+
+// Turns held keys into presses: one at once, then repeats.
+function presses(b, { dir, fire }) {
+  b.was ??= dir;
+  let step = -1;
+  if (dir !== b.was) { step = dir; b.rep = 0.32; } else if (dir >= 0 && !b.wait && (b.rep -= DT) <= 0) { step = dir; b.rep = 0.13; }
+  b.was = dir;
+  const shot = fire && !b.held;
+  b.held = fire;
+  return { dir: step, fire: shot };
+}
+
+function finish(b, won, ev, wait = 1.8) {
+  b.over = { won };
+  b.clock = wait;
+  ev.push({ type: 'roomOver', kind: b.kind, won });
+}
+
+function climb(s, ev) {
+  const { kind, over } = s.below;
+  s.below = null;
+  if (over.won) {
+    s.picks = (s.picks || 1) + 1;
+    s.ammo = Math.max(s.ammo, ammoMax(s));
+  }
+  holdStill(s);
+  s.player.safe = 2.5;
+  ev.push({ type: 'climb', kind, won: over.won });
+}
+
+// ---------------------------------------------------------------- the ranks
+
+const DEAD = ['watcher', 'shade', 'gnawer', 'hound'];
+
+function newRanks() {
+  const foes = [], stones = [];
+  for (let r = 0; r < ROWS; r++) for (let i = 0; i < COLS; i++) foes.push({ x: 2 + i * 1.45, y: 3 + r * 1.35, col: i, type: DEAD[r], worth: ROWS - r });
+  for (const x of [2.6, 6.2, 9.8, 13.4]) for (const dx of [-0.6, 0, 0.6]) stones.push({ x: x + dx, y: 13.6, hp: 4 });
+  return { x: 8, hat: true, dazed: 0, dir: 1, beat: 0.6, step: 0, cool: 0, drip: 1.6, foes, stones, shots: [], drops: [], coach: null, coachIn: 9 };
+}
+
+const close = (a, b, r) => Math.abs(a.x - b.x) < r && Math.abs(a.y - b.y) < r;
+
+function ranks(s, b, input, ev) {
+  const hard = Math.min(s.night, 12), run = (input.dir === RIGHT) - (input.dir === LEFT);
+  const x = Math.min(15.4, Math.max(0.6, b.x + run * 7.5 * DT + (input.slide || 0)));
+  b.dazed -= DT;
+  b.moving = x !== b.x;
+  b.x = x;
+  if ((b.cool -= DT) <= 0 && input.fire && b.shots.length < 2) {
+    b.cool = 0.3;
+    b.shots.push({ x: b.x, y: FLOOR - 0.7 });
+    ev.push({ type: 'sling', x: b.x, y: FLOOR - 0.7 });
+  }
+
+  // They step together, faster as they thin out, and come lower at each side.
+  if ((b.beat -= DT) <= 0) {
+    const xs = b.foes.map((f) => f.x), turn = b.dir > 0 ? Math.max(...xs) > 14.9 : Math.min(...xs) < 1.1;
+    for (const f of b.foes) if (turn) f.y += 0.55; else f.x += 0.42 * b.dir;
+    if (turn) b.dir *= -1;
+    b.beat = (0.07 + 0.55 * (b.foes.length / (COLS * ROWS))) * (1 - 0.025 * hard);
+    ev.push({ type: 'march', n: b.step++ });
+  }
+  if ((b.drip -= DT) <= 0 && b.foes.length) { // the lowest of a column lets go of a bone, half the time the one above you
+    const cols = [...new Set(b.foes.map((f) => f.col))], low = (c) => b.foes.filter((f) => f.col === c).at(-1);
+    const from = rand(s) < 0.5 ? cols.map(low).sort((p, q) => Math.abs(p.x - b.x) - Math.abs(q.x - b.x))[0] : low(pick(s, cols));
+    if (b.drops.length < 4) b.drops.push({ x: from.x, y: from.y + 0.5 });
+    b.drip = (0.55 + rand(s) * 0.9) * (1 - 0.035 * hard);
+  }
+  if (b.coach) { if ((b.coach.x += b.coach.v * DT) < -2 || b.coach.x > 18) b.coach = null; }
+  else if ((b.coachIn -= DT) <= 0) { const v = rand(s) < 0.5 ? 4 : -4; b.coach = { x: v > 0 ? -1.5 : 17.5, y: 1.2, v }; b.coachIn = 12; ev.push({ type: 'coach' }); }
+
+  for (const shot of b.shots) {
+    shot.y -= 17 * DT;
+    const foe = b.foes.find((f) => close(f, shot, 0.55)), stone = b.stones.find((k) => close(k, shot, 0.33)), drop = b.drops.find((d) => close(d, shot, 0.3));
+    if (foe) { b.foes.splice(b.foes.indexOf(foe), 1); gain(s, 10 * foe.worth * s.night, foe, ev, foe.type); }
+    else if (b.coach && Math.abs(b.coach.x - shot.x) < 1.1 && Math.abs(b.coach.y - shot.y) < 0.6) { gain(s, 150 * s.night, b.coach, ev, 'coach'); b.coach = null; }
+    else if (stone) chip(b, stone, ev);
+    else if (drop) drop.y = 99;
+    else continue;
+    shot.y = -9;
+  }
+  for (const d of b.drops) {
+    d.y += (5.5 + 0.12 * hard) * DT;
+    const stone = b.stones.find((k) => close(k, d, 0.33));
+    if (stone) { chip(b, stone, ev); d.y = 99; }
+    else if (b.dazed <= 0 && Math.abs(d.x - b.x) < 0.38 && Math.abs(d.y - FLOOR) < 0.45) { // the first knocks your hat off, the second finishes it
+      d.y = 99;
+      ev.push({ type: 'struck', x: b.x, y: FLOOR, out: !b.hat });
+      if (!b.hat) { finish(b, false, ev); return; }
+      b.hat = false;
+      b.dazed = 1.5;
+    }
+  }
+  b.shots = b.shots.filter((k) => k.y > 0);
+  b.drops = b.drops.filter((d) => d.y < FLOOR + 1);
+  b.stones = b.stones.filter((k) => k.hp > 0 && !b.foes.some((f) => close(f, k, 0.7)));
+  if (!b.foes.length) finish(b, true, ev);
+  else if (b.foes.some((f) => f.y > REACH)) finish(b, false, ev);
+}
+
+function chip(b, stone, ev) { stone.hp--; ev.push({ type: 'stone', x: stone.x, y: stone.y }); }
+
+function gain(s, points, { x, y }, ev, what) {
+  points = worth(s, points);
+  s.score += points;
+  ev.push({ type: 'knock', x, y, points, what });
+}
+
+// ---------------------------------------------------------------- the bone lock
+
+// Four bones of six, no two alike. Each try is marked: a flame for a bone in its place, a pale one
+// for a bone that belongs somewhere else.
+function newLock(s) {
+  return { code: shuffle(s, [...Array(BONES).keys()]).slice(0, SLOTS), row: [...Array(SLOTS).keys()], at: 0, tries: [] };
+}
+
+export function mark(code, row) {
+  const right = row.filter((b, i) => b === code[i]).length;
+  const shared = code.filter((b) => row.includes(b)).length;
+  return { right, near: shared - right };
+}
+
+function lock(s, b, press, ev) {
+  if (press.dir === LEFT || press.dir === RIGHT) {
+    const to = Math.min(SLOTS, Math.max(0, b.at + (press.dir === RIGHT ? 1 : -1)));
+    if (to !== b.at) { b.at = to; ev.push({ type: 'slot' }); }
+  } else if ((press.dir === UP || press.dir === DOWN) && b.at < SLOTS) {
+    b.row[b.at] = (b.row[b.at] + (press.dir === UP ? 1 : BONES - 1)) % BONES;
+    ev.push({ type: 'bone', n: b.row[b.at] });
+  }
+  if (!press.fire) return;
+  if (b.at < SLOTS) { b.at++; ev.push({ type: 'slot' }); return; }
+  const m = mark(b.code, b.row);
+  b.tries.push({ row: b.row.slice(), ...m });
+  b.at = 0;
+  ev.push({ type: 'turn', ...m, n: b.tries.length });
+  if (m.right === SLOTS) {
+    const points = worth(s, 100 * s.night * (TRIES + 1 - b.tries.length));
+    s.score += points;
+    finish(b, true, ev, 2.2);
+  } else if (b.tries.length >= TRIES) finish(b, false, ev, 3.4);
+}
