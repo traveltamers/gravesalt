@@ -182,6 +182,7 @@ export class View {
   drawGrain(s, now) {
     const { g, u } = this;
     const few = s.left <= 6 && !s.boss; // the last few grains call out, so nobody has to hunt for them
+    if (s.last >= 0 && s.grain[s.last]) this.glow(this.px(xOf(s.last)), this.px(yOf(s.last)), u * (2.6 + 0.7 * Math.sin(now * 4)), 'rgba(255,243,207,.75)');
     for (let c = 0; c < N; c++) {
       if (few && (s.grain[c] === 1 || s.grain[c] > 2)) this.glow(this.px(xOf(c)), this.px(yOf(c)), u * (0.8 + 0.25 * Math.sin(now * 6)), 'rgba(255,248,230,.6)');
       if (s.grain[c] === 2) { this.drawCandle(this.px(xOf(c)), this.px(yOf(c)), now + c); continue; }
@@ -496,6 +497,8 @@ const REACT = {
     this.burst(e.x, e.y, 40, '#ffe9a8', 7);
     this.say(e.points.toLocaleString('en'), e.x, e.y, 0.95, '#ffe9a8');
   },
+  last(e) { for (const r of [1.2, 2.4, 4]) this.ring(xOf(e.c), yOf(e.c), r, '#fff8e6'); this.say('the last grain', xOf(e.c), yOf(e.c) - 0.9, 0.6, '#fff8e6'); },
+  bang(e) { const x = xOf(e.c), y = yOf(e.c); this.flash(x, y, 24, 1.6); for (const r of [3, 7, 12]) this.ring(x, y, r, '#fff3cf'); this.burst(x, y, 140, '#fff3cf', 14, 1.6); this.jolt(0.8); },
   relicOut(e) { this.ring(xOf(e.c), yOf(e.c), 2, '#ffe9a8'); },
   relicGone(e) { this.burst(e.x, e.y, 10, '#8a8468', 2); },
   stir(e) { this.burst(xOf(e.c), yOf(e.c), 8, '#5b6b54', 1.6); },

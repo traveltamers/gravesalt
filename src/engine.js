@@ -73,6 +73,8 @@ function startNight(s) {
   s.time = 0;
   s.hurtTonight = false;
   s.late = false;
+  s.gift = {}; // what woken relics are doing, and for how many seconds more
+  s.last = -1; // where the last grain is, once there is only one
   const murk = s.dark >= 2; // fog on most nights
   s.fog = s.night === 4 || (s.night > (murk ? 1 : 5) && !bossFor(s.night) && rand(s) < (murk ? 0.6 : 0.35));
   s.sweep = 0;
@@ -151,7 +153,7 @@ function movePlayer(s, input, ev) {
   if (input.dir >= 0) p.want = input.dir;
   if (p.p > 0 && p.want === (p.dir + 2) % 4) { p.c = NEXT[p.c][p.dir]; p.dir = p.want; p.p = 1 - p.p; } // turn on your heel
   const from = p.c;
-  run(s, p, (5.9 + 0.65 * count(s, 'boots')) * DT, (a) => {
+  run(s, p, (5.9 + 0.65 * count(s, 'boots') + (given(s, 'swift') ? 1.5 : 0)) * DT, (a) => {
     for (const d of [a.want, a.dir]) if (openCell(s, NEXT[a.c][d])) return d;
     return -1;
   });
@@ -372,7 +374,7 @@ function leap(s, b, x, y, ev) {
 function reward(s, base, x, y, ev, extra) {
   s.chain++;
   s.vigil = vigilMax(s);
-  const mult = multOf(s), points = worth(s, base * mult);
+  const mult = multOf(s), points = worth(s, base * mult * (given(s, 'double') ? 2 : 1));
   s.bestMult = Math.max(s.bestMult, mult);
   s.score += points;
   s.banished++;
@@ -599,6 +601,19 @@ function gatherSouls(s, ev) {
   s.souls = s.souls.filter((o) => o.t > 0);
 }
 
+const given = (s, gift) => s.gift?.[gift] > 0;
+const TILL_DAWN = 9999;
+function wake(s, what, ev) {
+  s.gift ??= {};
+  if (what === 'fill') s.ammo = Math.max(s.ammo, ammoMax(s));
+  else if (what === 'great') s.packed = packSize(s);
+  else if (what === 'strange') s.strange = { kind: pick(s, Object.keys(SALTS)), n: 10 };
+  else if (what === 'streak') { s.chain = Math.max(s.chain + 12, 12); s.vigil = vigilMax(s) + 3; }
+  else if (what === 'toll') burstAll(s, ev);
+  else if (what === 'safe') s.player.safe = Math.max(s.player.safe, 8);
+  else s.gift[what] = { freeze: 5, hide: 12 }[what] || TILL_DAWN;
+}
+
 function chooseRelic(s) {
   const known = Object.keys(RELICS).filter((id) => RELICS[id].from <= s.night + 1);
   const missing = known.filter((id) => s.wanted?.includes(id));
@@ -623,17 +638,19 @@ function tendRelic(s, ev) {
   });
   const [x, y] = at(r), [px, py] = at(s.player);
   if (near(x, y, px, py, 0.75)) {
+    const wakes = s.wanted?.includes(r.id) ? null : RELICS[r.id].wakes;
     const points = worth(s, 600 * s.night);
     s.score += points;
     s.relics.push(r.id);
     s.relic = null;
-    ev.push({ type: 'relic', id: r.id, x, y, points });
+    ev.push({ type: 'relic', id: r.id, x, y, points, wakes });
+    if (wakes) wake(s, wakes, ev);
     if (count(s, 'toll')) { ev.push({ type: 'toll' }); burstAll(s, ev); }
   } else if ((r.t -= DT) <= 0) { s.relic = null; ev.push({ type: 'relicGone', x, y }); }
 }
 
 export function lanterns(s) {
-  const n = count(s, 'lantern'), [px, py] = at(s.player);
+  const n = count(s, 'lantern') + (given(s, 'lamp') ? 1 : 0), [px, py] = at(s.player);
   return Array.from({ length: n }, (_, i) => {
     const a = s.time * 4.2 + (i * 6.283) / n;
     return [px + Math.cos(a) * 1.5, py + Math.sin(a) * 1.5];
@@ -706,10 +723,13 @@ export function tick(s, input) {
   movePlayer(s, input, ev);
   fire(s, input, ev);
   moveShots(s, ev);
-  moveHunters(s, ev);
-  moveDreads(s);
-  moveBoss(s, ev);
-  if (count(s, 'lantern')) burnLanterns(s, ev);
+  for (const g in s.gift) s.gift[g] -= DT;
+  if (!given(s, 'freeze')) {
+    moveHunters(s, ev);
+    moveDreads(s);
+    moveBoss(s, ev);
+  }
+  if (count(s, 'lantern') || given(s, 'lamp')) burnLanterns(s, ev);
   touch(s, ev);
   if (s.phase !== 'play') return ev;
   gatherSouls(s, ev);
@@ -721,8 +741,19 @@ export function tick(s, input) {
   if (s.vigil > 0 && (s.vigil -= DT) <= 0) { s.vigil = 0; s.chain = 0; ev.push({ type: 'vigilOver' }); }
   if (s.extras < EXTRA.length && s.score >= worth(s, EXTRA[s.extras])) { s.extras++; s.hp++; ev.push({ type: 'extra' }); }
   if (s.sweep > 0 && (s.sweep -= DT) <= 0) s.left = 0;
-  if (s.left <= 0 && !s.boss) endNight(s, ev);
+  if (s.left === 1 && !s.boss && !(s.last >= 0)) { s.last = s.grain.findIndex(isSalt); ev.push({ type: 'last', c: s.last }); }
+  if (s.left <= 0 && !s.boss) {
+    if (s.last >= 0) bang(s, ev);
+    endNight(s, ev);
+  }
   return ev;
+}
+
+// The last grain takes everything with it, except whoever has your hat: that has to be won.
+function bang(s, ev) {
+  for (const g of [...s.hunters, ...s.dreads]) g.hat = null;
+  ev.push({ type: 'bang', c: s.last });
+  burstAll(s, ev);
 }
 
 // A corner candle left unlit is worth something at dawn, so lighting one is a choice.

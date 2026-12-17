@@ -98,6 +98,7 @@ function beat(i, at) {
     if (i % 4 === 0) tone(98, { at, len: 0.14, vol: 0.12, type: 'triangle', to: 70 });
     return;
   }
+  if (mood.hush) { if (i % 8 === 0) { tone(58, { at, len: 0.2, vol: 0.26, to: 38 }); tone(50, { at: at + 0.2, len: 0.22, vol: 0.18, to: 34 }); } return; } // one grain left: nothing but a heartbeat
   if (i % 2 === 0) tone(note(BASS[(i / 2) % 8]) / (mood.boss ? 4 : 2), { at, len: 0.17, vol: 0.11, type: 'triangle' });
   if (i % 4 === 0) tone(72, { at, len: 0.1, vol: 0.16, to: 38 });
   if (i % 4 === 2) hiss({ at, len: 0.04, vol: 0.022, freq: 6500 });
@@ -134,6 +135,8 @@ const VOICE = {
   fearOver: () => tone(330, { len: 0.3, vol: 0.06, type: 'triangle', to: 165 }),
   rise: () => tone(92, { len: 0.5, vol: 0.07, type: 'triangle', to: 139 }),
   spot: () => { tone(740, { len: 0.09, vol: 0.09, type: 'square' }); tone(988, { at: 0.08, len: 0.14, vol: 0.09, type: 'square' }); },
+  last: () => [15, 12, 8, 3].forEach((n, i) => bell(note(n), i * 0.16, 0.08, 2)),
+  bang: () => { hiss({ len: 0.9, vol: 0.6, freq: 900, q: 0.3, to: 70 }); tone(80, { len: 0.9, vol: 0.5, to: 24 }); [5, 8, 12, 17].forEach((n, i) => bell(note(n), 0.12 + i * 0.07, 0.12, 2)); },
   relicOut: () => [12, 10, 12, 14].forEach((n, i) => bell(note(n), i * 0.09, 0.05, 0.7)),
   relic: () => [5, 8, 10, 12, 15].forEach((n, i) => bell(note(n), i * 0.07, 0.12, 1.4)),
   toll: () => bell(98, 0.05, 0.4, 3),

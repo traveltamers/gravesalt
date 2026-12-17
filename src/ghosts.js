@@ -25,6 +25,7 @@ const CORNER = { hound: cell(15, 1), shade: cell(1, 1), gnawer: cell(1, 17), twi
 
 function aim(s, g) {
   const p = s.player, px = xOf(p.c), py = yOf(p.c);
+  if (s.last >= 0 && steps(p.c, s.last) > 5) return s.last; // they know which grain you need
   if (s.scatter) return CORNER[g.type];
   if (g.type === 'shade') return clampCell(px + 4 * DX[p.dir], py + 4 * DY[p.dir]);
   if (g.type === 'twin') return clampCell(2 * px - 8, 2 * py - 9); // the far side of you from the middle
@@ -46,14 +47,15 @@ export function sees(s, g) {
 }
 
 // Fog hides you as well as them: past this far they only wander.
-const hears = (s, g) => Math.abs(xOf(g.c) - xOf(s.player.c)) + Math.abs(yOf(g.c) - yOf(s.player.c)) <= 8;
+const steps = (a, b) => Math.abs(xOf(a) - xOf(b)) + Math.abs(yOf(a) - yOf(b));
+const hears = (s, g) => steps(g.c, s.player.c) <= 8;
 
 // At each junction a hunter takes the way that looks nearest its aim, and never doubles back.
 export function choose(s, g) {
   const back = (g.dir + 2) % 4;
   const ways = [0, 1, 2, 3].filter((d) => d !== back && NEXT[g.c][d] >= 0 && !s.wall[NEXT[g.c][d]]);
   if (!ways.length) return back;
-  if (s.fear > 0 || (s.fog && !(s.dark >= 2) && !hears(s, g))) return ways[randInt(s, ways.length)];
+  if (s.fear > 0 || s.gift?.hide > 0 || (s.fog && !(s.dark >= 2) && !hears(s, g))) return ways[randInt(s, ways.length)];
   const t = aim(s, g);
   let best = ways[0], near = Infinity;
   for (const d of ways) {

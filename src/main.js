@@ -1,7 +1,7 @@
 import { newRun, tick, takeCharm, unlock, keepVigil, bossFor, multOf, vigilMax, ammoMax, grainsPerShot, packSize, greatReady, unarmed, MAX_DARK, DARKNESS, SALTS, DT } from './engine.js';
 import { CHARMS, count } from './charms.js';
 import { GHOSTS } from './ghosts.js';
-import { RELICS } from './relics.js';
+import { RELICS, WAKES } from './relics.js';
 import { KEEPERS, shelfOf, hired, known } from './keepers.js';
 import { DEEDS, deckFor, tally, nextDeed } from './deeds.js';
 import { Bot, chooseCharm } from './bot.js';
@@ -70,7 +70,8 @@ function answer(ev, now) {
     if (e.type === 'packing') tell('packing', 'Your pouch is full. Spare salt packs into one great shot.');
     if (e.type === 'great') tell(s.who === 'keeper' ? 'great' : `great ${s.who}`, `Great shot ready. Fire at the dead to let it go. It ${KEEPERS[s.who].great}.`);
     if (e.type === 'relicOut') note(`A relic: ${RELICS[e.id].name}. Catch it before it goes.`);
-    if (e.type === 'relic') gain(e.id);
+    if (e.type === 'relic') gain(e.id, e.wakes);
+    if (e.type === 'last') tell('last', 'One grain left, and the dead know which. Take it and the whole yard goes up.');
     if (e.type === 'dawn') view.banner = { title: 'Dawn', sub: `+${fmt(e.bonus)}${e.unhurt ? ', never caught' : ''}${e.unlit ? `, ${e.unlit} candle${e.unlit > 1 ? 's' : ''} saved` : ''}` };
   }
   const won = tally(ev, s, keep);
@@ -96,14 +97,14 @@ function hatSeen() {
   note(`${g.boss ? GHOSTS[g.type].name : `That ${g.type || 'dread'}`} ended your last run and took your hat. Burst it to win the hat back.`);
 }
 const hiredTonight = () => [].concat(run.hired || []);
-function gain(id) {
+function gain(id, wakes) {
   const first = !keep.relics[id];
   keep.relics[id] = (keep.relics[id] || 0) + 1;
   const full = first && Object.keys(KEEPERS).find((who) => shelfOf(who).includes(id) && hired(who, keep.relics));
   if (first) { run.finds.push(id); s.wanted = s.wanted?.filter((w) => w !== id); }
   save(keep);
   if (full) { run.hired = hiredTonight().concat(full); note(`A full shelf! ${KEEPERS[full].name} will keep the yard for you.`); }
-  else note(first ? `${RELICS[id].name} is yours to keep.` : `Another ${RELICS[id].name}.`);
+  else note(first ? `${RELICS[id].name} is yours to keep.` : wakes ? `The ${RELICS[id].name} wakes. ${WAKES[wakes]}.` : `Another ${RELICS[id].name}.`);
 }
 
 const grudge = () => (keep.grudge && Object.hasOwn(GHOSTS, keep.grudge.type) && known(keep.grudge.who) ? { ...keep.grudge } : null);
@@ -487,7 +488,7 @@ function reliquary(back) {
   };
   const relic = (id) => {
     const have = keep.relics[id] || 0;
-    return tag(id, have, relicPic(id, 46), have ? RELICS[id].name : 'A relic', () => { note.textContent = have ? `${RELICS[id].name}. ${RELICS[id].text}${have > 1 ? ` You have ${have}.` : ''}` : `Not found yet. Seen from night ${roman(Math.max(1, RELICS[id].from - 1))}.`; });
+    return tag(id, have, relicPic(id, 46), have ? RELICS[id].name : 'A relic', () => { note.textContent = have ? `${RELICS[id].name}. ${RELICS[id].text}${have > 1 ? ` You have ${have}.` : ''} Catch it again and it wakes: ${WAKES[RELICS[id].wakes].toLowerCase()}.` : `Not found yet. Seen from night ${roman(Math.max(1, RELICS[id].from - 1))}.`; });
   };
   const shelf = el('div', { className: 'shelf' });
   const person = (who) => {
@@ -577,7 +578,7 @@ function frame(ms) {
   const scene = demo ? demo.s : s;
   if (s) {
     hud();
-    audio.setMood({ playing: running() && s.phase === 'play', rush: 1 - s.left / s.total, fear: s.fear > 0, boss: Boolean(s.boss), last: s.hp === 1, mult: multOf(s) });
+    audio.setMood({ playing: running() && s.phase === 'play', rush: 1 - s.left / s.total, fear: s.fear > 0, boss: Boolean(s.boss), last: s.hp === 1, hush: s.last >= 0, mult: multOf(s) });
   } else audio.setMood({ playing: false });
   if (scene) view.draw(scene, now, freeze > 0 ? 0 : dt);
 }

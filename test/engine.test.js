@@ -5,6 +5,7 @@ import { N, W, NEXT, START, UP, RIGHT, LEFT, cell, flood } from '../src/maze.js'
 import { choose } from '../src/ghosts.js';
 import { CHARMS } from '../src/charms.js';
 import { rand } from '../src/rng.js';
+import { RELICS, WAKES } from '../src/relics.js';
 
 const STILL = { dir: -1, fire: false };
 
@@ -472,4 +473,38 @@ test('whatever ended the last run comes back in your hat, and bursting it gives 
   assert.equal(m.dreads.filter((g) => g.hat).length, 1);
   // the same seed with nobody to settle with has no hats in it
   assert.ok(newRun(6).dreads.every((g) => !g.hat));
+});
+
+test('the dead gather round the last grain, and taking it bursts them all', () => {
+  const s = lane({});
+  s.grain[cell(16, 9)] = 1;
+  s.left = s.total = 1;
+  s.grudge = { type: 'shade', who: 'keeper' };
+  s.hunters = [hunter('shade', cell(12, 9), { dir: LEFT, hp: 2, hat: 'keeper' }), hunter('hound', cell(13, 9), { dir: RIGHT })];
+  s.dreads = [{ ...mist(901, 3, 3), size: 3, r: 1.15 }];
+  assert.equal(has(tick(s, STILL), 'last')[0].c, cell(16, 9));
+  s.player.safe = 99;
+  const ev = run(s, 3, { dir: RIGHT, fire: false });
+  assert.deepEqual([has(ev, 'last').length, has(ev, 'bang').length, has(ev, 'burst').length, has(ev, 'dawn').length], [0, 1, 3, 1]);
+  assert.equal(has(ev, 'hat').length, 0); // a hat has to be won
+  assert.ok(s.grudge);
+});
+
+test('a relic you own wakes when you catch it again, and one you lack does not', () => {
+  const grab = (id, wanted = []) => { const s = Object.assign(lane(), { wanted, relic: { id, c: cell(8, 9), dir: RIGHT, p: 0, t: 9 } }); s.player.safe = 1; const ev = tick(s, STILL); return [s, has(ev, 'relic')[0], ev]; };
+  assert.equal(grab('key', ['key'])[1].wakes, null);
+  assert.equal(grab('key', ['key'])[0].packed, 0);
+  assert.equal(grab('key')[0].packed, packSize(lane()));
+  assert.equal(grab('button')[0].ammo, ammoMax(lane()));
+  assert.equal(grab('die')[0].strange.n, 10);
+  assert.ok(grab('ring')[0].chain >= 12);
+  assert.ok(grab('locket')[0].player.safe > 7);
+  const [f] = grab('eye');
+  f.player.safe = 99;
+  f.hunters = [hunter('hound', cell(14, 9))];
+  run(f, 4);
+  assert.equal(f.hunters[0].c, cell(14, 9)); // frozen
+  run(f, 2);
+  assert.notEqual(f.hunters[0]?.c, cell(14, 9));
+  for (const id of Object.keys(RELICS)) assert.ok(WAKES[grab(id)[1].wakes], id);
 });
