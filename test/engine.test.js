@@ -876,13 +876,12 @@ test('in the ranks one bone takes your hat, the next sends you up, and neither t
   assert.deepEqual([s.hp, s.picks || 1, s.phase], [hp, 1, 'ready']);
 });
 
-test('the bone lock marks a try like a fair judge', () => {
-  assert.deepEqual(mark([0, 1, 2, 3], [0, 1, 2, 3]), { right: 4, near: 0 });
-  assert.deepEqual(mark([0, 1, 2, 3], [3, 2, 1, 0]), { right: 0, near: 4 });
-  assert.deepEqual(mark([0, 1, 2, 3], [0, 2, 4, 5]), { right: 1, near: 1 });
-  assert.deepEqual(mark([0, 1, 2, 3], [0, 0, 0, 0]), { right: 1, near: 0 });
-  assert.deepEqual(mark([0, 1, 2, 3], [1, 1, 4, 4]), { right: 1, near: 0 });
-  assert.deepEqual(mark([0, 1, 2, 3], [4, 0, 0, 5]), { right: 0, near: 1 });
+test('the bone lock judges each bone where it lies', () => {
+  assert.deepEqual(mark([0, 1, 2, 3], [0, 1, 2, 3]), [2, 2, 2, 2]);
+  assert.deepEqual(mark([0, 1, 2, 3], [3, 2, 1, 0]), [1, 1, 1, 1]);
+  assert.deepEqual(mark([0, 1, 2, 3], [0, 2, 4, 5]), [2, 1, 0, 0]);
+  assert.deepEqual(mark([0, 1, 2, 3], [5, 4, 2, 1]), [0, 0, 2, 1]);
+  assert.deepEqual(mark([0, 1, 2, 3], [4, 0, 0, 5]), [0, 1, 1, 0]);
 });
 
 test('the bone lock opens for the right four, and after five wrong tries shows you out', () => {

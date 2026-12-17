@@ -108,7 +108,7 @@ export class Bot {
   pickLock(b) {
     if ((this.wait -= 1 / 60) > 0) return { dir: -1, fire: false };
     this.wait = 0.12;
-    const want = LOCKS.find((c) => b.tries.every((t) => { const m = mark(c, t.row); return m.right === t.right && m.near === t.near; }));
+    const want = LOCKS.find((c) => b.tries.every((t) => `${mark(c, t.row)}` === `${mark(b.code, t.row)}`));
     if (b.at < SLOTS && b.row[b.at] !== want[b.at]) return { dir: 0, fire: false };
     return { dir: -1, fire: true };
   }

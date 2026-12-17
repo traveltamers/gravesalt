@@ -4,7 +4,7 @@
 
 - Sinkholes: now and then the ground gives way, and there is an old game at the bottom with a charm for a prize
   - The Ranks: the dead march down on you in rows
-  - The Bone Lock: find the right four bones in five tries
+  - The Bone Lock: find the right four bones in five tries, with a candle beside each bone to judge it
 - The night waits for you to press a way to go, then sets off that way
 - A dry brush of sound for every grain of salt
 - Dares: at some dawns, agree to a nastier night and win a life or a second charm if you are never caught

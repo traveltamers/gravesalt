@@ -169,17 +169,13 @@ function gain(s, points, { x, y }, ev, what) {
 
 // ---------------------------------------------------------------- the bone lock
 
-// Four bones of six, no two alike. Each try is marked: a flame for a bone in its place, a pale one
-// for a bone that belongs somewhere else.
+// Four bones of six, no two alike. Every bone in a try gets its own mark, in the order they lie:
+// 2 for a bone in its place, 1 for a bone that belongs in another, 0 for a bone the lock has no use for.
 function newLock(s) {
   return { code: shuffle(s, [...Array(BONES).keys()]).slice(0, SLOTS), row: [...Array(SLOTS).keys()], at: 0, tries: [] };
 }
 
-export function mark(code, row) {
-  const right = row.filter((b, i) => b === code[i]).length;
-  const shared = code.filter((b) => row.includes(b)).length;
-  return { right, near: shared - right };
-}
+export const mark = (code, row) => row.map((b, i) => (b === code[i] ? 2 : code.includes(b) ? 1 : 0));
 
 function lock(s, b, press, ev) {
   if (press.dir === LEFT || press.dir === RIGHT) {
@@ -191,11 +187,11 @@ function lock(s, b, press, ev) {
   }
   if (!press.fire) return;
   if (b.at < SLOTS) { b.at++; ev.push({ type: 'slot' }); return; }
-  const m = mark(b.code, b.row);
-  b.tries.push({ row: b.row.slice(), ...m });
+  const marks = mark(b.code, b.row);
+  b.tries.push({ row: b.row.slice() });
   b.at = 0;
-  ev.push({ type: 'turn', ...m, n: b.tries.length });
-  if (m.right === SLOTS) {
+  ev.push({ type: 'turn', marks, n: b.tries.length });
+  if (marks.every((m) => m === 2)) {
     const points = worth(s, 100 * s.night * (TRIES + 1 - b.tries.length));
     s.score += points;
     finish(b, true, ev, 2.2);

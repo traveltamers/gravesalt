@@ -160,7 +160,7 @@ const VOICE = {
   coach: () => [0, 0.16, 0.32, 0.48].forEach((t) => hiss({ at: t, len: 0.05, vol: 0.12, freq: 1500, q: 6 })),
   slot: () => hiss({ len: 0.025, vol: 0.14, freq: 2200, q: 8 }),
   bone: (e) => { tone(note(5 + e.n), { len: 0.07, vol: 0.06, type: 'triangle' }); hiss({ len: 0.02, vol: 0.1, freq: 1700, q: 6 }); },
-  turn: (e) => { hiss({ len: 0.09, vol: 0.25, freq: 900, q: 4 }); for (let i = 0; i < e.right + e.near; i++) bell(note(i < e.right ? 10 + i : 3), 0.15 + i * 0.11, i < e.right ? 0.1 : 0.06, 0.8); },
+  turn: (e) => { hiss({ len: 0.09, vol: 0.25, freq: 900, q: 4 }); e.marks.forEach((m, i) => { if (m) bell(note(m === 2 ? 10 + i : 3), 0.15 + i * 0.14, m === 2 ? 0.1 : 0.06, 0.8); }); },
   roomOver: (e) => (e.won ? [3, 5, 8, 10, 13, 15] : [7, 5, 3, 0]).forEach((n, i) => bell(note(n), 0.25 + i * 0.1, 0.12, 1.6)),
   late: () => { bell(98, 0, 0.3, 2.5); bell(98, 0.7, 0.3, 2.5); },
   hat: () => [4, 7, 9, 12, 16].forEach((n, i) => bell(note(n), i * 0.09, 0.13, 1.4)),

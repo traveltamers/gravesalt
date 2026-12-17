@@ -1,6 +1,6 @@
 // Draws the rooms under the yard. Called with the View, which keeps the sparks, the shaking and the scale.
 import { W, H, xOf, yOf } from './maze.js';
-import { FLOOR, SLOTS, BONES, TRIES, FALL } from './below.js';
+import { FLOOR, SLOTS, BONES, TRIES, FALL, mark } from './below.js';
 import { drawGhost, drawKeeper, drawHat } from './sprites.js';
 
 const INK = '#0c0908', FLAME = '#f2a541', PALE = '#7fb4c9';
@@ -142,7 +142,7 @@ function drawCoach(g, x, y, u, way, now) { // a hearse, with its lamp lit
 
 // ---------------------------------------------------------------- the bone lock
 
-const X = (i) => 2.1 + i * 1.85, Y = (r) => 4.3 + r * 1.55, MARKS = 10.4, KEY = X(SLOTS) + 0.5;
+const X = (i) => 2 + i * 3, Y = (r) => 4.6 + r * 2.05, BESIDE = 1.05, KEY = 14.3;
 
 function drawLock(v, s, b, now) {
   const { g, u } = v, over = b.over, live = b.tries.length;
@@ -156,18 +156,18 @@ function drawLock(v, s, b, now) {
   g.textAlign = 'left';
   g.textBaseline = 'middle';
   g.fillStyle = '#a79fb0';
-  g.fillText(over ? '' : 'No two alike', v.px(MARKS - 0.4), v.px(2.1));
+  if (!over) { g.fillText('No two', v.px(KEY - 1.3), v.px(1.75)); g.fillText('alike', v.px(KEY - 1.3), v.px(2.45)); }
   g.fillStyle = '#4b4256';
   g.fillRect(v.px(1), v.px(3.1), 14 * u, u * 0.06);
   for (let r = 0; r < TRIES; r++) {
-    const t = b.tries[r], mine = r === live && !over;
+    const t = b.tries[r], mine = r === live && !over, marks = t && mark(b.code, t.row);
     for (let i = 0; i < SLOTS; i++) {
-      socket(v, X(i), Y(r), mine && i === b.at ? FLAME : mine ? '#6d6280' : '#2c2634');
-      if (t || mine) drawBone(g, (t || b).row[i], v.px(X(i)), v.px(Y(r)), u * 1.2, t ? 0.8 : 1);
+      socket(v, X(i), Y(r), t ? ['#2c2634', PALE, FLAME][marks[i]] : mine && i === b.at ? FLAME : mine ? '#6d6280' : '#2c2634');
+      if (t || mine) drawBone(g, (t || b).row[i], v.px(X(i)), v.px(Y(r)), u * 1.2, t && !marks[i] ? 0.4 : 1);
+      if (t) candle(v, X(i) + BESIDE, Y(r), marks[i], now + i);
     }
-    if (t) for (let i = 0; i < SLOTS; i++) candle(v, MARKS + i * 0.95, Y(r), i < t.right ? 2 : i < t.right + t.near ? 1 : 0, now + i);
     if (mine) {
-      drawKey(g, v.px(KEY + 0.6), v.px(Y(r)), u, b.at === SLOTS ? FLAME : '#6d6280', b.at === SLOTS ? Math.sin(now * 6) * 0.12 : 0);
+      drawKey(g, v.px(KEY), v.px(Y(r)), u, b.at === SLOTS ? FLAME : '#6d6280', b.at === SLOTS ? Math.sin(now * 6) * 0.12 : 0);
       if (b.at < SLOTS) for (const way of [-1, 1]) arrow(g, v.px(X(b.at)), v.px(Y(r) + way * (0.86 + (v.calm ? 0 : 0.05 * Math.sin(now * 6)))), u * 0.2, way);
     }
   }
@@ -175,9 +175,11 @@ function drawLock(v, s, b, now) {
   g.font = `italic ${0.62 * u}px Fell`;
   g.textAlign = 'left';
   g.textBaseline = 'middle';
-  g.fillStyle = '#a79fb0';
-  candle(v, 1.2, 15.15, 2, now); g.fillText('right bone, right place', v.px(1.7), v.px(15.15));
-  candle(v, 9, 15.15, 1, now); g.fillText('right bone, wrong place', v.px(9.5), v.px(15.15));
+  [[1.4, 2, 'right place'], [6, 1, 'wrong place'], [10.6, 0, 'not in the lock']].forEach(([x, lit, text]) => {
+    candle(v, x, 15.15, lit, now);
+    g.fillStyle = ['#a79fb0', PALE, FLAME][lit];
+    g.fillText(text, v.px(x + 0.5), v.px(15.15));
+  });
 }
 
 function socket(v, x, y, color) {
@@ -190,7 +192,7 @@ function socket(v, x, y, color) {
 function arrow(g, x, y, r, way) { g.fillStyle = FLAME; g.beginPath(); g.moveTo(x, y + way * r); g.lineTo(x - r, y - way * r * 0.4); g.lineTo(x + r, y - way * r * 0.4); g.fill(); }
 function candle(v, x, y, lit, now) {
   const { g, u } = v, cx = v.px(x), cy = v.px(y);
-  g.fillStyle = lit ? '#efe7d2' : '#39323f';
+  g.fillStyle = lit ? '#efe7d2' : '#6d6280';
   g.fillRect(cx - u * 0.11, cy, u * 0.22, u * 0.36);
   if (!lit) return;
   g.fillStyle = lit === 2 ? 'rgba(242,165,65,.3)' : 'rgba(127,180,201,.22)'; dot(g, cx, cy - u * 0.18, u * 0.36);
