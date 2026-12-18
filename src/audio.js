@@ -108,12 +108,41 @@ function beat(i, at) {
 
 // ---------------------------------------------------------------- effects
 
-const VOICE = {
-  grain: (e) => { // one dry stroke of a brush, forward and back
-    const f = (e.n % 2 ? 2900 : 3700) * (0.94 + Math.random() * 0.12);
+// Ways a grain of salt can sound, to choose between by ear (tools/listen.html plays them all).
+const wobble = () => 0.94 + Math.random() * 0.12;
+export const GRAINS = {
+  brush: { name: 'Brush', text: 'one dry stroke, forward and back', play: (e) => {
+    const f = (e.n % 2 ? 2900 : 3700) * wobble();
     hiss({ len: 0.026, vol: 0.3, freq: f, q: 0.9, to: f * 1.5 });
     hiss({ at: 0.016, len: 0.014, vol: 0.13, freq: 6800, q: 0.8 });
-  },
+  } },
+  crunch: { name: 'Crunch', text: 'a crystal cracking underfoot', play: () => {
+    let at = 0;
+    for (let i = 0; i < 3; i++) { hiss({ at, len: 0.007, vol: 0.6 - i * 0.14, freq: 3200 * wobble() + i * 600, q: 2.5 }); at += 0.005 + Math.random() * 0.006; }
+  } },
+  tick: { name: 'Tick', text: 'a grain landing on a wooden board', play: (e) => {
+    hiss({ len: 0.006, vol: 0.55, freq: 5200, q: 0.8 });
+    tone((e.n % 2 ? 2300 : 2600) * wobble(), { len: 0.02, vol: 0.035, type: 'triangle' });
+  } },
+  tok: { name: 'Tok', text: 'a hollow knock, low and woody', play: (e) => {
+    tone((e.n % 2 ? 620 : 700) * wobble(), { len: 0.04, vol: 0.09, type: 'triangle', to: 480 });
+    hiss({ len: 0.012, vol: 0.12, freq: 1500, q: 6 });
+  } },
+  pip: { name: 'Pip', text: 'a tiny note, two pitches taking turns', play: (e) => {
+    tone(e.n % 2 ? 1568 : 1760, { len: 0.035, vol: 0.075, to: e.n % 2 ? 1400 : 1568 });
+  } },
+  drop: { name: 'Drop', text: 'a water drop, rising', play: () => {
+    tone(900 * wobble(), { len: 0.03, vol: 0.075, to: 1800 });
+  } },
+  sand: { name: 'Sand', text: 'a soft dull shush, low and short', play: (e) => {
+    hiss({ len: 0.03, vol: 0.3, freq: (e.n % 2 ? 1100 : 1300) * wobble(), q: 0.6, to: 800 });
+  } },
+};
+let grainVoice = 'crunch';
+export const setGrain = (id) => { if (GRAINS[id]) grainVoice = id; };
+
+const VOICE = {
+  grain: (e) => GRAINS[grainVoice].play(e),
   load: () => { hiss({ len: 0.03, vol: 0.13, freq: 2200, q: 5 }); tone(880, { len: 0.05, vol: 0.035, type: 'square' }); },
   great: () => [3, 8, 10].forEach((n, i) => bell(note(n), i * 0.05, 0.09, 1)),
   shot: (e) => {
