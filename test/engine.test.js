@@ -838,6 +838,28 @@ test('a sinkhole opens near you on some nights, never with a boss, and closes if
   assert.equal(has(until(s, { dir: s.player.dir === LEFT ? LEFT : s.player.dir, fire: false }, () => !s.pit, 21), 'pitShut').length + (s.below ? 1 : 0), 1);
 });
 
+test('on some nights a side gate leads below instead, on the walk through it the night chose', () => {
+  let nights = 0, trips = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const s = newRun(seed);
+    while (s.night < 7) { if (s.night === 1 || s.night === 5) assert.equal(s.gateDue, 0); else { nights++; if (s.gateDue) { trips++; assert.ok(s.gateDue >= 1 && s.gateDue <= 3); } } s.phase = 'charm'; takeCharm(s, null); }
+  }
+  assert.ok(trips > nights * 0.2 && trips < nights * 0.5, `${trips} of ${nights}`);
+  const s = newRun(2), y = [...Array(H).keys()].find((r) => !s.wall[cell(0, r)]);
+  Object.assign(s, { phase: 'play', night: 3, gateDue: 2, pitDue: false, relicDue: 0, hunters: [], dreads: [], graves: [], drift: 999 });
+  Object.assign(s.player, { c: cell(1, y), p: 0, dir: LEFT, want: LEFT, safe: 99 });
+  until(s, { dir: LEFT, fire: false }, () => s.gateDue === 1, 3);
+  assert.equal(s.below, null);
+  const ev = until(s, { dir: RIGHT, fire: false }, () => s.below, 3);
+  assert.equal(has(ev, 'fall')[0]?.how, 'gate');
+  assert.equal(s.gateDue, 0);
+  until(s, STILL, () => s.below.age >= 0, 2);
+  const score = s.score;
+  Object.assign(s.below, { over: { won: true }, clock: 0 });
+  until(s, STILL, () => !s.below, 2);
+  assert.deepEqual([s.picks || 1, s.score > score, s.ammo], [1, true, ammoMax(s)]); // a gate pays salt and points, not a charm
+});
+
 test('the yard holds still while you are below, and you climb out safe where you fell', () => {
   const s = newRun(3);
   Object.assign(s, { night: 4, phase: 'play' });

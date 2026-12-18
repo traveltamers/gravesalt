@@ -19,14 +19,27 @@ const COLS = 8, ROWS = 4;
 // Settled at dusk: whether tonight has a sinkhole. By the fourth night there has always been one.
 export const pitTonight = (s) => s.night > 1 && !bossFor(s.night) && (rand(s) < 0.4 || (s.night >= 3 && !s.pits));
 
+// Settled at dusk too: on some nights one walk through a side gate (the first, second or third)
+// ends somewhere else. 0 for none.
+export const gateTonight = (s) => (s.night > 1 && !bossFor(s.night) && rand(s) < 0.35 ? 1 + randInt(s, 3) : 0);
+const ROOM_KINDS = Object.keys(ROOMS);
+
 export function tendPit(s, ev) {
+  if (s.crossed) {
+    s.crossed = false;
+    if (s.gateDue && !s.feast && --s.gateDue === 0) {
+      s.trips = (s.trips || 0) + 1;
+      fallIn(s, ROOM_KINDS[(Math.abs(s.seed | 0) + s.trips + 1) % ROOM_KINDS.length], ev, 'gate');
+      return;
+    }
+  }
   if (!s.pit) {
     if (!s.pitDue || s.left > s.total * 0.75 || s.left < 12) return;
     const far = flood(s.wall, s.player.c), spots = [...far.keys()].filter((c) => far[c] >= 4 && far[c] <= 8 && s.grain[c] !== 2 && xOf(c) > 0 && xOf(c) < 16);
     if (!spots.length) return;
     s.pitDue = false;
     s.pits = (s.pits || 0) + 1;
-    s.pit = { c: pick(s, spots), t: 20, age: 0, kind: Object.keys(ROOMS)[(Math.abs(s.seed) + s.pits) % 2] };
+    s.pit = { c: pick(s, spots), t: 20, age: 0, kind: ROOM_KINDS[(Math.abs(s.seed | 0) + s.pits) % ROOM_KINDS.length] };
     ev.push({ type: 'pit', c: s.pit.c });
     return;
   }
@@ -36,11 +49,11 @@ export function tendPit(s, ev) {
   if (p.age > 0.7 && Math.hypot(x - xOf(p.c), y - yOf(p.c)) < 0.4) fallIn(s, p.kind, ev);
 }
 
-export function fallIn(s, kind, ev) {
+export function fallIn(s, kind, ev, how = 'pit') {
   s.pit = null;
   s.shots = [];
-  s.below = { kind, age: -FALL, wait: true, over: null, clock: 0, held: true, was: null, ...(kind === 'ranks' ? newRanks(s) : newLock(s)) };
-  ev.push({ type: 'fall', kind });
+  s.below = { kind, how, age: -FALL, wait: true, over: null, clock: 0, held: true, was: null, ...(kind === 'ranks' ? newRanks(s) : newLock(s)) };
+  ev.push({ type: 'fall', kind, how });
 }
 
 // One sixtieth of a second underground.
@@ -48,7 +61,7 @@ export function below(s, input, ev) {
   const b = s.below, was = b.age;
   b.age += DT;
   if (b.age < 0) return;
-  if (was < 0) ev.push({ type: 'land', kind: b.kind });
+  if (was < 0) ev.push({ type: 'land', kind: b.kind, how: b.how });
   if (b.over) { if ((b.clock -= DT) <= 0) climb(s, ev); return; }
   const press = presses(b, input);
   if (b.wait) { // nothing down here moves until you do
@@ -73,14 +86,15 @@ function presses(b, { dir, fire }) {
 function finish(b, won, ev, wait = 1.8) {
   b.over = { won };
   b.clock = wait;
-  ev.push({ type: 'roomOver', kind: b.kind, won });
+  ev.push({ type: 'roomOver', kind: b.kind, how: b.how, won });
 }
 
 function climb(s, ev) {
-  const { kind, over } = s.below;
+  const { kind, over, how } = s.below;
   s.below = null;
-  if (over.won) {
-    s.picks = (s.picks || 1) + 1;
+  if (over.won) { // a sinkhole pays a charm; a gate, only salt and points
+    if (how === 'gate') s.score += worth(s, 300 * s.night);
+    else s.picks = (s.picks || 1) + 1;
     s.ammo = Math.max(s.ammo, ammoMax(s));
   }
   holdStill(s);

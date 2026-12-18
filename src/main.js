@@ -75,9 +75,10 @@ function answer(ev, now) {
     if (e.type === 'hat') { keep.grudge = null; note('You have your hat back, and a life with it.'); }
     if (e.type === 'spared') note('The candle in the window goes out instead of you.');
     if (e.type === 'pit') note('The ground gives way. Something is lit down there.');
+    if (e.type === 'fall' && e.how === 'gate') note('The gate does not lead where it did.');
     if (e.type === 'fall') view.banner = null;
-    if (e.type === 'land') view.banner = { title: ROOMS[e.kind].name, sub: 'Win another charm at dawn' };
-    if (e.type === 'roomOver') view.banner = e.won ? { title: 'Well played', sub: 'Another charm for you at dawn' } : { title: 'Up you go', sub: 'No harm done' };
+    if (e.type === 'land') view.banner = { title: ROOMS[e.kind].name, sub: e.how === 'gate' ? 'Win a full gun and points' : 'Win another charm at dawn' };
+    if (e.type === 'roomOver') view.banner = e.won ? { title: 'Well played', sub: e.how === 'gate' ? 'A full gun, and points' : 'Another charm for you at dawn' } : { title: 'Up you go', sub: 'No harm done' };
     if (e.type === 'climb') { controls.settle(); view.banner = null; }
     if (e.type === 'late') note('The night grows long. The dead are quickening.');
     if (e.type === 'burst' && e.size === 3) meet('dread');

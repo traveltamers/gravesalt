@@ -6,7 +6,7 @@ import { GHOSTS, HUNTERS, DREAD, choose, sees, isGate } from './ghosts.js';
 import { CHARMS, count, bound, wouldBind } from './charms.js';
 import { RELICS } from './relics.js';
 import { DARES, PRIZES, daring } from './dares.js';
-import { below, pitTonight, tendPit } from './below.js';
+import { below, pitTonight, gateTonight, tendPit } from './below.js';
 import { KEEPERS } from './keepers.js';
 
 export const DT = 1 / 60;
@@ -98,6 +98,8 @@ function startNight(s) {
   s.pit = null;
   s.below = null;
   s.pitDue = pitTonight(s);
+  s.gateDue = gateTonight(s);
+  s.crossed = false;
   ready(s);
 }
 
@@ -221,6 +223,7 @@ function movePlayer(s, input, ev) {
   // A wish to turn is remembered until the next opening, but facing changes at once when stood still.
   if (!p.moving) p.dir = p.want;
   if (p.c !== from && bound(s, 'trail')) s.trail.push({ c: from, t: TRAIL });
+  if (Math.abs(xOf(p.c) - xOf(from)) > 1) s.crossed = true; // through a side gate
   if (p.c !== from || s.grain[p.c]) take(s, p.c, ev);
   if (p.p > 0.5) take(s, NEXT[p.c][p.dir], ev);
   const reach = count(s, 'magnet');
