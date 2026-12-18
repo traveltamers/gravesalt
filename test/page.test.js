@@ -430,6 +430,7 @@ test('a dare can be taken, taken back and saved, and two charms are chosen when 
 
 test('the name of a charm glows when it helps you, and then stops', async () => {
   const t = await start();
+  quiet(t.game.s); // nothing may catch the keeper first, or the night waits for a key
   t.run(3);
   const s = t.game.s, name = () => t.ids.worn.children.find((n) => /Long Wick/.test(n.textContent));
   Object.assign(s, { hp: 9, charms: { wick: 1, boots: 1 } });
