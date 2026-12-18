@@ -70,7 +70,8 @@ function answer(ev, now) {
     if (e.type === 'helped') lit[e.id] = s.time;
     if (!view.calm) freeze = Math.max(freeze, PAUSE[e.type] || (e.type === 'burst' ? (e.devoured ? 0.16 : e.size === 3 ? 0.05 : 0.025) : 0));
     if (['shot', 'sling', 'slot', 'turn'].includes(e.type) || e.type === 'dry') controls.spent();
-    if (e.type === 'rise') meet(e.ghost);
+    if (e.type === 'rise' && e.ghost === 'gleaner') seeGleaner();
+    else if (e.type === 'rise') meet(e.ghost);
     if (['rise', 'go'].includes(e.type)) hatSeen();
     if (e.type === 'hat') { keep.grudge = null; note('Your hat back, and a life.'); }
     if (e.type === 'spared') note('A candle dies in your place.');
@@ -249,6 +250,11 @@ const STRANGE_SALT = {
 const learn = (kind) => tell(kind, STRANGE_SALT[kind]);
 
 // Nobody needs a lecture on hounds before they can fire.
+// The Gleaner is pointed out every run, not just once ever: it is easy to miss and worth chasing.
+const seeGleaner = () => {
+  if (!keep.seen.includes('gleaner')) { keep.seen.push('gleaner'); save(keep); }
+  if (!run.gleaner) { run.gleaner = true; note('A Gleaner! It steals your salt. Catch it.'); }
+};
 const meet = (type) => { if (keep.learned.includes('burst')) tell(type, `${GHOSTS[type].name}. ${GHOSTS[type].hint}`); };
 
 // ---------------------------------------------------------------- reading the game

@@ -642,7 +642,7 @@ function moveHunters(s, ev) {
     if (s.slow > 0) v *= 0.6;
     if (isGate(g.c, g.dir)) v *= 0.7;
     run(s, g, v * DT, (a) => choose(s, a));
-    if (g.type === 'gleaner' && s.grain[g.c] === 1 && s.left > 1) { s.grain[g.c] = 0; s.left--; g.ate = (g.ate || 0) + 1; } // never the last grain
+    if (g.type === 'gleaner' && s.grain[g.c] === 1 && s.left > 1) { s.grain[g.c] = 0; s.left--; g.ate = (g.ate || 0) + 1; ev.push({ type: 'glean', c: g.c, n: g.ate }); } // never the last grain
   }
 }
 

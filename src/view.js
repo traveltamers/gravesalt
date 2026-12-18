@@ -565,7 +565,12 @@ const REACT = {
   relicOut(e) { this.ring(xOf(e.c), yOf(e.c), 2, '#ffe9a8'); },
   relicGone(e) { this.burst(e.x, e.y, 10, '#8a8468', 2); },
   stir(e) { this.burst(xOf(e.c), yOf(e.c), 8, '#5b6b54', 1.6); },
-  rise(e) { this.burst(xOf(e.c), yOf(e.c), 16, HUE[e.ghost], 3); },
+  rise(e) {
+    this.burst(xOf(e.c), yOf(e.c), 16, HUE[e.ghost], 3);
+    if (e.ghost === 'gleaner') { this.ring(xOf(e.c), yOf(e.c), 2.2, '#ffd98a'); this.say('catch it!', xOf(e.c), yOf(e.c) - 0.9, 0.6, '#ffd98a'); }
+  },
+  glean(e) { this.burst(xOf(e.c), yOf(e.c), 4, '#ffd98a', 1.8, 0.7); },
+  gleaned(e) { this.ring(e.x, e.y, 2.4, '#ffd98a'); this.burst(e.x, e.y, 30, '#ffd98a', 6); this.say(`${e.n} grains back`, e.x, e.y - 0.9, 0.7, '#ffd98a'); },
   spot(e) { this.say('!', xOf(e.c), yOf(e.c), 1.1, HUE.watcher); },
   dig(e) { this.burst(e.x, e.y, 18, '#5b6b54', 4); },
   breath(e) { this.ring(e.x, e.y, 3.5, '#bfe9f5'); },

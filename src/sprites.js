@@ -68,13 +68,20 @@ const DRAW = {
   },
   gleaner(g, t, o) {
     if (o.flip) g.scale(-1, 1);
-    const sack = 0.13 + Math.min(0.13, (o.ate || 0) * 0.008), bob = Math.sin(t * 12) * 0.02;
+    const sack = 0.15 + Math.min(0.14, (o.ate || 0) * 0.008), bob = Math.sin(t * 12) * 0.02;
     const c = g.fillStyle;
-    g.fillStyle = '#8a6a3e'; dot(g, -0.2, 0.02 + bob, sack, sack * 1.1); // the sack of stolen salt, on its back
-    g.fillStyle = '#efe6d0'; dot(g, -0.2, 0.02 + bob - sack * 0.8, 0.05, 0.03);
-    g.fillStyle = c; sheet(g, 0.2, 0.32, 0.05, t * 1.4); g.fill();
-    g.fillStyle = INK; dot(g, 0.06, -0.12, 0.035, 0.05); dot(g, 0.15, -0.12, 0.03, 0.045);
-    g.beginPath(); g.ellipse(0.11, 0.03, 0.05, 0.03, 0, 0, 7); g.fill();
+    g.fillStyle = '#8a6a3e'; dot(g, -0.26, 0.02 + bob, sack, sack * 1.1); // the sack of stolen salt, on its back
+    g.fillStyle = '#efe6d0'; dot(g, -0.26, 0.02 + bob - sack * 0.8, 0.06, 0.035);
+    g.fillStyle = c; sheet(g, 0.26, 0.38, 0.06, t * 1.4); g.fill();
+    g.fillStyle = INK; dot(g, 0.07, -0.14, 0.04, 0.055); dot(g, 0.18, -0.14, 0.035, 0.05);
+    g.beginPath(); g.ellipse(0.13, 0.04, 0.06, 0.035, 0, 0, 7); g.fill();
+    const glint = Math.max(0, Math.sin(t * 4)); // stolen salt winks out of the sack, so the thief is seen
+    if (glint > 0.2) {
+      const k = 0.06 + glint * 0.07, x = -0.26, y = bob - sack * 1.25;
+      g.fillStyle = '#fff3cf';
+      g.beginPath(); g.moveTo(x, y - k); g.lineTo(x + k * 0.3, y); g.lineTo(x, y + k); g.lineTo(x - k * 0.3, y); g.fill();
+      g.beginPath(); g.moveTo(x - k, y); g.lineTo(x, y + k * 0.3); g.lineTo(x + k, y); g.lineTo(x, y - k * 0.3); g.fill();
+    }
   },
   sexton(g, t) {
     g.lineWidth = 0.05; g.strokeStyle = '#8d7450'; g.beginPath(); g.moveTo(0.34, -0.38); g.lineTo(0.34, 0.28); g.stroke();

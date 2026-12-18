@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Dawn cards keep their places and numbers: one already taken goes dim instead of vanishing
+- After night ten, two rewards are always on offer and never run out: Mend (a life, or points) and Salt (a full gun and a great shot)
+- The Gleaner is easier to spot: bigger, glinting, pointed out every run, with its own sounds
 - Each dawn shows how far ahead of or behind your best score for that night you are
 - The Gleaner, from night eleven: it runs off eating your salt, cannot hurt you, and gives it back when caught
 - Fewer words: shorter notes, dawn cards and room rules; the charm stack shows pictures only
