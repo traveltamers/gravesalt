@@ -295,7 +295,7 @@ export class View {
   drawHunter(s, h, now) {
     const { g, u } = this, [x, y] = at(h);
     this.twice(x, 0.6, (sx) => { this.underHat(h, sx, this.px(y)); drawGhost(g, h.type, sx, this.px(y - 0.08), u * 1.22, now, {
-      seed: h.id, flip: h.dir === 3, white: h.flash > 0, lit: this.harmless(s, now), awake: h.awake || h.type !== 'watcher', dir: h.dir,
+      seed: h.id, flip: h.dir === 3, white: h.flash > 0, lit: this.harmless(s, now), awake: h.awake || h.type !== 'watcher', dir: h.dir, ate: h.ate,
     }); this.hatOn(h, sx, this.px(y - 0.46), 1.3); });
     if (h.hp > 1 || h.type === 'gnawer') this.pips(x, y + 0.5, h.hp, '#ece5d3');
   }

@@ -3,6 +3,8 @@ import { NEXT, N, DX, DY, xOf, yOf, flood } from './maze.js';
 import { at, tick, takeCharm, waysOut, needsRoom } from './engine.js';
 import { FLOOR, SLOTS, BONES, EDGE, LOW, mark, piece } from './below.js';
 import { rand } from './rng.js';
+import { GHOSTS } from './ghosts.js';
+const harms = (g) => !GHOSTS[g.type].harmless;
 
 // react: seconds between looks. dread: how wide a berth it gives. slip: how often it presses nothing useful.
 export const SKILL = {
@@ -15,7 +17,7 @@ const LIKES = ['shards', 'cross', 'lantern', 'bounce', 'pierce', 'quick', 'coars
 function dangers(s, k) {
   const bad = new Uint8Array(N);
   if (s.fear > 1 || s.feast) return bad;
-  for (const g of s.hunters) {
+  for (const g of s.hunters.filter(harms)) {
     const far = flood(s.wall, g.c);
     for (let c = 0; c < N; c++) if (far[c] >= 0 && far[c] <= k.shy - 1) bad[c] = 1;
   }
@@ -29,7 +31,7 @@ function dangers(s, k) {
 
 // The first step of the shortest safe walk to something worth having.
 function seek(s, from, bad) {
-  const want = (c) => s.grain[c] || (s.feast && s.dreads.some((g) => Math.hypot(g.x - xOf(c), g.y - yOf(c)) < 2)) || s.souls.some((o) => Math.hypot(o.x - xOf(c), o.y - yOf(c)) < 1) || s.relic?.c === c || (s.fear > 1.5 && s.hunters.some((g) => g.c === c));
+  const want = (c) => s.grain[c] || (s.feast && s.dreads.some((g) => Math.hypot(g.x - xOf(c), g.y - yOf(c)) < 2)) || s.souls.some((o) => Math.hypot(o.x - xOf(c), o.y - yOf(c)) < 1) || s.relic?.c === c || s.hunters.some((g) => g.c === c && (s.fear > 1.5 || !harms(g)));
   const first = new Int8Array(N).fill(-1), queue = [from];
   first[from] = 4;
   for (let i = 0; i < queue.length; i++) {
@@ -51,7 +53,7 @@ function flee(s, from) {
     const n = NEXT[from][d];
     if (n < 0 || s.wall[n]) continue;
     let near = 99;
-    for (const g of s.hunters) near = Math.min(near, flood(s.wall, g.c)[n]);
+    for (const g of s.hunters.filter(harms)) near = Math.min(near, flood(s.wall, g.c)[n]);
     for (const g of [...s.dreads, ...(s.boss ? [s.boss] : [])]) near = Math.min(near, Math.hypot(g.x - xOf(n), g.y - yOf(n)) - g.r);
     if (near > safest) { safest = near; best = d; }
   }

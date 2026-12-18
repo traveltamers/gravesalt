@@ -3,7 +3,7 @@ import { KEEPERS } from './keepers.js';
 
 export const HUE = {
   shade: '#c9d3df', wisp: '#6fd0e8', gnawer: '#a9c65a', hound: '#e06a52',
-  twin: '#e39bc0', watcher: '#e8c95a', sexton: '#b79ae0', king: '#f4f0e2', dread: '#7fc4d8',
+  twin: '#e39bc0', watcher: '#e8c95a', gleaner: '#d9b77a', sexton: '#b79ae0', king: '#f4f0e2', dread: '#7fc4d8',
 };
 
 const LIT = '#ffd07a';
@@ -65,6 +65,16 @@ const DRAW = {
     sheet(g, 0.17, 0.42, 0.05, t * 0.4); g.fill();
     g.fillStyle = INK; dot(g, 0, -0.14, 0.12, o.awake ? 0.1 : 0.03);
     g.fillStyle = o.awake ? '#fff' : HUE.watcher; if (o.awake) dot(g, 0.02, -0.14, 0.045);
+  },
+  gleaner(g, t, o) {
+    if (o.flip) g.scale(-1, 1);
+    const sack = 0.13 + Math.min(0.13, (o.ate || 0) * 0.008), bob = Math.sin(t * 12) * 0.02;
+    const c = g.fillStyle;
+    g.fillStyle = '#8a6a3e'; dot(g, -0.2, 0.02 + bob, sack, sack * 1.1); // the sack of stolen salt, on its back
+    g.fillStyle = '#efe6d0'; dot(g, -0.2, 0.02 + bob - sack * 0.8, 0.05, 0.03);
+    g.fillStyle = c; sheet(g, 0.2, 0.32, 0.05, t * 1.4); g.fill();
+    g.fillStyle = INK; dot(g, 0.06, -0.12, 0.035, 0.05); dot(g, 0.15, -0.12, 0.03, 0.045);
+    g.beginPath(); g.ellipse(0.11, 0.03, 0.05, 0.03, 0, 0, 7); g.fill();
   },
   sexton(g, t) {
     g.lineWidth = 0.05; g.strokeStyle = '#8d7450'; g.beginPath(); g.moveTo(0.34, -0.38); g.lineTo(0.34, 0.28); g.stroke();

@@ -537,7 +537,8 @@ function wound(s, g, ev, dir = 0) {
   s.hunters.splice(s.hunters.indexOf(g), 1);
   reward(s, 100, x, y, ev, { ghost: g.type });
   giveHat(s, g, x, y, ev);
-  spill(s, x, y, 3);
+  spill(s, x, y, 3 + Math.min(6, Math.ceil((g.ate || 0) / 4))); // what a gleaner ate comes back as souls
+  if (g.ate) { s.score += worth(s, 20 * g.ate); ev.push({ type: 'gleaned', x, y, n: g.ate }); }
   shards(s, x, y);
   bury(s, g.type, returnIn(s));
 }
@@ -641,6 +642,7 @@ function moveHunters(s, ev) {
     if (s.slow > 0) v *= 0.6;
     if (isGate(g.c, g.dir)) v *= 0.7;
     run(s, g, v * DT, (a) => choose(s, a));
+    if (g.type === 'gleaner' && s.grain[g.c] === 1 && s.left > 1) { s.grain[g.c] = 0; s.left--; g.ate = (g.ate || 0) + 1; } // never the last grain
   }
 }
 
@@ -806,6 +808,7 @@ function touch(s, ev) {
   for (const g of s.hunters.slice()) {
     const [x, y] = at(g);
     if (!near(x, y, px, py, 0.62)) continue;
+    if (GHOSTS[g.type].harmless) { g.hp = 1; wound(s, g, ev, p.dir); continue; } // caught by you, not you by it
     if (s.fear > 0) { devour(s, g, x, y, ev); continue; }
     if (p.safe <= 0) return caught(s, g.type, ev);
   }

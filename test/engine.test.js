@@ -1025,3 +1025,20 @@ test('the Angelus rings once a night', () => {
   bell.chain = 49; bell.hunters = [hunter('shade', cell(11, 9)), hunter('hound', cell(2, 1))];
   assert.equal(has(run(bell, 1, { dir: RIGHT, fire: true }), 'toll').length, 0);
 });
+
+test('a gleaner runs off eating salt, cannot catch you, and gives the salt back when caught', () => {
+  const s = lane();
+  s.night = 11;
+  s.player.safe = 0;
+  const g = hunter('gleaner', cell(12, 9), { dir: RIGHT });
+  s.hunters = [g];
+  for (let x = 9; x < W; x++) s.grain[cell(x, 9)] = 1;
+  const before = s.left;
+  run(s, 0.6, STILL);
+  assert.ok(g.ate > 0 && before - s.left >= g.ate, 'it eats as it goes');
+  assert.equal(s.hp, newRun(1).hp, 'and never catches anyone');
+  Object.assign(g, { c: s.player.c, p: 0 });
+  const ev = run(s, 0.05, STILL);
+  assert.equal(s.hunters.length, 0);
+  assert.ok(has(ev, 'gleaned').length === 1 && s.souls.length >= 4);
+});

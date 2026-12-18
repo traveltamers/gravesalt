@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The Gleaner, from night eleven: it runs off eating your salt, cannot hurt you, and gives it back when caught
 - Fewer words: shorter notes, dawn cards and room rules; the charm stack shows pictures only
 - A keeper wears eight charms at most: a new one past that means letting one go
 - One shot can no longer empty the yard: shards no longer breed shards, Bone Meal goes off small, and the Angelus rings once a night
