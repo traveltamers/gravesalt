@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Tab } from './browser.js';
-import { Bot, chooseCharm } from '../src/bot.js';
+import { Bot, chooseCharm, chooseDrop } from '../src/bot.js';
 import { waysOut } from '../src/engine.js';
 import { fallIn } from '../src/below.js';
 import { W } from '../src/maze.js';
@@ -59,6 +59,7 @@ test('every night opens the charm panel, the tenth opens the victory, and the vi
     }
     assert.match(t.panel ?? 'no panel', /Dawn/);
     t.press('Digit1');
+    if (/Let one go/.test(t.panel ?? '')) { t.run(0.8); t.press('Digit1'); } // full: the first worn makes way
     t.run(2);
     assert.equal(t.panel, null);
     setOff(t);
@@ -340,7 +341,9 @@ test('a bot plays the page through forty nights without one bad frame', async ()
     if (s.phase === 'won') { t.run(1); t.click('Stay for night'); }
     assert.equal(s.phase, 'charm', `night ${night}`);
     t.run(1);
-    if (s.offer.length) t.press(`Digit${1 + s.offer.indexOf(chooseCharm(s, 'expert', s))}`); else t.press('Enter');
+    const id = s.offer.length ? chooseCharm(s, 'expert', s) : null;
+    if (id) t.press(`Digit${1 + s.offer.indexOf(id)}`); else t.press('Enter');
+    if (id && /Let one go/.test(t.panel ?? '')) t.run(0.8), t.press(`Digit${1 + Object.keys(s.charms).filter((c) => s.charms[c]).indexOf(chooseDrop(s, id))}`);
     t.run(2);
   }
   clean(t);

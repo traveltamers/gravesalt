@@ -13,6 +13,7 @@ export const DT = 1 / 60;
 export const LAST_NIGHT = 10;
 export const MAX_MULT = 9;
 export const MAX_LIVES = 6; // a life past this is paid in points
+export const CHARM_ROOM = 8; // different charms one keeper can wear at once
 export const OMEN_WORTH = 0.25; // every score is worth this much more for each omen kept
 const SHOT_SPEED = 17, RISE = 1.4, EXTRA = [10000, 50000, 200000, 500000, 1000000];
 
@@ -969,6 +970,7 @@ function dealCharms(s) {
   if (deal.length < 3 && temper.length && deal.length + (omens.length ? 1 : 0) < 3) deal.push(`temper:${temper[0]}`);
   if (omens.length) deal.push(`omen:${pick(s, omens)}`);
   if (deal.length < 3) deal.push('mend');
+  if (deal.every((id) => needsRoom(s, id))) deal[2] = temper.length ? `temper:${temper[0]}` : 'mend'; // a full keeper is never made to let one go
   return deal;
 }
 
@@ -978,8 +980,17 @@ export function unlock(s, id) {
   if (!useless(s, id)) s.fresh = [...(s.fresh || []), id];
 }
 
-export function takeCharm(s, id) {
+export const wornCount = (s) => Object.values(s.charms).filter((n) => n > 0).length;
+// A charm not yet worn, when there is no room left for one.
+export const needsRoom = (s, id) => Boolean(id) && !lateGift(id) && !count(s, id) && wornCount(s) >= CHARM_ROOM;
+
+// Takes what was chosen at dawn. A new charm with no room for it needs one that is worn to make way.
+export function takeCharm(s, id, drop = null) {
   if (s.phase !== 'charm' || (id && !s.offer.includes(id))) return false;
+  if (needsRoom(s, id)) {
+    if (!drop || !count(s, drop)) return false;
+    delete s.charms[drop];
+  }
   const great = greatReady(s);
   const [kind, what] = id ? id.split(':') : [], got = kind === 'temper' ? what : id;
   if (kind === 'omen') s.curses = [...(s.curses || []), what];
@@ -988,6 +999,7 @@ export function takeCharm(s, id) {
   s.fresh = (s.fresh || []).filter((f) => !s.offer.includes(f));
   if (got === 'wax') life(s);
   if (got === 'pouch') { s.ammo += 6; s.packed = great ? packSize(s) : Math.min(s.packed || 0, packSize(s) - 1); }
+  s.ammo = Math.min(s.ammo, ammoMax(s)); // in case a pouch was let go
   if (id && (s.picks = (s.picks || 1) - 1) > 0 && s.offer.length > 1) { // a dare won: one more
     s.offer = s.offer.filter((o) => o !== id && (lateGift(o) || count(s, o) < CHARMS[o].max));
     return true;

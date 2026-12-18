@@ -1,12 +1,12 @@
 import { DARES, PRIZES } from './dares.js';
 import { ROOMS, TRIES, wormLeft } from './below.js';
-import { newRun, tick, takeCharm, holdStill, MAX_LIVES, worth, lateGift, unlock, keepVigil, bossFor, multOf, vigilMax, ammoMax, grainsPerShot, packSize, greatReady, unarmed, MAX_DARK, DARKNESS, SALTS, DT } from './engine.js';
+import { newRun, tick, takeCharm, holdStill, MAX_LIVES, worth, lateGift, needsRoom, CHARM_ROOM, unlock, keepVigil, bossFor, multOf, vigilMax, ammoMax, grainsPerShot, packSize, greatReady, unarmed, MAX_DARK, DARKNESS, SALTS, DT } from './engine.js';
 import { CHARMS, BONDS, count, bondsOf, wouldBind } from './charms.js';
 import { GHOSTS } from './ghosts.js';
 import { RELICS, WAKES } from './relics.js';
 import { KEEPERS, shelfOf, hired, known } from './keepers.js';
 import { DEEDS, deckFor, tally, nextDeed } from './deeds.js';
-import { Bot, chooseCharm } from './bot.js';
+import { Bot, chooseCharm, chooseDrop } from './bot.js';
 import { hashSeed } from './rng.js';
 import { View, STRANGE } from './view.js';
 import { drawGhost, drawDread, drawKeeper } from './sprites.js';
@@ -391,9 +391,10 @@ const portrait = (who, size) => picture(size, (g, c) => drawKeeper(g, c, c + siz
 
 function offer() {
   const list = el('div', { className: 'charms' }), keys = { Escape: paused };
-  const take = (id) => {
+  const take = (id, drop = null) => {
+    if (needsRoom(s, id) && !drop) { letGo(id, take); return; }
     const before = bondsOf(s);
-    if (!takeCharm(s, id)) return;
+    if (!takeCharm(s, id, drop)) return;
     const again = s.phase === 'charm'; // a dare won: one more to choose
     const made = bondsOf(s).filter((b) => !before.includes(b));
     for (const b of made) keep.bonds[b] = 1;
@@ -410,6 +411,7 @@ function offer() {
       charmPic(art, null, 44),
       el('strong', {}, name, s.fresh?.includes(id) ? el('b', {}, 'new') : ''),
       el('span', {}, text),
+      needsRoom(s, id) ? el('em', { className: 'swap' }, 'You have no room for it: one you wear will have to go.') : '',
       ...wouldBind(s, id).map((b) => el('em', {}, `Binds with ${CHARMS[BONDS[b].of.find((c) => c !== id)].name}. ${BONDS[b].text}`))));
   });
   const none = !s.offer.length;
@@ -424,6 +426,23 @@ function offer() {
   }
   if (none) keys.Enter = keys.Space = () => take(null);
   panel(keys, el('h2', {}, 'Dawn'), el('p', {}, none ? 'You already wear every charm there is.' : s.picks > 1 ? `You have earned more than one. Choose ${['', '', 'two', 'three'][s.picks] || s.picks} charms.` : (s.offer.some(lateGift) ? 'Choose one. It lasts until this run ends.' : 'Choose a charm. You keep it until this run ends.')), dare, none ? button('Go on', () => take(null), 'go') : list);
+  settlePanel();
+}
+
+// A keeper wears only so many charms. Taking a new one when full means choosing one to let go.
+function letGo(id, take) {
+  const list = el('div', { className: 'charms letgo' }), keys = { Escape: offer, Backspace: offer };
+  Object.keys(s.charms).filter((c) => count(s, c)).forEach((c, i) => {
+    const breaks = bondsOf(s).filter((b) => BONDS[b].of.includes(c)).map((b) => BONDS[b].name);
+    if (i < 9) keys[`Digit${i + 1}`] = () => take(id, c);
+    list.append(el('button', { type: 'button', onclick: () => take(id, c) },
+      el('kbd', {}, i < 9 ? i + 1 : ''),
+      charmPic(c, null, 44),
+      el('strong', {}, CHARMS[c].name + (count(s, c) > 1 ? ` ${roman(count(s, c))}` : '')),
+      el('span', {}, CHARMS[c].text),
+      breaks.length ? el('em', { className: 'swap' }, `Unbinds ${breaks.join(' and ')}.`) : ''));
+  });
+  panel(keys, el('h2', {}, 'Let one go'), el('p', {}, `A keeper can wear ${['', '', '', '', '', '', '', 'seven', 'eight', 'nine'][CHARM_ROOM] || CHARM_ROOM} charms. Which makes way for ${gift(id).name}?`), list, button('Back', offer, 'go'));
   settlePanel();
 }
 
@@ -661,7 +680,7 @@ function playDemo(dt) {
   demo.owed = Math.min(demo.owed + dt, 0.1);
   for (; demo.owed >= DT; demo.owed -= DT) {
     const d = demo.s;
-    if (d.phase === 'charm') takeCharm(d, chooseCharm(d, 'expert', d));
+    if (d.phase === 'charm') { const id = chooseCharm(d, 'expert', d); takeCharm(d, id, chooseDrop(d, id)); }
     else if (d.phase === 'dead' || d.phase === 'won') { demo = newDemo(); return; }
     else view.react(tick(d, demo.bot.look(d)), d);
   }

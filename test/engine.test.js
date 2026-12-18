@@ -1003,3 +1003,25 @@ test('the bone lock opens for the right four, and after five wrong tries shows y
   for (let i = 0; i < 5; i++) { assert.equal(bad.below.over, null); turn(bad); }
   assert.deepEqual(bad.below.over, { won: false });
 });
+
+test('a keeper wears eight charms at most, and a new one means letting one go', () => {
+  const s = wearing('quick', 'lantern', 'rear', 'brine', 'boots', 'shards', 'coarse', 'iron');
+  Object.assign(s, { phase: 'charm', offer: ['wax', 'quick', 'mend'] });
+  assert.equal(takeCharm(s, 'wax'), false);
+  assert.equal(takeCharm(s, 'wax', 'pouch'), false); // only one that is worn can go
+  assert.equal(takeCharm(s, 'wax', 'iron'), true);
+  assert.deepEqual([s.charms.iron, s.charms.wax, Object.keys(s.charms).length], [undefined, 1, 8]);
+  const more = wearing('quick', 'lantern', 'rear', 'brine', 'boots', 'shards', 'coarse', 'iron');
+  Object.assign(more, { phase: 'charm', offer: ['quick'] });
+  assert.equal(takeCharm(more, 'quick'), true); // one already worn grows without asking
+  assert.equal(more.charms.quick, 2);
+});
+
+test('the Angelus rings once a night', () => {
+  const bell = wearing('rosary', 'toll');
+  bell.chain = 24; bell.vigil = 5; bell.ammo = 30; bell.gift = { freeze: 9 };
+  bell.hunters = [hunter('shade', cell(11, 9)), hunter('hound', cell(2, 1))];
+  assert.equal(has(run(bell, 1, { dir: RIGHT, fire: true }), 'toll').length, 1);
+  bell.chain = 49; bell.hunters = [hunter('shade', cell(11, 9)), hunter('hound', cell(2, 1))];
+  assert.equal(has(run(bell, 1, { dir: RIGHT, fire: true }), 'toll').length, 0);
+});

@@ -1,6 +1,6 @@
 // Players for measuring balance, and for the title screen. They react late and aim badly on purpose.
 import { NEXT, N, DX, DY, xOf, yOf, flood } from './maze.js';
-import { at, tick, takeCharm, waysOut } from './engine.js';
+import { at, tick, takeCharm, waysOut, needsRoom } from './engine.js';
 import { FLOOR, SLOTS, BONES, EDGE, LOW, mark, piece } from './below.js';
 import { rand } from './rng.js';
 
@@ -141,14 +141,18 @@ export function chooseCharm(s, skill, dice) {
   if (!s.offer.length) return null;
   if (skill === 'novice') return s.offer[Math.floor(rand(dice) * s.offer.length)];
   const rank = (id) => (id.startsWith('temper:') ? 100 : id === 'mend' ? 200 : id.startsWith('omen:') ? 300 : LIKES.indexOf(id));
-  return s.offer.slice().sort((a, b) => rank(a) - rank(b))[0];
+  const worst = leastLiked(s), worth = s.offer.filter((id) => !needsRoom(s, id) || LIKES.indexOf(id) < LIKES.indexOf(worst));
+  return (worth.length ? worth : s.offer).slice().sort((a, b) => rank(a) - rank(b))[0];
 }
+// Which worn charm makes way for a new one: the one liked least.
+const leastLiked = (s) => Object.keys(s.charms).filter((id) => s.charms[id] > 0).sort((a, b) => LIKES.indexOf(b) - LIKES.indexOf(a))[0];
+export const chooseDrop = (s, id) => (needsRoom(s, id) ? leastLiked(s) : null);
 
 export function playOut(s, skill, { maxTime = 1500, onEvents, dares } = {}) {
   const bot = new Bot(skill, s.seed ^ 0x5bd1e995);
   let clock = 0;
   while (s.phase !== 'dead' && s.phase !== 'won' && clock < maxTime) {
-    if (s.phase === 'charm') { if (s.dare) s.dare.on = Boolean(dares?.(s)); takeCharm(s, chooseCharm(s, skill, bot.dice)); continue; }
+    if (s.phase === 'charm') { if (s.dare) s.dare.on = Boolean(dares?.(s)); const id = chooseCharm(s, skill, bot.dice); takeCharm(s, id, chooseDrop(s, id)); continue; }
     clock += 1 / 60;
     const ev = tick(s, bot.look(s));
     if (ev.length) onEvents?.(ev, s);
