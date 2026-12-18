@@ -95,7 +95,7 @@ function answer(ev, now) {
     if (e.type === 'last') tell('last', 'Last grain. Take it and the yard goes up.');
     if (e.type === 'dareLost') note('Caught. Dare lost.');
     if (e.type === 'dawn' && e.dare) note(e.dare === 'life' ? 'Dare won: a life.' : 'Dare won: pick twice.');
-    if (e.type === 'dawn') view.banner = { title: 'Dawn', sub: `+${fmt(e.bonus)}${e.unhurt ? ', never caught' : ''}${e.unlit ? `, ${e.unlit} candle${e.unlit > 1 ? 's' : ''} saved` : ''}` };
+    if (e.type === 'dawn') { view.banner = { title: 'Dawn', sub: `+${fmt(e.bonus)}` }; standing = pace(e.night); }
   }
   const won = tally(ev, s, keep);
   if (won.length) {
@@ -118,6 +118,14 @@ function hatSeen() {
   if (!g || run.hatSeen) return;
   run.hatSeen = true;
   note(`${g.boss ? GHOSTS[g.type].name : `That ${g.type || 'dread'}`} has your hat. Burst it.`);
+}
+// How this run stands against your best at the end of the same night, and the best kept up to date.
+let standing = '';
+function pace(night) {
+  if (run.daily) return '';
+  const was = keep.pace[night];
+  keep.pace[night] = Math.max(was || 0, s.score);
+  return !was ? '' : s.score >= was ? `▲ ${fmt(s.score - was)} ahead of your best` : `▼ ${fmt(was - s.score)} behind your best`;
 }
 const hiredTonight = () => [].concat(run.hired || []);
 function gain(id, wakes) {
@@ -425,7 +433,7 @@ function offer() {
     keys.Digit4 = flip;
   }
   if (none) keys.Enter = keys.Space = () => take(null);
-  panel(keys, el('h2', {}, 'Dawn'), none ? el('p', {}, 'Nothing left to choose.') : s.picks > 1 ? el('p', {}, `Choose ${['', '', 'two', 'three'][s.picks] || s.picks}.`) : s.night === 1 ? el('p', {}, 'Choose one. It lasts the run.') : '', dare, none ? button('Go on', () => take(null), 'go') : list);
+  panel(keys, el('h2', {}, 'Dawn'), none ? el('p', {}, 'Nothing left to choose.') : s.picks > 1 ? el('p', {}, `Choose ${['', '', 'two', 'three'][s.picks] || s.picks}.`) : standing ? el('p', { className: standing[0] === '▲' ? 'ahead' : 'behind' }, standing) : s.night === 1 ? el('p', {}, 'Choose one. It lasts the run.') : '', dare, none ? button('Go on', () => take(null), 'go') : list);
   settlePanel();
 }
 

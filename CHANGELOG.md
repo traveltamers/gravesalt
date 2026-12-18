@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Each dawn shows how far ahead of or behind your best score for that night you are
 - The Gleaner, from night eleven: it runs off eating your salt, cannot hurt you, and gives it back when caught
 - Fewer words: shorter notes, dawn cards and room rules; the charm stack shows pictures only
 - A keeper wears eight charms at most: a new one past that means letting one go

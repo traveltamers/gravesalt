@@ -64,6 +64,7 @@ test('every night opens the charm panel, the tenth opens the victory, and the vi
     assert.equal(t.panel, null);
     setOff(t);
   }
+  assert.ok([1, 5, 12].every((n) => t.game.keep.pace[n] > 0), 'each dawn keeps your best for that night');
   clean(t);
 });
 
