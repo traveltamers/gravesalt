@@ -13,7 +13,7 @@
   - The Worm: a grave-worm winds down through toadstools, and every cut grows it another head
   - The Bone Lock: find the right four bones in five tries, with a candle beside each bone to judge it
 - The night waits for you to press a way to go, then sets off that way
-- A small crunch for every grain of salt, with six others to compare at tools/listen.html
+- A tiny low note for every grain of salt, with others to compare at tools/listen.html
 - Dares: at some dawns, agree to a nastier night and win a life or a second charm if you are never caught
 - The name of a charm glows whenever it helps you
 - The Widow now has one life, and the Pale One two

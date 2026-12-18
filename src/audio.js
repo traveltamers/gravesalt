@@ -128,7 +128,10 @@ export const GRAINS = {
     tone((e.n % 2 ? 620 : 700) * wobble(), { len: 0.04, vol: 0.09, type: 'triangle', to: 480 });
     hiss({ len: 0.012, vol: 0.12, freq: 1500, q: 6 });
   } },
-  pip: { name: 'Pip', text: 'a tiny note, two pitches taking turns', play: (e) => {
+  pip: { name: 'Pip', text: 'a tiny note, the same each time', play: () => {
+    tone(1568, { len: 0.035, vol: 0.075, to: 1400 });
+  } },
+  pips: { name: 'Pips', text: 'a tiny note, two pitches taking turns', play: (e) => {
     tone(e.n % 2 ? 1568 : 1760, { len: 0.035, vol: 0.075, to: e.n % 2 ? 1400 : 1568 });
   } },
   drop: { name: 'Drop', text: 'a water drop, rising', play: () => {
@@ -138,7 +141,7 @@ export const GRAINS = {
     hiss({ len: 0.03, vol: 0.3, freq: (e.n % 2 ? 1100 : 1300) * wobble(), q: 0.6, to: 800 });
   } },
 };
-let grainVoice = 'crunch';
+let grainVoice = 'pip';
 export const setGrain = (id) => { if (GRAINS[id]) grainVoice = id; };
 
 const VOICE = {

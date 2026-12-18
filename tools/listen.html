@@ -47,7 +47,7 @@ const run = (id, button) => {
 Object.entries(GRAINS).forEach(([id, { name, text }], i) => {
   const b = document.createElement('button');
   b.type = 'button';
-  b.innerHTML = `<kbd>${i + 1}</kbd><strong>${name}${id === 'brush' ? ' (the one you heard)' : ''}</strong><span>${text}</span>`;
+  b.innerHTML = `<kbd>${i + 1}</kbd><strong>${name}${id === 'pip' ? ' (in the game now)' : ''}</strong><span>${text}</span>`;
   b.onclick = () => run(id, b);
   list.append(b);
   addEventListener('keydown', (e) => { if (e.key === String(i + 1)) run(id, b); });
