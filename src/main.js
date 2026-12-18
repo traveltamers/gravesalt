@@ -1,5 +1,5 @@
 import { DARES, PRIZES } from './dares.js';
-import { ROOMS, TRIES } from './below.js';
+import { ROOMS, TRIES, wormLeft } from './below.js';
 import { newRun, tick, takeCharm, holdStill, unlock, keepVigil, bossFor, multOf, vigilMax, ammoMax, grainsPerShot, packSize, greatReady, unarmed, MAX_DARK, DARKNESS, SALTS, DT } from './engine.js';
 import { CHARMS, BONDS, count, bondsOf, wouldBind } from './charms.js';
 import { GHOSTS } from './ghosts.js';
@@ -57,7 +57,7 @@ function advance(dt, now) {
 
 // In the ranks a finger drags the keeper about, and fires as long as it is down.
 function hands(input) {
-  if (s.below?.kind !== 'ranks' || !input.touching) return { ...input, slide: 0 };
+  if (!['ranks', 'worm'].includes(s.below?.kind) || !input.touching) return { ...input, slide: 0 };
   return { dir: -1, fire: true, slide: (1.3 * input.slide) / view.tile };
 }
 
@@ -258,8 +258,10 @@ function hud() {
   const party = s.feast;
   put('night', party ? `feast ${party.n}` : s.night, (n) => { n.textContent = party ? `${party.n} of ${party.goal}` : `Night ${roman(s.night)}`; });
   const room = s.below?.age >= 0 ? s.below : null;
-  if (room) put('quota', `${room.kind} ${room.foes?.length ?? room.tries.length}`, (n) => { const left = room.foes?.length ?? TRIES - room.tries.length; n.textContent = room.foes ? `${left} standing` : `${left} ${left === 1 ? 'try' : 'tries'} left`; });
-  else if (party) put('quota', `feast ${Math.ceil(party.t)}`, (n) => { n.textContent = `${Math.max(0, Math.ceil(party.t))} seconds`; });
+  if (room) {
+    const left = room.foes ? `${room.foes.length} standing` : room.worms ? `${wormLeft(room)} left of it` : `${TRIES - room.tries.length} ${TRIES - room.tries.length === 1 ? 'try' : 'tries'} left`;
+    put('quota', left, (n) => { n.textContent = left; });
+  } else if (party) put('quota', `feast ${Math.ceil(party.t)}`, (n) => { n.textContent = `${Math.max(0, Math.ceil(party.t))} seconds`; });
   else put('quota', boss ? GHOSTS[boss.type].name : s.left, (n) => { n.textContent = boss ? GHOSTS[boss.type].name : `${s.left} salt`; });
   put('candles', `${s.who}${s.hp}`, (n) => { n.innerHTML = s.hp > 5 ? `${hat(s.who)}<b>×${s.hp}</b>` : hat(s.who).repeat(Math.max(0, s.hp)); n.setAttribute('aria-label', `${s.hp} lives`); });
   put('vigil', s.vigil > 0 && mult > 1 ? Math.ceil(60 * s.vigil) : 0, (n) => {

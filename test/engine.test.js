@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fallIn, mark, FLOOR } from '../src/below.js';
+import { fallIn, mark, FLOOR, piece, wormLeft } from '../src/below.js';
 import { newRun, tick, takeCharm, unlock, keepVigil, at, waysOut, ammoMax, grainsPerShot, packSize, fearMax, DARKNESS, DT, feastAfter, lanterns } from '../src/engine.js';
 import { N, W, H, NEXT, START, UP, RIGHT, LEFT, cell, flood } from '../src/maze.js';
 import { choose } from '../src/ghosts.js';
@@ -896,6 +896,43 @@ test('in the ranks one bone takes your hat, the next sends you up, and neither t
   assert.equal(has(hit(), 'struck')[0].out, true);
   until(s, STILL, () => !s.below);
   assert.deepEqual([s.hp, s.picks || 1, s.phase], [hp, 1, 'ready']);
+});
+
+test('the worm turns at toadstools, and a cut leaves a toadstool and a second head', () => {
+  const s = fallen('worm'), b = s.below;
+  b.caps = [];
+  const w = b.worms[0], long = w.segs.length;
+  w.segs = Array.from({ length: long }, (_, i) => ({ c: 8 - i, r: 5 }));
+  w.prev = w.segs.map((p) => ({ ...p }));
+  Object.assign(w, { dir: 1, vy: 1 });
+  b.caps.push({ c: 9, r: 5, hp: 3 });
+  b.t = 0.999;
+  tick(s, { dir: -1, fire: true }); // the first press only wakes the room
+  tick(s, STILL);
+  assert.deepEqual([w.segs[0], w.dir], [{ c: 8, r: 6 }, -1]); // down a row and back the other way
+  b.x = 5; b.y = 15.5; b.shots = [{ x: 5, y: 5.4 }]; b.t = 0; b.every = 99;
+  w.prev = w.segs.map((p) => ({ ...p }));
+  tick(s, STILL);
+  assert.equal(b.worms.length, 2);
+  assert.equal(wormLeft(b), long - 1);
+  assert.ok(b.caps.some((k) => k.c === 5 && k.r === 5));
+  assert.ok(b.worms.every((part) => part.dir === 1 || part.dir === -1));
+});
+
+test('the worm takes your hat first, ends it second, and is beaten when nothing is left of it', () => {
+  const s = fallen('worm'), b = s.below;
+  tick(s, { dir: -1, fire: true });
+  b.every = 99;
+  const touch = () => { const w = b.worms[0]; w.segs[0] = { c: Math.round(b.x), r: Math.round(b.y) }; w.prev[0] = { ...w.segs[0] }; b.dazed = 0; return tick(s, STILL); };
+  assert.equal(has(touch(), 'struck')[0].out, false);
+  assert.equal(b.hat, false);
+  assert.equal(has(touch(), 'struck')[0].out, true);
+  assert.deepEqual(b.over, { won: false });
+  const t = fallen('worm');
+  tick(t, { dir: -1, fire: true });
+  t.below.worms = [];
+  tick(t, STILL);
+  assert.deepEqual(t.below.over, { won: true });
 });
 
 test('the bone lock judges each bone where it lies', () => {

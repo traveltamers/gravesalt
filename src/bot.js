@@ -1,7 +1,7 @@
 // Players for measuring balance, and for the title screen. They react late and aim badly on purpose.
 import { NEXT, N, DX, DY, xOf, yOf, flood } from './maze.js';
 import { at, tick, takeCharm, waysOut } from './engine.js';
-import { FLOOR, SLOTS, BONES, mark } from './below.js';
+import { FLOOR, SLOTS, BONES, EDGE, LOW, mark, piece } from './below.js';
 import { rand } from './rng.js';
 
 // react: seconds between looks. dread: how wide a berth it gives. slip: how often it presses nothing useful.
@@ -75,7 +75,7 @@ export class Bot {
 
   look(s) {
     if (s.phase === 'ready') return { dir: s.clock > 0 ? -1 : waysOut(s)[0], fire: false };
-    if (s.below) return s.below.kind === 'ranks' ? this.shootRanks(s.below) : this.pickLock(s.below);
+    if (s.below) return s.below.kind === 'ranks' ? this.shootRanks(s.below) : s.below.kind === 'worm' ? this.cutWorm(s.below) : this.pickLock(s.below);
     this.wait -= 1 / 60;
     if (this.wait > 0 || s.phase !== 'play') return this.input;
     const { k, dice } = this;
@@ -101,6 +101,25 @@ export class Bot {
     const lead = mark ? mark.x + b.dir * 0.4 - b.x : 0;
     let dir = Math.abs(lead) < 0.3 ? -1 : lead > 0 ? 1 : 3;
     if (bone && rand(this.dice) > this.k.slip) dir = (bone.x > b.x && b.x > 1.2) || b.x > 14.8 ? 3 : 1;
+    return (this.input = { dir, fire: b.wait ? b.was !== null && !b.held : true });
+  }
+
+  // Keep to the bottom, step aside from the worm when it comes close, otherwise get under its lowest piece.
+  cutWorm(b) {
+    if ((this.wait -= 1 / 60) > 0) return this.input;
+    this.wait = this.k.react * 0.6;
+    const pieces = b.worms.flatMap((w) => w.segs.map((_, i) => piece(b, w, i))).filter((p) => p.x >= 0 && p.x <= EDGE);
+    const near = pieces.filter((p) => Math.abs(p.y - b.y) < 1.4 && Math.abs(p.x - b.x) < 2.4).sort((p, q) => Math.abs(p.x - b.x) - Math.abs(q.x - b.x))[0];
+    let dir;
+    if (near) {
+      dir = near.x > b.x ? 3 : 1;
+      if ((dir === 3 && b.x < 0.8) || (dir === 1 && b.x > EDGE - 0.8)) dir = b.y > LOW + 1 ? 0 : 2;
+    } else if (b.y < 15.4) dir = 2;
+    else {
+      const mark = pieces.filter((p) => p.y < b.y - 1).sort((p, q) => q.y - p.y)[0];
+      dir = !mark || Math.abs(mark.x - b.x) < 0.3 ? -1 : mark.x > b.x ? 1 : 3;
+    }
+    if (rand(this.dice) < this.k.slip) dir = Math.floor(rand(this.dice) * 4);
     return (this.input = { dir, fire: b.wait ? b.was !== null && !b.held : true });
   }
 

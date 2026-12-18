@@ -7,6 +7,7 @@ import { DT, at, worth, holdStill, ammoMax, bossFor } from './engine.js';
 export const ROOMS = {
   ranks: { name: 'The Ranks', rule: 'Left and right to move, fire to shoot. Let none of them reach you.' },
   lock:  { name: 'The Bone Lock', rule: 'Up and down change a bone. Fire moves on, then turns the key.' },
+  worm:  { name: 'The Worm', rule: 'Move about the bottom and fire upward. Cut the worm to nothing.' },
 };
 export const FLOOR = 15.8;       // where the keeper stands in the ranks
 export const BONES = 6, SLOTS = 4, TRIES = 5;
@@ -52,7 +53,7 @@ export function tendPit(s, ev) {
 export function fallIn(s, kind, ev, how = 'pit') {
   s.pit = null;
   s.shots = [];
-  s.below = { kind, how, age: -FALL, wait: true, over: null, clock: 0, held: true, was: null, ...(kind === 'ranks' ? newRanks(s) : newLock(s)) };
+  s.below = { kind, how, age: -FALL, wait: true, over: null, clock: 0, held: true, was: null, ...(kind === 'ranks' ? newRanks(s) : kind === 'worm' ? newWorm(s) : newLock(s)) };
   ev.push({ type: 'fall', kind, how });
 }
 
@@ -69,7 +70,7 @@ export function below(s, input, ev) {
     b.wait = false;
     ev.push({ type: 'go' });
   }
-  if (b.kind === 'ranks') ranks(s, b, input, ev); else lock(s, b, press, ev);
+  if (b.kind === 'ranks') ranks(s, b, input, ev); else if (b.kind === 'worm') worm(s, b, input, ev); else lock(s, b, press, ev);
 }
 
 // Turns held keys into presses: one at once, then repeats.
@@ -179,6 +180,83 @@ function gain(s, points, { x, y }, ev, what) {
   points = worth(s, points);
   s.score += points;
   ev.push({ type: 'knock', x, y, points, what });
+}
+
+// ---------------------------------------------------------------- the worm
+
+// A grave-worm winds down through toadstools, one square at a time, and turns down a row at each
+// toadstool or wall. Cut it and the cut becomes a toadstool, and the part behind grows a head of its own.
+// Once among the keeper's rows it stays there, winding up and down.
+export const LOW = 13, EDGE = 16;   // the keeper's rows begin at LOW; squares run 0 to EDGE across
+function newWorm(s) {
+  const hard = Math.min(s.night, 12), caps = [];
+  for (let i = 0; i < 28; i++) { const c = randInt(s, EDGE + 1), r = 2 + randInt(s, LOW - 3); if (!capAt({ caps }, c, r)) caps.push({ c, r, hp: 3 }); }
+  const segs = Array.from({ length: 9 + (hard >> 1) }, (_, i) => ({ c: -i, r: 1 }));
+  return { x: EDGE / 2, y: 15.5, hat: true, dazed: 0, cool: 0, shots: [], caps, worms: [{ segs, prev: segs.map((p) => ({ ...p })), dir: 1, vy: 1 }], t: 0, every: 1 / (6.5 + 0.3 * hard), step: 0 };
+}
+const capAt = (b, c, r) => b.caps.find((k) => k.c === c && k.r === r);
+// Where a piece of the worm is drawn and felt, part way between squares.
+export const piece = (b, w, i) => ({ x: w.prev[i].c + (w.segs[i].c - w.prev[i].c) * b.t, y: w.prev[i].r + (w.segs[i].r - w.prev[i].r) * b.t });
+export const wormLeft = (b) => b.worms.reduce((n, w) => n + w.segs.length, 0);
+
+function crawl(b) {
+  for (const w of b.worms) {
+    w.prev = w.segs.map((p) => ({ ...p }));
+    const h = w.segs[0];
+    let c = h.c + w.dir, r = h.r;
+    if ((c < 0 && w.dir < 0) || (c > EDGE && w.dir > 0) || capAt(b, c, r)) {
+      c = h.c;
+      r = h.r + w.vy;
+      if (r > EDGE) { w.vy = -1; r = h.r - 1; } else if (w.vy < 0 && r < LOW) { w.vy = 1; r = h.r + 1; }
+      w.dir *= -1;
+    }
+    w.segs = [{ c, r }, ...w.segs.slice(0, -1)];
+  }
+}
+
+function cut(s, b, w, i, ev) {
+  const seg = w.segs[i], { x, y } = piece(b, w, i);
+  gain(s, (i ? 10 : 40) * s.night, { x, y }, ev, 'worm');
+  if (seg.c >= 0 && seg.c <= EDGE && seg.r >= 1 && !capAt(b, seg.c, seg.r)) b.caps.push({ c: seg.c, r: seg.r, hp: 3 });
+  const parts = [];
+  if (i > 0) parts.push({ ...w, segs: w.segs.slice(0, i), prev: w.prev.slice(0, i) });
+  if (i < w.segs.length - 1) { const back = w.segs[i + 1]; parts.push({ segs: w.segs.slice(i + 1), prev: w.prev.slice(i + 1), dir: Math.sign(seg.c - back.c) || w.dir, vy: w.vy }); }
+  b.worms.splice(b.worms.indexOf(w), 1, ...parts);
+}
+
+function worm(s, b, input, ev) {
+  const run = (input.dir === RIGHT) - (input.dir === LEFT), climbs = (input.dir === DOWN) - (input.dir === UP);
+  const x = Math.min(EDGE, Math.max(0, b.x + run * 7.5 * DT + (input.slide || 0))), y = Math.min(15.8, Math.max(LOW - 0.3, b.y + climbs * 6 * DT));
+  b.moving = x !== b.x || y !== b.y;
+  b.x = x;
+  b.y = y;
+  b.dazed -= DT;
+  if ((b.cool -= DT) <= 0 && input.fire && !b.shots.length) {
+    b.cool = 0.1;
+    b.shots.push({ x: b.x, y: b.y - 0.6 });
+    ev.push({ type: 'sling', x: b.x, y: b.y - 0.6 });
+  }
+  for (b.t += DT / b.every; b.t >= 1; b.t -= 1) { crawl(b); if (b.step++ % 3 === 0) ev.push({ type: 'creep', n: b.step }); }
+
+  for (const shot of b.shots) for (let k = 0; k < 2 && shot.y > 0; k++) {
+    shot.y -= 13 * DT;
+    const hit = b.worms.flatMap((w) => w.segs.map((_, i) => [w, i])).find(([w, i]) => close(piece(b, w, i), shot, 0.5));
+    const cap = !hit && b.caps.find((c) => Math.abs(c.c - shot.x) < 0.45 && Math.abs(c.r - shot.y) < 0.45);
+    if (hit) cut(s, b, ...hit, ev);
+    else if (cap) { cap.hp--; ev.push({ type: 'stone', x: cap.c, y: cap.r }); }
+    else continue;
+    shot.y = -9;
+  }
+  b.shots = b.shots.filter((k) => k.y > 0);
+  b.caps = b.caps.filter((k) => k.hp > 0);
+  b.worms = b.worms.filter((w) => w.segs.length);
+  if (!b.worms.length) { finish(b, true, ev); return; }
+  if (b.dazed <= 0 && b.worms.some((w) => w.segs.some((_, i) => close(piece(b, w, i), b, 0.6)))) { // as in the ranks: the hat first
+    ev.push({ type: 'struck', x: b.x, y: b.y, out: !b.hat });
+    if (!b.hat) { finish(b, false, ev); return; }
+    b.hat = false;
+    b.dazed = 1.5;
+  }
 }
 
 // ---------------------------------------------------------------- the bone lock

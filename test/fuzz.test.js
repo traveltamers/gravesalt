@@ -19,7 +19,7 @@ test('fuzz: 60 chaotic runs keep every creature on the board and every count hon
     let input = { dir: -1, fire: false };
     for (let i = 0; i < 2400; i++) {
       if (s.phase === 'charm' || s.phase === 'won') { s.phase = 'charm'; if (s.dare) s.dare.on = rand(dice) < 0.7; takeCharm(s, s.offer[0]); }
-      if (i % 600 === 300 && s.phase === 'play' && !s.below && !s.boss) fallIn(s, i % 1200 === 300 ? 'ranks' : 'lock', []);
+      if (i % 600 === 300 && s.phase === 'play' && !s.below && !s.boss) fallIn(s, ['ranks', 'lock', 'worm'][(i / 600) % 3 | 0], []);
       if (i % 9 === 0) input = { dir: Math.floor(rand(dice) * 4), fire: rand(dice) < 0.6 };
       tick(s, input);
       if (i % 10) continue;

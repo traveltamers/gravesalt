@@ -1,6 +1,6 @@
 // Draws the rooms under the yard. Called with the View, which keeps the sparks, the shaking and the scale.
 import { W, H, xOf, yOf } from './maze.js';
-import { FLOOR, SLOTS, BONES, TRIES, FALL, mark } from './below.js';
+import { FLOOR, SLOTS, BONES, TRIES, FALL, LOW, mark, piece } from './below.js';
 import { drawGhost, drawKeeper, drawHat } from './sprites.js';
 
 const INK = '#0c0908', FLAME = '#f2a541', PALE = '#7fb4c9';
@@ -32,7 +32,7 @@ function paintRoom(v, kind) {
   g.fillStyle = '#0d0907';
   g.fillRect(0, 0, w, h);
   for (let r = 0, c = 0; r < 28; r++) for (let i = -1; i < 11; i++, c++) { // courses of old brick
-    g.fillStyle = `hsl(${kind === 'lock' ? 265 : 22} ${kind === 'lock' ? 10 : 18}% ${6.5 + speck(c, 1) * 3}%)`;
+    g.fillStyle = `hsl(${{ lock: 265, worm: 95 }[kind] ?? 22} ${kind === 'lock' ? 10 : 18}% ${6.5 + speck(c, 1) * 3}%)`;
     g.fillRect((i + (r % 2) / 2) * 1.8 * u + 1, r * 0.72 * u + 1, 1.8 * u - u * 0.07, 0.72 * u - u * 0.07);
   }
   for (const x of [0.12, 0.88]) { // a lamp on either wall
@@ -41,6 +41,11 @@ function paintRoom(v, kind) {
     light.addColorStop(1, 'rgba(242,165,65,0)');
     g.fillStyle = light;
     g.fillRect(0, 0, w, h);
+  }
+  if (kind === 'worm') { // the keeper's rows are bare earth
+    g.fillStyle = '#17130d';
+    g.fillRect(0, v.px(LOW - 0.6), w, h);
+    for (let i = 0; i < 90; i++) { g.fillStyle = '#2e261a'; g.fillRect(speck(i, 5) * w, v.px(LOW - 0.5 + speck(i, 6) * 4), u * 0.09, u * 0.05); }
   }
   if (kind === 'ranks') {
     g.fillStyle = '#1d1410';
@@ -59,7 +64,7 @@ export function drawRoom(v, s, now, dt) {
   const { g, u } = v, b = s.below;
   if (v.room?.kind !== b.kind || v.room.cv.width !== v.canvas.width || v.room.cv.height !== v.canvas.height) v.room = { kind: b.kind, cv: paintRoom(v, b.kind) };
   g.drawImage(v.room.cv, 0, 0);
-  if (b.kind === 'ranks') drawRanks(v, s, b, now, dt); else drawLock(v, s, b, now);
+  if (b.kind === 'ranks') drawRanks(v, s, b, now, dt); else if (b.kind === 'worm') drawWorm(v, s, b, now, dt); else drawLock(v, s, b, now);
 }
 
 // Opens out from the keeper like an eye, both going down and coming up.
@@ -125,6 +130,44 @@ function drawRanks(v, s, b, now, dt) {
   if (b.moving) v.walk += dt * 8;
   drawKeeper(g, v.px(b.x), v.px(FLOOR), u * 1.3, now, { who: s.who, dir: 0, walk: b.moving ? v.walk : 0 });
   if (!b.hat) { g.fillStyle = '#4a3626'; dot(g, v.px(b.x), v.px(FLOOR - 0.34), u * 0.17, u * 0.13); drawHat(g, s.who, v.px(b.x + 1.1), v.px(FLOOR + 0.35), u * 0.7); }
+}
+
+function drawWorm(v, s, b, now, dt) {
+  const { g, u } = v;
+  for (const k of b.caps) { // toadstools, smaller for every shot they take
+    const x = v.px(k.c), y = v.px(k.r), z = u * (0.32 + 0.11 * k.hp);
+    g.fillStyle = '#d9ccb0'; g.fillRect(x - z * 0.22, y - z * 0.1, z * 0.44, z * 0.62);
+    g.fillStyle = '#9b3d2c'; g.beginPath(); g.ellipse(x, y - z * 0.1, z * 0.75, z * 0.55, 0, Math.PI, 0); g.fill();
+    g.fillStyle = '#efe2c2'; dot(g, x - z * 0.32, y - z * 0.32, z * 0.1); dot(g, x + z * 0.2, y - z * 0.45, z * 0.08); dot(g, x + z * 0.42, y - z * 0.22, z * 0.07);
+  }
+  g.lineCap = g.lineJoin = 'round';
+  for (const w of b.worms) { // one body under the rings
+    const ps = w.segs.map((_, i) => piece(b, w, i));
+    g.strokeStyle = '#9e7a72'; g.lineWidth = u * 0.62; g.beginPath();
+    ps.forEach((p, i) => (i && Math.hypot(p.x - ps[i - 1].x, p.y - ps[i - 1].y) < 1.6 ? g.lineTo(v.px(p.x), v.px(p.y)) : g.moveTo(v.px(p.x), v.px(p.y))));
+    g.stroke();
+  }
+  for (const w of b.worms) for (let i = w.segs.length - 1; i >= 0; i--) {
+    const p = piece(b, w, i), x = v.px(p.x), y = v.px(p.y) + (v.calm ? 0 : Math.sin(now * 12 + i * 0.9) * u * 0.05);
+    if (p.x < -1 || p.x > 17) continue;
+    const head = i === 0, r = u * (head ? 0.48 : 0.42 - 0.012 * Math.min(i, 8));
+    g.fillStyle = head ? '#a8736a' : i % 2 ? '#cfa9a0' : '#c49b92';
+    dot(g, x, y, r);
+    g.strokeStyle = '#6e4a46'; g.lineWidth = u * 0.05; g.beginPath(); g.ellipse(x, y, r * 0.98, r * 0.98, 0, 0, 6.2832); g.stroke();
+    if (head) {
+      const way = w.dir;
+      g.fillStyle = FLAME; dot(g, x + way * r * 0.38, y - r * 0.28, r * 0.15); dot(g, x + way * r * 0.38, y + r * 0.28, r * 0.15);
+      g.strokeStyle = '#3a2622'; g.lineWidth = u * 0.06;
+      for (const side of [-1, 1]) { g.beginPath(); g.moveTo(x + way * r * 0.8, y + side * r * 0.3); g.quadraticCurveTo(x + way * r * 1.35, y + side * r * 0.5, x + way * r * 1.25, y + side * r * 0.05); g.stroke(); }
+    }
+  }
+  g.lineCap = 'round';
+  for (const k of b.shots) for (const [w, color] of [[0.3, 'rgba(255,217,138,.35)'], [0.12, '#fffaf0']]) { g.strokeStyle = color; g.lineWidth = u * w; g.beginPath(); g.moveTo(v.px(k.x), v.px(k.y)); g.lineTo(v.px(k.x), v.px(k.y + 0.5)); g.stroke(); }
+  if (b.over && !b.over.won) return;
+  if (b.dazed > 0 && Math.sin(now * 26) < -0.2) return;
+  if (b.moving) v.walk += dt * 8;
+  drawKeeper(g, v.px(b.x), v.px(b.y), u * 1.3, now, { who: s.who, dir: 0, walk: b.moving ? v.walk : 0 });
+  if (!b.hat) { g.fillStyle = '#4a3626'; dot(g, v.px(b.x), v.px(b.y - 0.34), u * 0.17, u * 0.13); }
 }
 
 function drawCoach(g, x, y, u, way, now) { // a hearse, with its lamp lit

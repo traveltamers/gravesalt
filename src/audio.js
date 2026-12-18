@@ -182,6 +182,7 @@ const VOICE = {
   land: () => { tone(70, { len: 0.25, vol: 0.4, to: 36 }); hiss({ len: 0.18, vol: 0.2, freq: 500 }); },
   climb: () => [0, 3, 7].forEach((n, i) => bell(note(n + 3), i * 0.07, 0.09, 0.8)),
   march: (e) => tone([98, 87.3, 77.8, 73.4][e.n % 4], { len: 0.11, vol: 0.2, type: 'square', to: 60 }),
+  creep: (e) => hiss({ len: 0.05, vol: 0.07, freq: e.n % 2 ? 520 : 440, q: 3 }),
   sling: () => { hiss({ len: 0.1, vol: 0.2, freq: 2400, q: 0.6, to: 700 }); tone(520, { len: 0.1, vol: 0.06, type: 'square', to: 180 }); },
   knock: (e) => { if (e.what === 'coach') [5, 8, 10, 12].forEach((n, i) => bell(note(n), i * 0.05, 0.12, 1)); else { hiss({ len: 0.14, vol: 0.2, freq: 900, q: 0.6, to: 3000 }); bell(note(8), 0, 0.07, 0.4); } },
   stone: () => hiss({ len: 0.05, vol: 0.12, freq: 1200, q: 3 }),
