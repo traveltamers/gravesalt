@@ -11,6 +11,7 @@ import { hashSeed } from './rng.js';
 import { View, STRANGE } from './view.js';
 import { drawGhost, drawDread, drawKeeper } from './sprites.js';
 import { drawRelic } from './relicart.js';
+import { drawCharm } from './charmart.js';
 import { listen } from './input.js';
 import { load, save, KEY } from './store.js';
 import * as audio from './audio.js';
@@ -274,9 +275,10 @@ function hud() {
     n.setAttribute('aria-label', `${s.ammo} shots${odd ? `, ${odd.n} ${odd.kind}` : ''}${greatReady(s) ? ', great shot ready' : ''}`);
   });
   put('worn', JSON.stringify(s.charms) + (s.hurtTonight ? '' : s.omen?.id), (n) => {
-    const all = [...(s.omen && !s.hurtTonight ? [[`Dared: ${lower(DARES[s.omen.id].name)}`]] : []), ...worn()];
-    names = all.map(([name, ...ids]) => ({ ids, node: el('span', {}, name) }));
-    n.replaceChildren(...names.flatMap(({ node }, i) => (i ? [', ', node] : [node])));
+    const dare = s.omen && !s.hurtTonight ? [{ name: `Dared: ${lower(DARES[s.omen.id].name)}`, text: DARES[s.omen.id].text, ids: [], art: 'dare' }] : [];
+    names = [...dare, ...worn()].map(({ name, text, ids, art, pair }) => ({ ids, node: el('div', { className: 'charm', title: `${name}. ${text}` }, charmPic(art, pair), el('span', {}, name)) }));
+    n.replaceChildren(...names.map(({ node }) => node));
+    stack();
   });
   for (const { node, ids } of names) node.classList.toggle('lit', ids.some((id) => s.time >= lit[id] && s.time < lit[id] + 0.7)); // it glows when it helps you
   if (shownScore !== s.score) {
@@ -289,8 +291,22 @@ const lower = (text) => text[0].toLowerCase() + text.slice(1);
 // The name of each charm worn, or of the bond it is part of, with every id that name answers to.
 const worn = () => {
   const bonds = bondsOf(s), inBond = bonds.flatMap((b) => BONDS[b].of);
-  return [...bonds.map((b) => [BONDS[b].name, b, ...BONDS[b].of]), ...Object.entries(s.charms).filter(([id]) => !inBond.includes(id)).map(([id, n]) => [CHARMS[id].name + (n > 1 ? ` ${roman(n)}` : ''), id])];
+  return [
+    ...bonds.map((b) => ({ name: BONDS[b].name, text: BONDS[b].text, ids: [b, ...BONDS[b].of], art: b, pair: BONDS[b].of })),
+    ...Object.entries(s.charms).filter(([id]) => !inBond.includes(id)).map(([id, n]) => ({ name: CHARMS[id].name + (n > 1 ? ` ${roman(n)}` : ''), text: CHARMS[id].text, ids: [id], art: id })),
+  ];
 };
+// The charms stand in a stack beside the yard where there is room, or in a row above it where there is not.
+function stack() {
+  const n = $('worn'), box = $('stage').getBoundingClientRect(), count = Math.max(1, names.length);
+  const wide = (box.width - parseFloat(view.canvas.style.width)) / 2, tall = (box.height - parseFloat(view.canvas.style.height)) / 2;
+  const side = wide >= 60, top = !side && tall >= 26;
+  const icon = side ? Math.min(40, (box.height - 16) / count - 6) : top ? Math.min(30, tall - 8, box.width / count - 6) : Math.min(30, ((globalThis.innerHeight || 600) - 140) / count - 6);
+  n.className = side ? `side${wide >= 110 ? ' named' : ''}` : top ? 'top' : 'corner';
+  n.style.setProperty('--icon', `${Math.max(16, Math.floor(icon))}px`);
+  n.style.setProperty('--wide', `${Math.max(0, wide)}px`);
+  n.style.setProperty('--tall', `${Math.max(0, tall)}px`);
+}
 
 // ---------------------------------------------------------------- panels
 
@@ -387,6 +403,7 @@ function offer() {
     keys[`Digit${i + 1}`] = () => take(id);
     list.append(el('button', { type: 'button', onclick: () => take(id) },
       el('kbd', {}, i + 1),
+      charmPic(id, null, 44),
       el('strong', {}, CHARMS[id].name + (have ? ` ${roman(have + 1)}` : ''), s.fresh?.includes(id) ? el('b', {}, 'new') : ''),
       el('span', {}, CHARMS[id].text),
       ...wouldBind(s, id).map((b) => el('em', {}, `Binds with ${CHARMS[BONDS[b].of.find((c) => c !== id)].name}. ${BONDS[b].text}`))));
@@ -540,6 +557,7 @@ function picture(size, paint) {
   paint(cv.getContext('2d'), size);
   return cv;
 }
+const charmPic = (id, pair, size = 40) => picture(size, (g, c) => drawCharm(g, id, c, c, size * 1.9, pair));
 const relicPic = (id, size = 56) => picture(size, (g, c) => drawRelic(g, id, c, c, size * 1.7, !keep.relics[id]));
 const relicRow = (ids) => el('div', { className: 'row finds' }, ...ids.map((id) => el('figure', {}, relicPic(id, 48), el('figcaption', {}, RELICS[id].name))));
 
@@ -611,7 +629,7 @@ function command(code, e) {
   return true;
 }
 const controls = listen({ stage: $('app'), trigger: $('b-fire'), command });
-new ResizeObserver(() => view.resize()).observe($('stage'));
+new ResizeObserver(() => { view.resize(); stack(); }).observe($('stage'));
 // Another tab has played on: what it saved is newer than what this one remembers.
 addEventListener('storage', (e) => { if (e.key && e.key !== KEY) return; Object.assign(keep, load()); s = null; showMute(); title(); });
 addEventListener('blur', () => { if (canPause()) paused(); });

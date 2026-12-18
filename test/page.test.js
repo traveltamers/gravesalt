@@ -380,7 +380,7 @@ test('a charm that binds says so on its card, and the bond is kept in the deeds'
   t.press('Digit1');
   t.run(3);
   assert.match(t.ids.whisper.textContent, /Salt Trail/);
-  assert.match(t.ids.worn.textContent, /^Salt Trail$/);
+  assert.match(t.ids.worn.textContent.trim(), /^Salt Trail$/);
   t.press('Escape');
   t.run(0.5);
   t.click('Deeds');
@@ -406,7 +406,7 @@ test('a dare can be taken, taken back and saved, and two charms are chosen when 
   t.press('Digit1');
   t.run(1);
   assert.equal(s.omen.id, 'thin');
-  assert.match(t.ids.worn.textContent, /^Dared: thin salt/);
+  assert.match(t.ids.worn.textContent.trim(), /^Dared: thin salt/);
   Object.assign(s, { phase: 'charm', offer: ['boots', 'wax', 'quick'], picks: 2 });
   t.game.offer();
   t.run(1);

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Your charms stand in a stack beside the yard, each with its own picture, and glow when they help
 - Sinkholes: now and then the ground gives way, and there is an old game at the bottom with a charm for a prize
   - The Ranks: the dead march down on you in rows
   - The Bone Lock: find the right four bones in five tries, with a candle beside each bone to judge it
