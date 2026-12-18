@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fallIn, mark, FLOOR, piece, wormLeft } from '../src/below.js';
-import { newRun, tick, takeCharm, unlock, keepVigil, at, waysOut, ammoMax, grainsPerShot, packSize, fearMax, DARKNESS, DT, feastAfter, lanterns } from '../src/engine.js';
+import { newRun, tick, takeCharm, unlock, keepVigil, at, waysOut, ammoMax, grainsPerShot, packSize, fearMax, DARKNESS, DT, feastAfter, lanterns, MAX_LIVES } from '../src/engine.js';
 import { N, W, H, NEXT, START, UP, RIGHT, LEFT, cell, flood } from '../src/maze.js';
 import { choose } from '../src/ghosts.js';
 import { CHARMS, BONDS, bondsOf, wouldBind } from '../src/charms.js';
@@ -933,6 +933,29 @@ test('the worm takes your hat first, ends it second, and is beaten when nothing 
   t.below.worms = [];
   tick(t, STILL);
   assert.deepEqual(t.below.over, { won: true });
+});
+
+test('lives stop at six and the rest are paid in points', () => {
+  const s = newRun(5);
+  Object.assign(s, { phase: 'play', hp: MAX_LIVES, night: 12, relicDue: 0, hunters: [], dreads: [], graves: [] });
+  s.player.safe = 99;
+  s.score = 10000;
+  const before = s.score, ev = tick(s, STILL);
+  assert.equal(has(ev, 'extra').length, 1);
+  assert.equal(s.hp, MAX_LIVES);
+  assert.ok(has(ev, 'spare')[0].points > 0 && s.score >= before + has(ev, 'spare')[0].points);
+});
+
+test('past the tenth night the dead rise harder', () => {
+  const rise = (night) => {
+    const s = newRun(5);
+    Object.assign(s, { phase: 'play', night, relicDue: 0, hunters: [], dreads: [], graves: [{ c: START, type: 'shade', t: 0 }] });
+    s.player.safe = 99;
+    tick(s, STILL);
+    return s.hunters[0].hp;
+  };
+  assert.equal(rise(10), rise(4));
+  assert.ok(rise(14) > rise(10) && rise(20) > rise(14));
 });
 
 test('the bone lock judges each bone where it lies', () => {

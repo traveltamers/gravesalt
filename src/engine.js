@@ -12,6 +12,7 @@ import { KEEPERS } from './keepers.js';
 export const DT = 1 / 60;
 export const LAST_NIGHT = 10;
 export const MAX_MULT = 9;
+export const MAX_LIVES = 6; // a life past this is paid in points
 const SHOT_SPEED = 17, RISE = 1.4, EXTRA = [10000, 50000, 200000, 500000, 1000000];
 
 const keeperOf = (s) => KEEPERS[s.who] || KEEPERS.keeper;
@@ -30,7 +31,7 @@ export const bossFor = (night) => (night % 10 === 5 ? 'sexton' : night % 10 === 
 // All Souls: after these nights the hedges lie down for a while and the keeper cannot be touched or run dry.
 export const feastAfter = (night) => night % 10 === 3 || night % 10 === 7;
 export const FEAST = 20;
-const feastGoal = (s) => (s.night % 10 === 3 ? 80 : 120) + 10 * darkOf(s);
+const feastGoal = (s) => (s.night % 10 === 3 ? 80 : 120) + 10 * darkOf(s) + 6 * Math.max(0, s.night - 10);
 export const multOf = (s) => Math.min(MAX_MULT, 1 + Math.floor(s.chain / 4));
 
 // `dark` is the darkness chosen by a keeper who has already won. Each step is worth a fifth more and
@@ -125,7 +126,7 @@ function feast(s, input, ev) {
   gatherSouls(s, ev);
   const f = s.feast;
   f.n += s.banished - before;
-  if (f.n >= f.goal && f.n - (s.banished - before) < f.goal) { s.hp++; ev.push({ type: 'feastWon' }); }
+  if (f.n >= f.goal && f.n - (s.banished - before) < f.goal) { ev.push({ type: 'feastWon' }); life(s, ev); }
   if ((f.t -= DT) > 0) return;
   f.over = true;
   s.phase = 'clear';
@@ -559,7 +560,7 @@ function wearHat(s, g, type) {
 function giveHat(s, g, x, y, ev) {
   if (!g.hat) return;
   s.grudge = null;
-  s.hp++;
+  life(s, ev);
   spill(s, x, y, 5);
   ev.push({ type: 'hat', x, y, who: g.hat });
 }
@@ -599,7 +600,7 @@ function tendGraves(s, ev) {
     if ((g.t -= DT) > 0) continue;
     s.graves.splice(s.graves.indexOf(g), 1);
     const dir = [0, 1, 2, 3].find((d) => openCell(s, NEXT[g.c][d]));
-    s.hunters.push({ id: s.nextId++, type: g.type, c: g.c, dir, p: 0, hp: GHOSTS[g.type].hp, flash: 0 });
+    s.hunters.push({ id: s.nextId++, type: g.type, c: g.c, dir, p: 0, hp: GHOSTS[g.type].hp + (s.night > 10 ? Math.floor((s.night - 8) / 3) : 0), flash: 0 }); // past the tenth night they come back harder
     wearHat(s, s.hunters.at(-1), g.type);
     ev.push({ type: 'rise', c: g.c, ghost: g.type });
   }
@@ -871,7 +872,7 @@ export function tick(s, input) {
   scrape(s, ev);
   if (s.fear > 0 && (s.fear -= DT) <= 0) { s.fear = 0; ev.push({ type: 'fearOver' }); }
   if (s.vigil > 0 && (s.vigil -= DT) <= 0) { s.vigil = 0; s.chain = 0; ev.push({ type: 'vigilOver' }); }
-  if (s.extras < EXTRA.length && s.score >= worth(s, EXTRA[s.extras])) { s.extras++; s.hp++; ev.push({ type: 'extra' }); }
+  if (s.extras < EXTRA.length && s.score >= worth(s, EXTRA[s.extras])) { s.extras++; ev.push({ type: 'extra' }); life(s, ev); }
   if (s.sweep > 0 && (s.sweep -= DT) <= 0) s.left = 0;
   if (s.last >= 0) s.watch = (s.watch || 0) + DT;
   if (s.left === 1 && !s.boss && !(s.last >= 0)) { s.watch = 0; s.last = s.grain.findIndex(isSalt); ev.push({ type: 'last', c: s.last }); }
@@ -889,11 +890,19 @@ function bang(s, ev) {
   burstAll(s, ev);
 }
 
+// One more life, or once there are MAX_LIVES, its worth in points.
+function life(s, ev) {
+  if (s.hp < MAX_LIVES) { s.hp++; return; }
+  const points = worth(s, 2500 * Math.max(1, s.night));
+  s.score += points;
+  ev?.push({ type: 'spare', points });
+}
+
 // A corner candle left unlit is worth something at dawn, so lighting one is a choice.
 function endNight(s, ev) {
   const unlit = s.grain.filter((g) => g === 2).length;
   const won = s.omen && !s.hurtTonight ? s.omen.prize : null;
-  if (won === 'life') s.hp++;
+  if (won === 'life') life(s, ev);
   if (won === 'charm') s.picks = (s.picks || 1) + 1;
   const bonus = worth(s, 200 * s.night + (s.hurtTonight ? 0 : 500) + 10 * s.ammo + 250 * unlit);
   s.grain = s.grain.map(() => 0);
@@ -947,7 +956,7 @@ export function takeCharm(s, id) {
   const great = greatReady(s);
   if (id) s.charms[id] = count(s, id) + 1;
   s.fresh = (s.fresh || []).filter((f) => !s.offer.includes(f));
-  if (id === 'wax') s.hp++;
+  if (id === 'wax') life(s);
   if (id === 'pouch') { s.ammo += 6; s.packed = great ? packSize(s) : Math.min(s.packed || 0, packSize(s) - 1); }
   if (id && (s.picks = (s.picks || 1) - 1) > 0 && s.offer.length > 1) { // a dare won: one more
     s.offer = s.offer.filter((o) => o !== id && count(s, o) < CHARMS[o].max);

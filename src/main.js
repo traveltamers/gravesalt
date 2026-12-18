@@ -90,6 +90,7 @@ function answer(ev, now) {
     if (e.type === 'relic') gain(e.id, e.wakes);
     if (e.type === 'feast') announce();
     if (e.type === 'feastWon') note('They lie easy now. A life for you.');
+    if (e.type === 'spare') note(`You can carry no more lives. ${fmt(e.points)} points instead.`);
     if (e.type === 'feastOver') view.banner = { title: `${e.n} laid to rest`, sub: e.won ? 'And a life for you' : `${s.feast.goal - e.n} short of a life` };
     if (e.type === 'last') tell('last', 'One grain left, and the dead know which. Take it and the whole yard goes up.');
     if (e.type === 'dareLost') note('Caught. The dare is lost, but the night is not.');

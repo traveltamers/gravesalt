@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- You carry at most six lives; any more are paid in points
+- After night ten the dead rise harder every few nights, and All Souls asks for more of them
 - Your charms stand in a stack beside the yard, each with its own picture, and glow when they help
 - Sinkholes: now and then the ground gives way, and there is an old game at the bottom with a charm for a prize
   - The Ranks: the dead march down on you in rows

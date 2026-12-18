@@ -577,6 +577,7 @@ const REACT = {
   extra(e, s) { const [x, y] = at(s.player); this.say('an extra life', x, y, 0.6, '#f2a541'); },
   caught(e, s) { const [x, y] = at(s.player); this.red = 1; this.jolt(0.7); this.burst(x, y, 44, '#d8503f', 7); this.ring(x, y, 4, '#d8503f'); },
   feast() { this.flash(8, 9, 20, 1); for (const r of [4, 9, 15]) this.ring(8, 9, r, '#7ae8aa'); this.burst(8, 9, 90, '#7ae8aa', 12, 1.4); },
+  spare(e, s) { const [x, y] = at(s.player); this.say(`+${e.points}`, x, y - 0.6, 0.7, '#f2a541'); },
   feastWon(e, s) { const [x, y] = at(s.player); this.say('a life', x, y, 0.8, '#f2a541'); this.ring(x, y, 6, '#f2a541'); this.burst(x, y, 60, '#f2a541', 9, 1.3); },
   dawn() { this.ring(8, 9, 16, '#fff3d0'); },
 };
