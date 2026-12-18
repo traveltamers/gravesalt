@@ -8,6 +8,7 @@ export const ROOMS = {
   ranks: { name: 'The Ranks', rule: 'Move, fire. Let none reach you.' },
   lock:  { name: 'The Bone Lock', rule: 'Up and down change a bone. Fire moves on.' },
   worm:  { name: 'The Worm', rule: 'Fire upward. Cut the worm to nothing.' },
+  ossuary: { name: 'The Ossuary', rule: 'Keep the skull up. Break every bone.' },
 };
 export const FLOOR = 15.8;       // where the keeper stands in the ranks
 export const BONES = 6, SLOTS = 4, TRIES = 5;
@@ -53,7 +54,7 @@ export function tendPit(s, ev) {
 export function fallIn(s, kind, ev, how = 'pit') {
   s.pit = null;
   s.shots = [];
-  s.below = { kind, how, age: -FALL, wait: true, over: null, clock: 0, held: true, was: null, ...(kind === 'ranks' ? newRanks(s) : kind === 'worm' ? newWorm(s) : newLock(s)) };
+  s.below = { kind, how, age: -FALL, wait: true, over: null, clock: 0, held: true, was: null, ...{ ranks: newRanks, worm: newWorm, ossuary: newOssuary, lock: newLock }[kind](s) };
   ev.push({ type: 'fall', kind, how });
 }
 
@@ -70,7 +71,7 @@ export function below(s, input, ev) {
     b.wait = false;
     ev.push({ type: 'go' });
   }
-  if (b.kind === 'ranks') ranks(s, b, input, ev); else if (b.kind === 'worm') worm(s, b, input, ev); else lock(s, b, press, ev);
+  if (b.kind === 'lock') lock(s, b, press, ev); else ({ ranks, worm, ossuary })[b.kind](s, b, input, ev);
 }
 
 // Turns held keys into presses: one at once, then repeats.
@@ -180,6 +181,70 @@ function gain(s, points, { x, y }, ev, what) {
   points = worth(s, points);
   s.score += points;
   ev.push({ type: 'knock', x, y, points, what });
+}
+
+// ---------------------------------------------------------------- the ossuary
+
+// A skull bounces between the wall of bones and the coffin lid the keeper holds up. Break every bone.
+// The first time the skull gets past the lid it takes your hat; the second time, it is over.
+export const LID = 14.5, LID_W = 1.15, SKULL = 0.3; // the lid's height and half its width; the skull's size
+export const BRICK_W = 0.9, BRICK_H = 0.36;          // half a bone's width and height
+const BRICK_ROWS = 3, BRICK_COLS = 8;
+
+// The skull swells as the bones thin out, so the last few are not a long hunt.
+export const skullSize = (b) => SKULL + 0.32 * (1 - b.bricks.length / (BRICK_ROWS * BRICK_COLS));
+
+function newOssuary() {
+  const bricks = [];
+  for (let r = 0; r < BRICK_ROWS; r++) for (let i = 0; i < BRICK_COLS; i++) bricks.push({ x: 1.1 + i * 1.97, y: 2.6 + r * 0.92, row: r });
+  return { x: 8, hat: true, ball: null, serve: 0.5, speed: 9.5, since: 0, bricks };
+}
+
+function ossuary(s, b, input, ev) {
+  const hard = Math.min(s.night, 12), run = (input.dir === RIGHT) - (input.dir === LEFT);
+  const x = Math.min(16 - LID_W, Math.max(LID_W, b.x + run * 10 * DT + (input.slide || 0)));
+  b.moving = x !== b.x;
+  b.x = x;
+  if (!b.ball) { // the skull sits on the lid until you fire, or a moment passes
+    if ((b.serve -= DT) > 0 && !input.fire) return;
+    const a = (rand(s) < 0.5 ? -1 : 1) * (0.3 + rand(s) * 0.3);
+    b.ball = { x: b.x, y: LID - SKULL - 0.1, vx: Math.sin(a), vy: -Math.cos(a) };
+    ev.push({ type: 'sling', x: b.x, y: LID });
+  }
+  const k = b.ball, step = ((b.speed + 0.2 * hard) * DT) / 4, R = skullSize(b);
+  b.since += DT;
+  for (let i = 0; i < 4; i++) {
+    k.x += k.vx * step;
+    k.y += k.vy * step;
+    if (k.x < R || k.x > 16 - R) { k.x = Math.min(16 - R, Math.max(R, k.x)); k.vx = -k.vx; }
+    if (k.y < R) { k.y = R; k.vy = Math.abs(k.vy); }
+    const hit = b.bricks.find((q) => Math.abs(k.x - q.x) < BRICK_W + R && Math.abs(k.y - q.y) < BRICK_H + R);
+    if (hit) { // off whichever face it went in least far
+      if (BRICK_W + R - Math.abs(k.x - hit.x) < BRICK_H + R - Math.abs(k.y - hit.y)) k.vx = Math.sign(k.x - hit.x) * Math.abs(k.vx);
+      else k.vy = Math.sign(k.y - hit.y) * Math.abs(k.vy);
+      b.bricks.splice(b.bricks.indexOf(hit), 1);
+      gain(s, 10 * (BRICK_ROWS - hit.row) * s.night, hit, ev, 'bone');
+      b.speed = Math.min(13.5, b.speed + 0.15);
+      b.since = 0;
+    }
+    if (k.vy > 0 && k.y > LID - R - 0.2 && k.y < LID + 0.1 && Math.abs(k.x - b.x) < LID_W + R) {
+      // Where it lands on the lid steers it: the ends send it off steeply to that side.
+      let a = Math.max(-1, Math.min(1, (k.x - b.x) / (LID_W + R))) * 1.05;
+      if (b.since > 9 && Math.abs(a) < 0.2) a += a < 0 ? -0.25 : 0.25; // never stuck bouncing straight up and down for long
+      k.vx = Math.sin(a);
+      k.vy = -Math.cos(a);
+      k.y = LID - R - 0.2;
+      ev.push({ type: 'lid', x: k.x, y: LID });
+    }
+  }
+  if (k.y > 16.6) {
+    b.ball = null;
+    b.serve = 1;
+    ev.push({ type: 'struck', x: k.x, y: LID, out: !b.hat });
+    if (!b.hat) { finish(b, false, ev); return; }
+    b.hat = false;
+  }
+  if (!b.bricks.length) finish(b, true, ev);
 }
 
 // ---------------------------------------------------------------- the worm

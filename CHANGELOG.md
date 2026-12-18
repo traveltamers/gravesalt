@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A fourth room below, the Ossuary: keep a skull bouncing off a coffin lid and break a wall of bones
 - Dawn cards keep their places and numbers: one already taken goes dim instead of vanishing
 - After night ten, two rewards are always on offer and never run out: Mend (a life, or points) and Salt (a full gun and a great shot)
 - The Gleaner is easier to spot: bigger, glinting, pointed out every run, with its own sounds

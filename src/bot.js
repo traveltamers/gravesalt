@@ -1,7 +1,7 @@
 // Players for measuring balance, and for the title screen. They react late and aim badly on purpose.
 import { NEXT, N, DX, DY, xOf, yOf, flood } from './maze.js';
 import { at, tick, takeCharm, waysOut, needsRoom, isOpen, MAX_LIVES } from './engine.js';
-import { FLOOR, SLOTS, BONES, EDGE, LOW, mark, piece } from './below.js';
+import { FLOOR, SLOTS, BONES, EDGE, LOW, LID, SKULL, mark, piece } from './below.js';
 import { rand } from './rng.js';
 import { GHOSTS } from './ghosts.js';
 const harms = (g) => !GHOSTS[g.type].harmless;
@@ -77,7 +77,7 @@ export class Bot {
 
   look(s) {
     if (s.phase === 'ready') return { dir: s.clock > 0 ? -1 : waysOut(s)[0], fire: false };
-    if (s.below) return s.below.kind === 'ranks' ? this.shootRanks(s.below) : s.below.kind === 'worm' ? this.cutWorm(s.below) : this.pickLock(s.below);
+    if (s.below) return { ranks: () => this.shootRanks(s.below), worm: () => this.cutWorm(s.below), ossuary: () => this.catchSkull(s.below), lock: () => this.pickLock(s.below) }[s.below.kind]();
     this.wait -= 1 / 60;
     if (this.wait > 0 || s.phase !== 'play') return this.input;
     const { k, dice } = this;
@@ -104,6 +104,23 @@ export class Bot {
     let dir = Math.abs(lead) < 0.3 ? -1 : lead > 0 ? 1 : 3;
     if (bone && rand(this.dice) > this.k.slip) dir = (bone.x > b.x && b.x > 1.2) || b.x > 14.8 ? 3 : 1;
     return (this.input = { dir, fire: b.wait ? b.was !== null && !b.held : true });
+  }
+
+  // Get under where the skull will come down, a little to one side so it heads back toward the bones.
+  catchSkull(b) {
+    if ((this.wait -= 1 / 60) > 0) return this.input;
+    this.wait = this.k.react * 0.5;
+    const k = b.ball;
+    if (!k) return (this.input = { dir: -1, fire: b.wait ? b.was !== null && !b.held : true });
+    let x = k.x;
+    if (k.vy > 0) { // follow it down past the walls
+      x = k.x + (k.vx / k.vy) * (LID - SKULL - k.y);
+      for (let i = 0; i < 4 && (x < SKULL || x > 16 - SKULL); i++) x = x < SKULL ? 2 * SKULL - x : 2 * (16 - SKULL) - x;
+    }
+    const aim = b.bricks.length ? b.bricks.reduce((n, q) => n + q.x, 0) / b.bricks.length : 8;
+    const want = x - 0.5 * Math.sign(aim - x) + (rand(this.dice) < this.k.slip ? 2 : 0);
+    const dir = Math.abs(want - b.x) < 0.25 ? -1 : want > b.x ? 1 : 3;
+    return (this.input = { dir, fire: false });
   }
 
   // Keep to the bottom, step aside from the worm when it comes close, otherwise get under its lowest piece.

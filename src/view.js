@@ -511,6 +511,7 @@ const REACT = {
   climb(e, s) { const [x, y] = at(s.player); this.parts = []; this.floats = []; this.rings = []; this.iris = { t: this.now, x, y }; },
   sling(e) { this.burst(e.x, e.y, 4, '#ffd98a', 3, 0.7); },
   knock(e) { const c = e.what === 'coach' ? '#b493ff' : HUE[e.what] || '#cfa9a0'; this.burst(e.x, e.y, e.what === 'coach' ? 50 : 16, c, 6); this.say(String(e.points), e.x, e.y, 0.6, c); if (e.what === 'coach') { this.ring(e.x, e.y, 4, c); this.jolt(0.3); } },
+  lid(e) { this.burst(e.x, e.y, 5, '#c79a63', 3, 0.8); },
   stone(e) { this.burst(e.x, e.y, 5, '#8a9a94', 2.5, 0.8); },
   struck(e) { this.jolt(0.6); this.burst(e.x, e.y, 30, '#d8503f', 6); this.ring(e.x, e.y, 3, '#d8503f'); },
   turn() { this.jolt(0.12); },

@@ -899,6 +899,39 @@ test('in the ranks one bone takes your hat, the next sends you up, and neither t
   assert.deepEqual([s.hp, s.picks || 1, s.phase], [hp, 1, 'ready']);
 });
 
+test('in the ossuary the skull breaks bones and comes back off the lid; two misses end it, the last bone wins it', () => {
+  const s = fallen('ossuary'), b = s.below, hp = s.hp, score = s.score;
+  assert.equal(b.bricks.length, 24);
+  for (let i = 0; i < 120; i++) tick(s, STILL);
+  assert.equal(b.ball, null); // nothing moves until you do
+  b.wait = false;
+  const [one, two] = b.bricks;
+  b.bricks = [one, two];
+  b.x = one.x;
+  b.ball = { x: one.x, y: one.y + 3, vx: 0, vy: -1 };
+  let ev = until(s, STILL, () => b.bricks.length < 2, 2);
+  assert.equal(has(ev, 'knock').length, 1);
+  assert.ok(s.score > score && b.ball.vy > 0);
+  ev = until(s, STILL, () => b.ball.vy < 0, 3);
+  assert.equal(has(ev, 'lid').length, 1); // back up off the lid
+  b.x = 12;
+  b.ball = { x: 2, y: 15.4, vx: 0, vy: 1 };
+  assert.equal(has(until(s, STILL, () => !b.ball, 1), 'struck')[0].out, false);
+  assert.equal(b.hat, false);
+  b.ball = { x: 2, y: 15.4, vx: 0, vy: 1 };
+  assert.equal(has(until(s, STILL, () => !b.ball || b.over, 1), 'struck')[0].out, true);
+  until(s, STILL, () => !s.below);
+  assert.deepEqual([s.hp, s.picks || 1], [hp, 1]);
+
+  const w = fallen('ossuary'), c = w.below;
+  c.wait = false;
+  c.bricks = [c.bricks[5]];
+  c.ball = { x: c.bricks[0].x, y: c.bricks[0].y + 2, vx: 0, vy: -1 };
+  ev = until(w, STILL, () => !w.below);
+  assert.deepEqual(has(ev, 'climb').map((e) => e.won), [true]);
+  assert.equal(w.picks, 2);
+});
+
 test('the worm turns at toadstools, and a cut leaves a toadstool and a second head', () => {
   const s = fallen('worm'), b = s.below;
   b.caps = [];

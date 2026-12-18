@@ -447,12 +447,12 @@ test('the name of a charm glows when it helps you, and then stops', async () => 
 });
 
 test('a bot plays both rooms on the page, they say what to do, and a closed tab keeps your place', async () => {
-  for (const kind of ['ranks', 'lock', 'worm']) {
+  for (const kind of ['ranks', 'lock', 'worm', 'ossuary']) {
     const t = await start(), s = t.game.s, bot = new Bot('expert', 2);
     quiet(s);
     fallIn(s, kind, []);
     t.run(0.9);
-    assert.match(t.ids.whisper.textContent, { ranks: /Let none reach you/, lock: /change a bone/, worm: /Cut the worm to nothing/ }[kind]);
+    assert.match(t.ids.whisper.textContent, { ranks: /Let none reach you/, lock: /change a bone/, worm: /Cut the worm to nothing/, ossuary: /Keep the skull up/ }[kind]);
     const open = waysOut(s)[0];
     const play = (u) => { let held = -1, space = false; u.run(150, () => {
       const y = u.game.s;
@@ -461,7 +461,7 @@ test('a bot plays both rooms on the page, they say what to do, and a closed tab 
       if (fire !== space) { if (fire) u.down('Space'); else u.up('Space'); space = fire; }
     }); };
     t.down('ArrowLeft'); t.run(0.1); t.up('ArrowLeft');
-    assert.match(t.ids.quota.textContent, { ranks: /^32 standing$/, lock: /^5 tries left$/, worm: /^\d+ left of it$/ }[kind]);
+    assert.match(t.ids.quota.textContent, { ranks: /^32 standing$/, lock: /^5 tries left$/, worm: /^\d+ left of it$/, ossuary: /^24 bones left$/ }[kind]);
     t.fire('pagehide');
     const again = await new Tab({ store: t.store }).boot();
     again.run(0.3);

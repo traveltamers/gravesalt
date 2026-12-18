@@ -57,7 +57,7 @@ function advance(dt, now) {
 
 // In the ranks a finger drags the keeper about, and fires as long as it is down.
 function hands(input) {
-  if (!['ranks', 'worm'].includes(s.below?.kind) || !input.touching) return { ...input, slide: 0 };
+  if (!['ranks', 'worm', 'ossuary'].includes(s.below?.kind) || !input.touching) return { ...input, slide: 0 };
   return { dir: -1, fire: true, slide: (1.3 * input.slide) / view.tile };
 }
 
@@ -274,7 +274,7 @@ function hud() {
   put('night', party ? `feast ${party.n}` : s.night, (n) => { n.textContent = party ? `${party.n} of ${party.goal}` : `Night ${roman(s.night)}`; });
   const room = s.below?.age >= 0 ? s.below : null;
   if (room) {
-    const left = room.foes ? `${room.foes.length} standing` : room.worms ? `${wormLeft(room)} left of it` : `${TRIES - room.tries.length} ${TRIES - room.tries.length === 1 ? 'try' : 'tries'} left`;
+    const left = room.foes ? `${room.foes.length} standing` : room.worms ? `${wormLeft(room)} left of it` : room.bricks ? `${room.bricks.length} bones left` : `${TRIES - room.tries.length} ${TRIES - room.tries.length === 1 ? 'try' : 'tries'} left`;
     put('quota', left, (n) => { n.textContent = left; });
   } else if (party) put('quota', `feast ${Math.ceil(party.t)}`, (n) => { n.textContent = `${Math.max(0, Math.ceil(party.t))} seconds`; });
   else put('quota', boss ? GHOSTS[boss.type].name : s.left, (n) => { n.textContent = boss ? GHOSTS[boss.type].name : `${s.left} salt`; });

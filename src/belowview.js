@@ -1,6 +1,6 @@
 // Draws the rooms under the yard. Called with the View, which keeps the sparks, the shaking and the scale.
 import { W, H, xOf, yOf } from './maze.js';
-import { FLOOR, SLOTS, BONES, TRIES, FALL, LOW, mark, piece } from './below.js';
+import { FLOOR, SLOTS, BONES, TRIES, FALL, LOW, LID, LID_W, BRICK_W, BRICK_H, mark, piece, skullSize } from './below.js';
 import { drawGhost, drawKeeper, drawHat } from './sprites.js';
 
 const INK = '#0c0908', FLAME = '#f2a541', PALE = '#7fb4c9';
@@ -17,12 +17,12 @@ const SHAPE = [
   (g) => { for (const a of [0, 2.094, 4.189]) { g.save(); g.rotate(a); dot(g, 0, -0.26, 0.1, 0.13); g.restore(); } dot(g, 0, 0, 0.21); g.fillStyle = INK; dot(g, 0, 0, 0.08); }, // a joint of the spine
   (g) => { g.beginPath(); g.moveTo(-0.3, 0.3); g.quadraticCurveTo(-0.22, -0.3, 0.34, -0.32); g.quadraticCurveTo(0.06, -0.1, 0.06, 0.3); g.fill(); }, // claw
 ];
-function drawBone(g, n, x, y, size, alpha = 1) {
+function drawBone(g, n, x, y, size, alpha = 1, color = TINT[n]) {
   g.save();
   g.translate(x, y);
   g.scale(size, size);
   g.globalAlpha = alpha;
-  g.fillStyle = g.strokeStyle = TINT[n];
+  g.fillStyle = g.strokeStyle = color;
   SHAPE[n](g);
   g.restore();
 }
@@ -32,7 +32,7 @@ function paintRoom(v, kind) {
   g.fillStyle = '#0d0907';
   g.fillRect(0, 0, w, h);
   for (let r = 0, c = 0; r < 28; r++) for (let i = -1; i < 11; i++, c++) { // courses of old brick
-    g.fillStyle = `hsl(${{ lock: 265, worm: 95 }[kind] ?? 22} ${kind === 'lock' ? 10 : 18}% ${6.5 + speck(c, 1) * 3}%)`;
+    g.fillStyle = `hsl(${{ lock: 265, worm: 95, ossuary: 40 }[kind] ?? 22} ${kind === 'lock' ? 10 : 18}% ${6.5 + speck(c, 1) * 3}%)`;
     g.fillRect((i + (r % 2) / 2) * 1.8 * u + 1, r * 0.72 * u + 1, 1.8 * u - u * 0.07, 0.72 * u - u * 0.07);
   }
   for (const x of [0.12, 0.88]) { // a lamp on either wall
@@ -47,7 +47,7 @@ function paintRoom(v, kind) {
     g.fillRect(0, v.px(LOW - 0.6), w, h);
     for (let i = 0; i < 90; i++) { g.fillStyle = '#2e261a'; g.fillRect(speck(i, 5) * w, v.px(LOW - 0.5 + speck(i, 6) * 4), u * 0.09, u * 0.05); }
   }
-  if (kind === 'ranks') {
+  if (kind === 'ranks' || kind === 'ossuary') {
     g.fillStyle = '#1d1410';
     g.fillRect(0, v.px(FLOOR + 0.42), w, h);
     for (let i = 0; i < 60; i++) { g.fillStyle = '#3a2a20'; g.fillRect(speck(i, 3) * w, v.px(FLOOR + 0.5 + speck(i, 4) * 2.4), u * 0.09, u * 0.05); }
@@ -64,7 +64,7 @@ export function drawRoom(v, s, now, dt) {
   const { g, u } = v, b = s.below;
   if (v.room?.kind !== b.kind || v.room.cv.width !== v.canvas.width || v.room.cv.height !== v.canvas.height) v.room = { kind: b.kind, cv: paintRoom(v, b.kind) };
   g.drawImage(v.room.cv, 0, 0);
-  if (b.kind === 'ranks') drawRanks(v, s, b, now, dt); else if (b.kind === 'worm') drawWorm(v, s, b, now, dt); else drawLock(v, s, b, now);
+  ({ ranks: drawRanks, worm: drawWorm, ossuary: drawOssuary, lock: drawLock })[b.kind](v, s, b, now, dt);
 }
 
 // Opens out from the keeper like an eye, both going down and coming up.
@@ -168,6 +168,33 @@ function drawWorm(v, s, b, now, dt) {
   if (b.moving) v.walk += dt * 8;
   drawKeeper(g, v.px(b.x), v.px(b.y), u * 1.3, now, { who: s.who, dir: 0, walk: b.moving ? v.walk : 0 });
   if (!b.hat) { g.fillStyle = '#4a3626'; dot(g, v.px(b.x), v.px(b.y - 0.34), u * 0.17, u * 0.13); }
+}
+
+// A wall of bones, three courses, each its own kind; a skull; and the keeper holding a coffin lid up.
+function drawOssuary(v, s, b, now, dt) {
+  const { g, u } = v;
+  for (const q of b.bricks) {
+    const x = v.px(q.x), y = v.px(q.y);
+    g.fillStyle = '#1a140e';
+    g.fillRect(x - BRICK_W * u, y - BRICK_H * u, 2 * BRICK_W * u, 2 * BRICK_H * u);
+    g.fillStyle = ['#3a2f22', '#33291f', '#2c241b'][q.row];
+    g.fillRect(x - (BRICK_W - 0.05) * u, y - (BRICK_H - 0.05) * u, 2 * (BRICK_W - 0.05) * u, 2 * (BRICK_H - 0.05) * u);
+    for (const dx of [-0.45, 0.45]) drawBone(g, [3, 0, 4][q.row], x + dx * u, y, u * 0.78);
+  }
+  if (b.ball) {
+    const r = skullSize(b);
+    g.save(); g.translate(v.px(b.ball.x), v.px(b.ball.y)); g.rotate(v.calm ? 0 : now * 7 * Math.sign(b.ball.vx || 1)); drawBone(g, 1, 0, 0, u * r * 3.2, 1, '#efe7d2'); g.restore();
+  }
+  if (b.over && !b.over.won) return;
+  if (b.moving) v.walk += dt * 8;
+  if (!b.ball && !b.over) { g.save(); g.translate(v.px(b.x), v.px(LID - 0.5)); drawBone(g, 1, 0, 0, u * 0.96, 1, '#efe7d2'); g.restore(); } // waiting on the lid
+  drawKeeper(g, v.px(b.x), v.px(FLOOR), u * 1.3, now, { who: s.who, dir: 0, walk: b.moving ? v.walk : 0 });
+  g.fillStyle = '#5a3f28'; // the lid, held up over the head
+  g.beginPath();
+  g.moveTo(v.px(b.x - LID_W), v.px(LID)); g.lineTo(v.px(b.x - LID_W + 0.3), v.px(LID - 0.2)); g.lineTo(v.px(b.x + LID_W - 0.3), v.px(LID - 0.2));
+  g.lineTo(v.px(b.x + LID_W), v.px(LID)); g.lineTo(v.px(b.x + LID_W - 0.3), v.px(LID + 0.2)); g.lineTo(v.px(b.x - LID_W + 0.3), v.px(LID + 0.2)); g.fill();
+  g.fillStyle = FLAME; g.fillRect(v.px(b.x - 0.04), v.px(LID - 0.15), u * 0.08, u * 0.3); g.fillRect(v.px(b.x - 0.15), v.px(LID - 0.06), u * 0.3, u * 0.08); // a cross on it
+  if (!b.hat) { g.fillStyle = '#4a3626'; dot(g, v.px(b.x), v.px(FLOOR - 0.34), u * 0.17, u * 0.13); drawHat(g, s.who, v.px(Math.min(14.8, b.x + 1.4)), v.px(FLOOR + 0.35), u * 0.7); }
 }
 
 function drawCoach(g, x, y, u, way, now) { // a hearse, with its lamp lit
