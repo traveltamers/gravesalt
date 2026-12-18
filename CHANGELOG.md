@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-18)
 
 - A fourth room below, the Ossuary: keep a skull bouncing off a coffin lid and break a wall of bones
 - Dawn cards keep their places and numbers: one already taken goes dim instead of vanishing
