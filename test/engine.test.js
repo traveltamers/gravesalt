@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fallIn, mark, FLOOR, piece, wormLeft } from '../src/below.js';
-import { newRun, tick, takeCharm, unlock, keepVigil, at, waysOut, ammoMax, grainsPerShot, packSize, fearMax, DARKNESS, DT, feastAfter, lanterns, MAX_LIVES } from '../src/engine.js';
+import { newRun, tick, takeCharm, unlock, keepVigil, at, waysOut, ammoMax, grainsPerShot, packSize, fearMax, DARKNESS, DT, feastAfter, lanterns, MAX_LIVES, isOpen } from '../src/engine.js';
 import { N, W, H, NEXT, START, UP, RIGHT, LEFT, cell, flood } from '../src/maze.js';
 import { choose } from '../src/ghosts.js';
 import { CHARMS, BONDS, bondsOf, wouldBind } from '../src/charms.js';
@@ -749,7 +749,7 @@ test('a dare pays only if you were never caught, and only once', () => {
   const [a, b] = two.offer, night = two.night;
   assert.ok(takeCharm(two, a));
   assert.equal(two.phase, 'charm');
-  assert.ok(!two.offer.includes(a) && two.night === night);
+  assert.ok(two.offer.includes(a) && !isOpen(two, a) && two.night === night); // it keeps its place, taken
   assert.ok(takeCharm(two, b));
   assert.equal(two.night, night + 1);
   assert.ok(two.charms[a] && two.charms[b]);
@@ -936,22 +936,26 @@ test('the worm takes your hat first, ends it second, and is beaten when nothing 
   assert.deepEqual(t.below.over, { won: true });
 });
 
-test('when the charms run out, dawn offers tempering, an omen and mending instead', () => {
+test('when the charms run out, dawn offers tempering and an omen, and past the tenth night the rewards are always there', () => {
   const s = newRun(8);
   for (const [id, { max }] of Object.entries(CHARMS)) s.charms[id] = max;
   Object.assign(s, { phase: 'play', night: 12, endless: true, hp: MAX_LIVES, relicDue: 0, hunters: [], dreads: [], graves: [] });
   s.grain.fill(0); s.left = 0;
   until(s, STILL, () => s.phase === 'charm', 10);
   assert.equal(s.phase, 'charm');
-  assert.deepEqual(s.offer.map((o) => o.split(':')[0]), ['temper', 'omen', 'mend']);
-  const omen = s.offer[1].split(':')[1], score = s.score;
-  Object.assign(s, { picks: 3 });
-  takeCharm(s, s.offer[2]); // mending with full lives pays points
+  assert.deepEqual(s.offer.map((o) => o.split(':')[0]), ['temper', 'temper', 'omen', 'mend', 'salt']);
+  const omen = s.offer[2].split(':')[1], score = s.score;
+  Object.assign(s, { picks: 5, ammo: 0, packed: 0 });
+  takeCharm(s, 'mend'); // mending with full lives pays points
   assert.ok(s.score > score && s.hp === MAX_LIVES);
+  assert.ok(isOpen(s, 'mend') && takeCharm(s, 'mend')); // a reward is never used up
+  takeCharm(s, 'salt');
+  assert.deepEqual([s.ammo, s.packed], [ammoMax(s), packSize(s)]);
   const tempered = s.offer[0].split(':')[1], was = s.charms[tempered];
   takeCharm(s, s.offer[0]);
   assert.equal(s.charms[tempered], was + 1);
-  takeCharm(s, s.offer[0]);
+  assert.ok(!isOpen(s, s.offer[0]) && !takeCharm(s, s.offer[0]));
+  takeCharm(s, s.offer[2]);
   assert.deepEqual(s.curses, [omen]);
   assert.ok(daring(s, omen));
   assert.notEqual(s.dare?.id, omen);

@@ -419,7 +419,9 @@ test('a dare can be taken, taken back and saved, and two charms are chosen when 
   t.run(1);
   assert.equal(s.phase, 'charm');
   assert.doesNotMatch(t.panel, /Choose two/);
-  t.press('Digit1');
+  assert.match(t.panel, /Taken/);
+  t.press('Digit1'); // taken: the cards keep their numbers, so this does nothing
+  t.press('Digit2');
   t.run(1);
   assert.notEqual(s.phase, 'charm');
   assert.ok(s.charms.boots && s.charms.wax);

@@ -1,6 +1,6 @@
 // Players for measuring balance, and for the title screen. They react late and aim badly on purpose.
 import { NEXT, N, DX, DY, xOf, yOf, flood } from './maze.js';
-import { at, tick, takeCharm, waysOut, needsRoom } from './engine.js';
+import { at, tick, takeCharm, waysOut, needsRoom, isOpen, MAX_LIVES } from './engine.js';
 import { FLOOR, SLOTS, BONES, EDGE, LOW, mark, piece } from './below.js';
 import { rand } from './rng.js';
 import { GHOSTS } from './ghosts.js';
@@ -140,11 +140,12 @@ const LOCKS = [];
 (function fill(row) { if (row.length === SLOTS) LOCKS.push(row); else for (let b = 0; b < BONES; b++) if (!row.includes(b)) fill([...row, b]); })([]);
 
 export function chooseCharm(s, skill, dice) {
-  if (!s.offer.length) return null;
-  if (skill === 'novice') return s.offer[Math.floor(rand(dice) * s.offer.length)];
-  const rank = (id) => (id.startsWith('temper:') ? 100 : id === 'mend' ? 200 : id.startsWith('omen:') ? 300 : LIKES.indexOf(id));
-  const worst = leastLiked(s), worth = s.offer.filter((id) => !needsRoom(s, id) || LIKES.indexOf(id) < LIKES.indexOf(worst));
-  return (worth.length ? worth : s.offer).slice().sort((a, b) => rank(a) - rank(b))[0];
+  const open = s.offer.filter((id) => isOpen(s, id));
+  if (!open.length) return null;
+  if (skill === 'novice') return open[Math.floor(rand(dice) * open.length)];
+  const rank = (id) => (id.startsWith('temper:') ? 100 : id === 'mend' ? (s.hp < MAX_LIVES ? 150 : 250) : id === 'salt' ? 200 : id.startsWith('omen:') ? 300 : LIKES.indexOf(id));
+  const worst = leastLiked(s), worth = open.filter((id) => !needsRoom(s, id) || LIKES.indexOf(id) < LIKES.indexOf(worst));
+  return (worth.length ? worth : open).slice().sort((a, b) => rank(a) - rank(b))[0];
 }
 // Which worn charm makes way for a new one: the one liked least.
 const leastLiked = (s) => Object.keys(s.charms).filter((id) => s.charms[id] > 0).sort((a, b) => LIKES.indexOf(b) - LIKES.indexOf(a))[0];

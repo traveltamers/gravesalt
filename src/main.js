@@ -1,6 +1,6 @@
 import { DARES, PRIZES } from './dares.js';
 import { ROOMS, TRIES, wormLeft } from './below.js';
-import { newRun, tick, takeCharm, holdStill, MAX_LIVES, worth, lateGift, needsRoom, CHARM_ROOM, unlock, keepVigil, bossFor, multOf, vigilMax, ammoMax, grainsPerShot, packSize, greatReady, unarmed, MAX_DARK, DARKNESS, SALTS, DT } from './engine.js';
+import { newRun, tick, takeCharm, holdStill, MAX_LIVES, worth, lateGift, needsRoom, isOpen, REWARDS, CHARM_ROOM, unlock, keepVigil, bossFor, multOf, vigilMax, ammoMax, grainsPerShot, packSize, greatReady, unarmed, MAX_DARK, DARKNESS, SALTS, DT } from './engine.js';
 import { CHARMS, BONDS, count, bondsOf, wouldBind } from './charms.js';
 import { GHOSTS } from './ghosts.js';
 import { RELICS, WAKES } from './relics.js';
@@ -411,29 +411,34 @@ function offer() {
     if (made.length) audio.play([{ type: 'bond' }]);
     for (const b of made) note(`${BONDS[b].of.map((c) => CHARMS[c].name).join(' and ')} bind. ${BONDS[b].name}: ${lower(BONDS[b].text)}`);
   };
+  // Every card keeps its place and its number until dawn is over; one already taken just goes dim.
+  const rewards = el('div', { className: 'rewards' });
   s.offer.forEach((id, i) => {
-    const { name, text, art } = gift(id);
-    keys[`Digit${i + 1}`] = () => take(id);
-    list.append(el('button', { type: 'button', onclick: () => take(id) },
+    const open = isOpen(s, id), { text, art } = gift(id), [kind, what] = id.split(':'), was = kind === 'temper' ? what : id;
+    const name = !open && CHARMS[was] ? CHARMS[was].name + (count(s, was) > 1 ? ` ${roman(count(s, was))}` : '') : gift(id).name; // taken: the level it was taken at
+    if (open) keys[`Digit${i + 1}`] = () => take(id);
+    (REWARDS.includes(id) ? rewards : list).append(el('button', { type: 'button', disabled: !open, className: open ? '' : 'taken', onclick: () => take(id) },
       el('kbd', {}, i + 1),
       charmPic(art, null, 44),
-      el('strong', {}, name, s.fresh?.includes(id) ? el('b', {}, 'new') : ''),
-      el('span', {}, text),
-      needsRoom(s, id) ? el('em', { className: 'swap' }, 'No room: one must go.') : '',
-      ...wouldBind(s, id).map((b) => el('em', {}, `+ ${CHARMS[BONDS[b].of.find((c) => c !== id)].name}: ${BONDS[b].name}`))));
+      el('strong', {}, name, s.fresh?.includes(id) && open ? el('b', {}, 'new') : ''),
+      el('span', {}, open ? text : 'Taken.'),
+      open && needsRoom(s, id) ? el('em', { className: 'swap' }, 'No room: one must go.') : '',
+      ...(open ? wouldBind(s, id) : []).map((b) => el('em', {}, `+ ${CHARMS[BONDS[b].of.find((c) => c !== id)].name}: ${BONDS[b].name}`))));
   });
+  if (s.offer.some((id) => REWARDS.includes(id))) list.append(rewards);
   const none = !s.offer.length;
   let dare = '';
   if (s.dare) {
     const { id, prize } = s.dare, says = el('strong', {});
     const show = () => { dare.setAttribute('aria-pressed', String(Boolean(s.dare.on))); says.textContent = s.dare.on ? `Dared: ${lower(DARES[id].name)}` : `Dare: ${lower(DARES[id].name)}`; };
     const flip = () => { s.dare.on = !s.dare.on; show(); keepRun(); };
-    dare = el('button', { type: 'button', className: 'dare', onclick: flip }, el('kbd', {}, '4'), says, el('span', {}, `${DARES[id].text} Uncaught: ${PRIZES[prize]}.`));
+    const key = s.offer.length + 1; // after the cards, so no card's number ever moves
+    dare = el('button', { type: 'button', className: 'dare', onclick: flip }, el('kbd', {}, key), says, el('span', {}, `${DARES[id].text} Uncaught: ${PRIZES[prize]}.`));
     show();
-    keys.Digit4 = flip;
+    keys[`Digit${key}`] = flip;
   }
   if (none) keys.Enter = keys.Space = () => take(null);
-  panel(keys, el('h2', {}, 'Dawn'), none ? el('p', {}, 'Nothing left to choose.') : s.picks > 1 ? el('p', {}, `Choose ${['', '', 'two', 'three'][s.picks] || s.picks}.`) : standing ? el('p', { className: standing[0] === '▲' ? 'ahead' : 'behind' }, standing) : s.night === 1 ? el('p', {}, 'Choose one. It lasts the run.') : '', dare, none ? button('Go on', () => take(null), 'go') : list);
+  panel(keys, el('h2', {}, 'Dawn'), none ? el('p', {}, 'Nothing left to choose.') : s.picks > 1 ? el('p', {}, `Choose ${['', '', 'two', 'three'][s.picks] || s.picks}.`) : standing ? el('p', { className: standing[0] === '▲' ? 'ahead' : 'behind' }, standing) : s.night === 1 ? el('p', {}, 'Choose one. It lasts the run.') : '', none ? button('Go on', () => take(null), 'go') : list, dare);
   settlePanel();
 }
 
@@ -459,7 +464,8 @@ function gift(id) {
   const [kind, what] = id.split(':');
   if (kind === 'temper') return { name: `${CHARMS[what].name} ${roman(count(s, what) + 1)}`, text: CHARMS[what].text, art: what };
   if (kind === 'omen') return { name: `Omen: ${lower(DARES[what].name)}`, text: `${DARES[what].text} For good. Scores +25%.`, art: 'dare' };
-  if (id === 'mend') return { name: 'Mend', text: s.hp < MAX_LIVES ? 'One more life.' : `Lives full: ${fmt(worth(s, 2500 * Math.max(1, s.night)))} points.`, art: 'wax' };
+  if (id === 'mend') return { name: 'Mend', text: s.hp < MAX_LIVES ? 'One more life.' : `${fmt(worth(s, 2500 * Math.max(1, s.night)))} points.`, art: 'wax' };
+  if (id === 'salt') return { name: 'Salt', text: 'A full gun and a great shot.', art: 'pouch' };
   const have = count(s, id);
   return { name: CHARMS[id].name + (have ? ` ${roman(have + 1)}` : ''), text: CHARMS[id].text, art: id };
 }

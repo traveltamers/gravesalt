@@ -102,6 +102,12 @@ button:focus-visible { text-decoration: underline; text-underline-offset: 5px; }
 .charms button span { color: var(--dim); font-size: 17px; }
 .charms button em { grid-column: 2; color: var(--flame); font-size: 17px; margin-top: 4px; }
 .charms button em.swap { color: #e08a6d; }
+.charms button.taken { opacity: 0.4; cursor: default; }
+.charms .rewards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.charms .rewards button { grid-template-columns: 26px 1fr 40px; padding: 8px 10px; border-color: #5a4a2a; }
+.charms .rewards button kbd { font-size: 22px; }
+.charms .rewards button strong { font-size: 19px; }
+.charms .rewards button span { font-size: 15px; }
 .charms.letgo { grid-template-columns: 1fr 1fr; gap: 8px; width: min(780px, 94vw); }
 .charms.letgo button { padding: 8px 10px; grid-template-columns: 26px 1fr 40px; column-gap: 9px; }
 .charms.letgo kbd { font-size: 22px; }
