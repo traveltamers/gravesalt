@@ -72,36 +72,36 @@ function answer(ev, now) {
     if (['shot', 'sling', 'slot', 'turn'].includes(e.type) || e.type === 'dry') controls.spent();
     if (e.type === 'rise') meet(e.ghost);
     if (['rise', 'go'].includes(e.type)) hatSeen();
-    if (e.type === 'hat') { keep.grudge = null; note('You have your hat back, and a life with it.'); }
-    if (e.type === 'spared') note('The candle in the window goes out instead of you.');
-    if (e.type === 'pit') note('The ground gives way. Something is lit down there.');
-    if (e.type === 'fall' && e.how === 'gate') note('The gate does not lead where it did.');
+    if (e.type === 'hat') { keep.grudge = null; note('Your hat back, and a life.'); }
+    if (e.type === 'spared') note('A candle dies in your place.');
+    if (e.type === 'pit') note('The ground gives way.');
+    if (e.type === 'fall' && e.how === 'gate') note('The gate leads below.');
     if (e.type === 'fall') view.banner = null;
-    if (e.type === 'land') view.banner = { title: ROOMS[e.kind].name, sub: e.how === 'gate' ? 'Win a full gun and points' : 'Win another charm at dawn' };
-    if (e.type === 'roomOver') view.banner = e.won ? { title: 'Well played', sub: e.how === 'gate' ? 'A full gun, and points' : 'Another charm for you at dawn' } : { title: 'Up you go', sub: 'No harm done' };
+    if (e.type === 'land') view.banner = { title: ROOMS[e.kind].name, sub: e.how === 'gate' ? 'Win: a full gun' : 'Win: an extra pick' };
+    if (e.type === 'roomOver') view.banner = e.won ? { title: 'Well played', sub: e.how === 'gate' ? 'A full gun' : 'An extra pick at dawn' } : { title: 'Up you go', sub: 'No harm done' };
     if (e.type === 'climb') { controls.settle(); view.banner = null; }
-    if (e.type === 'late') note('The night grows long. The dead are quickening.');
+    if (e.type === 'late') note('The dead quicken.');
     if (e.type === 'burst' && e.size === 3) meet('dread');
     if (e.type === 'bossDown') note(`${GHOSTS[e.ghost].name} is laid to rest.`);
     if (e.type === 'strange') learn(e.kind);
-    if (e.type === 'packing') tell('packing', 'Your pouch is full. Spare salt packs into one great shot.');
-    if (e.type === 'great') tell(s.who === 'keeper' ? 'great' : `great ${s.who}`, `Great shot ready. Fire at the dead to let it go. It ${KEEPERS[s.who].great}.`);
-    if (e.type === 'relicOut') note(`A relic: ${RELICS[e.id].name}. Catch it before it goes.`);
+    if (e.type === 'packing') tell('packing', 'Pouch full. Spare salt packs a great shot.');
+    if (e.type === 'great') tell(s.who === 'keeper' ? 'great' : `great ${s.who}`, `Great shot ready: it ${KEEPERS[s.who].great}.`);
+    if (e.type === 'relicOut') note(`${RELICS[e.id].name}! Catch it.`);
     if (e.type === 'relic') gain(e.id, e.wakes);
     if (e.type === 'feast') announce();
-    if (e.type === 'feastWon') note('They lie easy now. A life for you.');
-    if (e.type === 'spare') note(`You can carry no more lives. ${fmt(e.points)} points instead.`);
+    if (e.type === 'feastWon') note('A life for you.');
+    if (e.type === 'spare') note(`Lives full: ${fmt(e.points)} points.`);
     if (e.type === 'feastOver') view.banner = { title: `${e.n} laid to rest`, sub: e.won ? 'And a life for you' : `${s.feast.goal - e.n} short of a life` };
-    if (e.type === 'last') tell('last', 'One grain left, and the dead know which. Take it and the whole yard goes up.');
-    if (e.type === 'dareLost') note('Caught. The dare is lost, but the night is not.');
-    if (e.type === 'dawn' && e.dare) note(e.dare === 'life' ? 'You won the dare. A life for you.' : 'You won the dare. Two charms for you.');
+    if (e.type === 'last') tell('last', 'Last grain. Take it and the yard goes up.');
+    if (e.type === 'dareLost') note('Caught. Dare lost.');
+    if (e.type === 'dawn' && e.dare) note(e.dare === 'life' ? 'Dare won: a life.' : 'Dare won: pick twice.');
     if (e.type === 'dawn') view.banner = { title: 'Dawn', sub: `+${fmt(e.bonus)}${e.unhurt ? ', never caught' : ''}${e.unlit ? `, ${e.unlit} candle${e.unlit > 1 ? 's' : ''} saved` : ''}` };
   }
   const won = tally(ev, s, keep);
   if (won.length) {
     run.deeds.push(...won);
     if (!run.daily) won.forEach((id) => unlock(s, id)); // tonight's yard is the same for everyone
-    note(`New charm unlocked: ${CHARMS[won[0]].name}.${s.fresh?.includes(won[0]) ? ' Yours to choose at dawn.' : ''}`);
+    note(`Unlocked: ${CHARMS[won[0]].name}.`);
   }
   teach(ev);
   if (['dead', 'won', 'charm'].includes(s.phase)) {
@@ -117,7 +117,7 @@ function hatSeen() {
   const g = [s.boss, ...s.dreads, ...s.hunters].find((d) => d?.hat);
   if (!g || run.hatSeen) return;
   run.hatSeen = true;
-  note(`${g.boss ? GHOSTS[g.type].name : `That ${g.type || 'dread'}`} ended your last run and took your hat. Burst it to win the hat back.`);
+  note(`${g.boss ? GHOSTS[g.type].name : `That ${g.type || 'dread'}`} has your hat. Burst it.`);
 }
 const hiredTonight = () => [].concat(run.hired || []);
 function gain(id, wakes) {
@@ -126,7 +126,7 @@ function gain(id, wakes) {
   const full = first && Object.keys(KEEPERS).find((who) => shelfOf(who).includes(id) && hired(who, keep.relics));
   if (first) { run.finds.push(id); s.wanted = s.wanted?.filter((w) => w !== id); }
   save(keep);
-  if (full) { run.hired = hiredTonight().concat(full); note(`A full shelf! ${KEEPERS[full].name} will keep the yard for you.`); }
+  if (full) { run.hired = hiredTonight().concat(full); note(`Full shelf! ${KEEPERS[full].name} joins you.`); }
   else note(first ? `${RELICS[id].name} is yours to keep.` : wakes ? `The ${RELICS[id].name} wakes. ${WAKES[wakes]}.` : `Another ${RELICS[id].name}.`);
 }
 
@@ -178,12 +178,12 @@ function enter() {
 function announce() {
   if (s.feast) {
     view.banner = { title: 'All Souls', sub: 'Nothing can touch you' };
-    note(`The hedges lie down. Endless strange salt, ${Math.ceil(s.feast.t)} seconds. Burst ${s.feast.goal} for a life.`);
+    note(`Burst ${s.feast.goal} in ${Math.ceil(s.feast.t)} seconds for a life.`);
     return;
   }
   const boss = bossFor(s.night);
   view.banner = { title: `Night ${roman(s.night)}`, sub: boss ? `${GHOSTS[boss].name} walks` : s.omen ? `Dared: ${lower(DARES[s.omen.id].name)}` : s.fog ? 'Fog' : s.dark && s.night === 1 ? `Darkness ${roman(s.dark)}` : '' };
-  if (s.fog && s.omen?.id !== 'blind') s.dark >= 2 ? tell('fog2', 'Fog. You cannot see far. In this darkness, they can.') : tell('fog', 'Fog. You cannot see far, and neither can they.');
+  if (s.fog && s.omen?.id !== 'blind') s.dark >= 2 ? tell('fog2', 'Fog. They can see; you cannot.') : tell('fog', 'Fog. Nobody sees far.');
   if (boss) tell(boss, `${GHOSTS[boss].name}. ${GHOSTS[boss].hint}`);
 }
 
@@ -306,7 +306,7 @@ function stack() {
   const wide = (box.width - parseFloat(view.canvas.style.width)) / 2, tall = (box.height - parseFloat(view.canvas.style.height)) / 2;
   const side = wide >= 60, top = !side && tall >= 26;
   const icon = side ? Math.min(40, (box.height - 16) / count - 6) : top ? Math.min(30, tall - 8, box.width / count - 6) : Math.min(30, ((globalThis.innerHeight || 600) - 140) / count - 6);
-  n.className = side ? `side${wide >= 110 ? ' named' : ''}` : top ? 'top' : 'corner';
+  n.className = side ? 'side' : top ? 'top' : 'corner'; // pictures only: the name shows on a long look
   n.style.setProperty('--icon', `${Math.max(16, Math.floor(icon))}px`);
   n.style.setProperty('--wide', `${Math.max(0, wide)}px`);
   n.style.setProperty('--tall', `${Math.max(0, tall)}px`);
@@ -354,7 +354,7 @@ function title() {
     el('div', {}, el('h1', {}, 'Gravesalt'), el('p', {}, 'Gather the salt. Shoot the dead.')),
     el('div', {},
       button(keep.run ? `Continue night ${roman(keep.run.state?.night || 1)}` : 'Begin', go, 'go'),
-      row(keep.run ? button('New run', replace) : '', button(tonight ? `Tonight’s yard, night ${roman(keep.nightly.state?.night || 1)}` : d ? `Tonight’s yard: ${fmt(d.score)}` : 'Tonight’s yard, the same for everyone', playDaily)),
+      row(keep.run ? button('New run', replace) : '', button(tonight ? `Tonight’s yard, night ${roman(keep.nightly.state?.night || 1)}` : d ? `Tonight’s yard: ${fmt(d.score)}` : 'Tonight’s yard', playDaily)),
       row(button(`Reliquary ${found().length}/${Object.keys(RELICS).length}`, () => reliquary(title)), button('Deeds', () => deeds(title)), button('The dead', () => spirits(title))),
       keep.darkest || others() ? button(`Change ${[others() && 'keeper', keep.darkest && 'darkness'].filter(Boolean).join(' or ')}`, setup) : '',
       keep.best ? el('p', {}, `Best ${fmt(keep.best)}, night ${roman(keep.bestNight)}`) : ''));
@@ -411,21 +411,21 @@ function offer() {
       charmPic(art, null, 44),
       el('strong', {}, name, s.fresh?.includes(id) ? el('b', {}, 'new') : ''),
       el('span', {}, text),
-      needsRoom(s, id) ? el('em', { className: 'swap' }, 'You have no room for it: one you wear will have to go.') : '',
-      ...wouldBind(s, id).map((b) => el('em', {}, `Binds with ${CHARMS[BONDS[b].of.find((c) => c !== id)].name}. ${BONDS[b].text}`))));
+      needsRoom(s, id) ? el('em', { className: 'swap' }, 'No room: one must go.') : '',
+      ...wouldBind(s, id).map((b) => el('em', {}, `+ ${CHARMS[BONDS[b].of.find((c) => c !== id)].name}: ${BONDS[b].name}`))));
   });
   const none = !s.offer.length;
   let dare = '';
   if (s.dare) {
     const { id, prize } = s.dare, says = el('strong', {});
-    const show = () => { dare.setAttribute('aria-pressed', String(Boolean(s.dare.on))); says.textContent = s.dare.on ? `Dared: ${lower(DARES[id].name)}` : `A dare: ${lower(DARES[id].name)}`; };
+    const show = () => { dare.setAttribute('aria-pressed', String(Boolean(s.dare.on))); says.textContent = s.dare.on ? `Dared: ${lower(DARES[id].name)}` : `Dare: ${lower(DARES[id].name)}`; };
     const flip = () => { s.dare.on = !s.dare.on; show(); keepRun(); };
-    dare = el('button', { type: 'button', className: 'dare', onclick: flip }, el('kbd', {}, '4'), says, el('span', {}, `${DARES[id].text} Get through the night uncaught and win ${PRIZES[prize]}.`));
+    dare = el('button', { type: 'button', className: 'dare', onclick: flip }, el('kbd', {}, '4'), says, el('span', {}, `${DARES[id].text} Uncaught: ${PRIZES[prize]}.`));
     show();
     keys.Digit4 = flip;
   }
   if (none) keys.Enter = keys.Space = () => take(null);
-  panel(keys, el('h2', {}, 'Dawn'), el('p', {}, none ? 'You already wear every charm there is.' : s.picks > 1 ? `You have earned more than one. Choose ${['', '', 'two', 'three'][s.picks] || s.picks} charms.` : (s.offer.some(lateGift) ? 'Choose one. It lasts until this run ends.' : 'Choose a charm. You keep it until this run ends.')), dare, none ? button('Go on', () => take(null), 'go') : list);
+  panel(keys, el('h2', {}, 'Dawn'), none ? el('p', {}, 'Nothing left to choose.') : s.picks > 1 ? el('p', {}, `Choose ${['', '', 'two', 'three'][s.picks] || s.picks}.`) : s.night === 1 ? el('p', {}, 'Choose one. It lasts the run.') : '', dare, none ? button('Go on', () => take(null), 'go') : list);
   settlePanel();
 }
 
@@ -439,10 +439,9 @@ function letGo(id, take) {
       el('kbd', {}, i < 9 ? i + 1 : ''),
       charmPic(c, null, 44),
       el('strong', {}, CHARMS[c].name + (count(s, c) > 1 ? ` ${roman(count(s, c))}` : '')),
-      el('span', {}, CHARMS[c].text),
-      breaks.length ? el('em', { className: 'swap' }, `Unbinds ${breaks.join(' and ')}.`) : ''));
+      breaks.length ? el('em', { className: 'swap' }, `Unbinds ${breaks.join(' and ')}`) : ''));
   });
-  panel(keys, el('h2', {}, 'Let one go'), el('p', {}, `A keeper can wear ${['', '', '', '', '', '', '', 'seven', 'eight', 'nine'][CHARM_ROOM] || CHARM_ROOM} charms. Which makes way for ${gift(id).name}?`), list, button('Back', offer, 'go'));
+  panel(keys, el('h2', {}, 'Let one go'), el('p', {}, `To make room for ${gift(id).name}`), list, button('Back', offer, 'go'));
   settlePanel();
 }
 
@@ -450,9 +449,9 @@ function letGo(id, take) {
 // an omen kept for the rest of the run, or mending.
 function gift(id) {
   const [kind, what] = id.split(':');
-  if (kind === 'temper') return { name: `${CHARMS[what].name} ${roman(count(s, what) + 1)}`, text: `Past what it should bear. ${CHARMS[what].text}`, art: what };
-  if (kind === 'omen') return { name: `Omen: ${lower(DARES[what].name)}`, text: `${DARES[what].text} Every night from now on, and every score is worth a quarter more.`, art: 'dare' };
-  if (id === 'mend') return { name: 'Mend', text: s.hp < MAX_LIVES ? 'One more life.' : `You can carry no more lives, so ${fmt(worth(s, 2500 * Math.max(1, s.night)))} points instead.`, art: 'wax' };
+  if (kind === 'temper') return { name: `${CHARMS[what].name} ${roman(count(s, what) + 1)}`, text: CHARMS[what].text, art: what };
+  if (kind === 'omen') return { name: `Omen: ${lower(DARES[what].name)}`, text: `${DARES[what].text} For good. Scores +25%.`, art: 'dare' };
+  if (id === 'mend') return { name: 'Mend', text: s.hp < MAX_LIVES ? 'One more life.' : `Lives full: ${fmt(worth(s, 2500 * Math.max(1, s.night)))} points.`, art: 'wax' };
   const have = count(s, id);
   return { name: CHARMS[id].name + (have ? ` ${roman(have + 1)}` : ''), text: CHARMS[id].text, art: id };
 }

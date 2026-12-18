@@ -5,9 +5,9 @@ import { rand, randInt, pick, shuffle } from './rng.js';
 import { DT, at, worth, holdStill, ammoMax, bossFor } from './engine.js';
 
 export const ROOMS = {
-  ranks: { name: 'The Ranks', rule: 'Left and right to move, fire to shoot. Let none of them reach you.' },
-  lock:  { name: 'The Bone Lock', rule: 'Up and down change a bone. Fire moves on, then turns the key.' },
-  worm:  { name: 'The Worm', rule: 'Move about the bottom and fire upward. Cut the worm to nothing.' },
+  ranks: { name: 'The Ranks', rule: 'Move, fire. Let none reach you.' },
+  lock:  { name: 'The Bone Lock', rule: 'Up and down change a bone. Fire moves on.' },
+  worm:  { name: 'The Worm', rule: 'Fire upward. Cut the worm to nothing.' },
 };
 export const FLOOR = 15.8;       // where the keeper stands in the ranks
 export const BONES = 6, SLOTS = 4, TRIES = 5;

@@ -355,7 +355,7 @@ test('All Souls shows its count and its clock, survives a closed tab, and says h
   pickClean(t);
   t.run(5);
   const s = t.game.s;
-  assert.match(t.ids.whisper.textContent, /Endless strange salt/);
+  assert.match(t.ids.whisper.textContent, /^Burst \d+ in \d+ seconds for a life/);
   setOff(t);
   assert.match(t.ids.night.textContent, /^\d+ of 80$/);
   assert.match(t.ids.quota.textContent, /^\d+ seconds$/);
@@ -379,7 +379,7 @@ test('a charm that binds says so on its card, and the bond is kept in the deeds'
   t.game.s.offer = ['coarse', 'wax', 'quick'];
   t.game.offer();
   t.run(1);
-  assert.match(t.panel, /Binds with Good Boots/);
+  assert.match(t.panel, /\+ Good Boots: /);
   t.press('Digit1');
   t.run(3);
   assert.match(t.ids.whisper.textContent, /Salt Trail/);
@@ -400,7 +400,7 @@ test('a dare can be taken, taken back and saved, and two charms are chosen when 
   s.offer = ['coarse', 'wax', 'quick'];
   t.game.offer();
   t.run(1);
-  assert.match(t.ids.panel.textContent, /A dare: thin salt/);
+  assert.match(t.ids.panel.textContent, /Dare: thin salt/);
   t.press('Digit4');
   assert.match(t.ids.panel.textContent, /Dared: thin salt/);
   t.press('Digit4');
@@ -413,11 +413,11 @@ test('a dare can be taken, taken back and saved, and two charms are chosen when 
   Object.assign(s, { phase: 'charm', offer: ['boots', 'wax', 'quick'], picks: 2 });
   t.game.offer();
   t.run(1);
-  assert.match(t.panel, /Choose two charms/);
+  assert.match(t.panel, /Choose two/);
   t.press('Digit1');
   t.run(1);
   assert.equal(s.phase, 'charm');
-  assert.match(t.panel, /Choose a charm/);
+  assert.doesNotMatch(t.panel, /Choose two/);
   t.press('Digit1');
   t.run(1);
   assert.notEqual(s.phase, 'charm');
@@ -448,7 +448,7 @@ test('a bot plays both rooms on the page, they say what to do, and a closed tab 
     quiet(s);
     fallIn(s, kind, []);
     t.run(0.9);
-    assert.match(t.ids.whisper.textContent, { ranks: /Let none of them reach you/, lock: /then turns the key/, worm: /Cut the worm to nothing/ }[kind]);
+    assert.match(t.ids.whisper.textContent, { ranks: /Let none reach you/, lock: /change a bone/, worm: /Cut the worm to nothing/ }[kind]);
     const open = waysOut(s)[0];
     const play = (u) => { let held = -1, space = false; u.run(150, () => {
       const y = u.game.s;
