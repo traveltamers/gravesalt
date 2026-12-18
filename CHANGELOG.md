@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- When the charms run short, dawn offers a charm tempered past its limit, or mending
+- After night ten every dawn offers an omen: a dare kept for good, for a quarter more on every score
 - You carry at most six lives; any more are paid in points
 - After night ten the dead rise harder every few nights, and All Souls asks for more of them
 - Your charms stand in a stack beside the yard, each with its own picture, and glow when they help

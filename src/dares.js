@@ -8,6 +8,6 @@ export const DARES = {
 };
 export const PRIZES = {
   life:  'a life',
-  charm: 'two charms at dawn instead of one',
+  charm: 'two choices at dawn instead of one',
 };
-export const daring = (s, id) => s.omen?.id === id;
+export const daring = (s, id) => s.omen?.id === id || Boolean(s.curses?.includes(id)); // tonight's dare, or an omen kept for good

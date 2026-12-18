@@ -13,6 +13,7 @@ export const DT = 1 / 60;
 export const LAST_NIGHT = 10;
 export const MAX_MULT = 9;
 export const MAX_LIVES = 6; // a life past this is paid in points
+export const OMEN_WORTH = 0.25; // every score is worth this much more for each omen kept
 const SHOT_SPEED = 17, RISE = 1.4, EXTRA = [10000, 50000, 200000, 500000, 1000000];
 
 const keeperOf = (s) => KEEPERS[s.who] || KEEPERS.keeper;
@@ -145,7 +146,7 @@ function scatterStrange(s) {
 // Fresh dreads keep blowing in over the fence, sooner on later nights.
 const driftWait = (s) => (s.night === 1 ? 45 : Math.max(9, 26 - 2 * s.night)) * (s.dark >= 4 ? 0.5 : 1) * (daring(s, 'swarm') ? 0.5 : 1);
 const darkOf = (s) => s.dark || 0;
-export const worth = (s, points) => Math.round(points * (1 + 0.2 * darkOf(s)));
+export const worth = (s, points) => Math.round(points * (1 + 0.2 * darkOf(s) + OMEN_WORTH * (s.curses?.length || 0)));
 const returnIn = (s) => (5 + rand(s) * 2) * (s.dark >= 3 ? 0.5 : 1);
 
 // Two hunters on the first night, rising to six, with each newcomer guaranteed on its first night.
@@ -929,11 +930,16 @@ function passOn(s, ev) {
   if (feastAfter(s.night) && !s.feast) return startFeast(s, ev);
   reseed(s, 'dawn');
   s.offer = dealCharms(s);
-  s.dare = s.night >= 2 && !bossFor(s.night + 1) ? { id: pick(s, Object.keys(DARES)), prize: pick(s, Object.keys(PRIZES)) } : null;
+  const dares = Object.keys(DARES).filter((id) => !s.curses?.includes(id));
+  s.dare = s.night >= 2 && !bossFor(s.night + 1) && dares.length ? { id: pick(s, dares), prize: pick(s, Object.keys(PRIZES)) } : null;
   s.phase = s.night === LAST_NIGHT && !s.endless ? 'won' : 'charm';
   ev.push({ type: s.phase }); // the page opens its panels on events, so every change of phase has one
 }
 
+// Charms that keep growing if pushed past their limit, and how far.
+const TEMPERS = ['quick', 'boots', 'lantern', 'wick', 'rosary', 'brine', 'pouch'];
+export const PAST = 2;
+export const lateGift = (id) => id.includes(':') || id === 'mend';
 const useless = (s, id) => Boolean(keeperOf(s).skips?.includes(id)); // this keeper's gun does it already
 
 // Three to choose from. A charm unlocked tonight is always among them.
@@ -942,7 +948,15 @@ function dealCharms(s) {
   const fresh = (s.fresh || []).filter(able), rest = shuffle(s, s.deck).filter((id) => able(id) && !fresh.includes(id));
   const all = [...fresh, ...rest], mate = all.findIndex((id, i) => i > 2 && wouldBind(s, id).length);
   if (mate > 0 && rand(s) < 0.5) all.splice(2, 0, ...all.splice(mate, 1)); // half the time, something that binds turns up
-  return all.slice(0, 3);
+  // Once the run is past its tenth night, one place always holds an omen. Places the charms cannot
+  // fill go to a charm tempered past its limit, then to mending.
+  const omens = s.night >= LAST_NIGHT ? Object.keys(DARES).filter((id) => !s.curses?.includes(id)) : [];
+  const deal = all.slice(0, omens.length ? 2 : 3);
+  const temper = shuffle(s, TEMPERS.filter((id) => count(s, id) >= CHARMS[id].max && count(s, id) < CHARMS[id].max + PAST && !useless(s, id)));
+  if (deal.length < 3 && temper.length && deal.length + (omens.length ? 1 : 0) < 3) deal.push(`temper:${temper[0]}`);
+  if (omens.length) deal.push(`omen:${pick(s, omens)}`);
+  if (deal.length < 3) deal.push('mend');
+  return deal;
 }
 
 export function unlock(s, id) {
@@ -954,12 +968,15 @@ export function unlock(s, id) {
 export function takeCharm(s, id) {
   if (s.phase !== 'charm' || (id && !s.offer.includes(id))) return false;
   const great = greatReady(s);
-  if (id) s.charms[id] = count(s, id) + 1;
+  const [kind, what] = id ? id.split(':') : [], got = kind === 'temper' ? what : id;
+  if (kind === 'omen') s.curses = [...(s.curses || []), what];
+  else if (id === 'mend') life(s);
+  else if (got) s.charms[got] = count(s, got) + 1;
   s.fresh = (s.fresh || []).filter((f) => !s.offer.includes(f));
-  if (id === 'wax') life(s);
-  if (id === 'pouch') { s.ammo += 6; s.packed = great ? packSize(s) : Math.min(s.packed || 0, packSize(s) - 1); }
+  if (got === 'wax') life(s);
+  if (got === 'pouch') { s.ammo += 6; s.packed = great ? packSize(s) : Math.min(s.packed || 0, packSize(s) - 1); }
   if (id && (s.picks = (s.picks || 1) - 1) > 0 && s.offer.length > 1) { // a dare won: one more
-    s.offer = s.offer.filter((o) => o !== id && count(s, o) < CHARMS[o].max);
+    s.offer = s.offer.filter((o) => o !== id && (lateGift(o) || count(s, o) < CHARMS[o].max));
     return true;
   }
   s.picks = 1;

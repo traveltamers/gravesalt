@@ -7,6 +7,7 @@ import { choose } from '../src/ghosts.js';
 import { CHARMS, BONDS, bondsOf, wouldBind } from '../src/charms.js';
 import { rand } from '../src/rng.js';
 import { RELICS, WAKES } from '../src/relics.js';
+import { daring } from '../src/dares.js';
 
 const STILL = { dir: -1, fire: false };
 
@@ -424,7 +425,7 @@ test('no keeper is offered a charm their gun makes useless', () => {
     const s = newRun(3, [id, 'boots'], 0, who);
     Object.assign(s, { phase: 'clear', clock: 0 });
     tick(s, STILL);
-    assert.deepEqual(s.offer, ['boots']);
+    assert.deepEqual(s.offer, ['boots', 'mend']); // the empty place goes to mending
   }
 });
 
@@ -933,6 +934,27 @@ test('the worm takes your hat first, ends it second, and is beaten when nothing 
   t.below.worms = [];
   tick(t, STILL);
   assert.deepEqual(t.below.over, { won: true });
+});
+
+test('when the charms run out, dawn offers tempering, an omen and mending instead', () => {
+  const s = newRun(8);
+  for (const [id, { max }] of Object.entries(CHARMS)) s.charms[id] = max;
+  Object.assign(s, { phase: 'play', night: 12, endless: true, hp: MAX_LIVES, relicDue: 0, hunters: [], dreads: [], graves: [] });
+  s.grain.fill(0); s.left = 0;
+  until(s, STILL, () => s.phase === 'charm', 10);
+  assert.equal(s.phase, 'charm');
+  assert.deepEqual(s.offer.map((o) => o.split(':')[0]), ['temper', 'omen', 'mend']);
+  const omen = s.offer[1].split(':')[1], score = s.score;
+  Object.assign(s, { picks: 3 });
+  takeCharm(s, s.offer[2]); // mending with full lives pays points
+  assert.ok(s.score > score && s.hp === MAX_LIVES);
+  const tempered = s.offer[0].split(':')[1], was = s.charms[tempered];
+  takeCharm(s, s.offer[0]);
+  assert.equal(s.charms[tempered], was + 1);
+  takeCharm(s, s.offer[0]);
+  assert.deepEqual(s.curses, [omen]);
+  assert.ok(daring(s, omen));
+  assert.notEqual(s.dare?.id, omen);
 });
 
 test('lives stop at six and the rest are paid in points', () => {

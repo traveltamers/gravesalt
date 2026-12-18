@@ -1,6 +1,6 @@
 import { DARES, PRIZES } from './dares.js';
 import { ROOMS, TRIES, wormLeft } from './below.js';
-import { newRun, tick, takeCharm, holdStill, unlock, keepVigil, bossFor, multOf, vigilMax, ammoMax, grainsPerShot, packSize, greatReady, unarmed, MAX_DARK, DARKNESS, SALTS, DT } from './engine.js';
+import { newRun, tick, takeCharm, holdStill, MAX_LIVES, worth, lateGift, unlock, keepVigil, bossFor, multOf, vigilMax, ammoMax, grainsPerShot, packSize, greatReady, unarmed, MAX_DARK, DARKNESS, SALTS, DT } from './engine.js';
 import { CHARMS, BONDS, count, bondsOf, wouldBind } from './charms.js';
 import { GHOSTS } from './ghosts.js';
 import { RELICS, WAKES } from './relics.js';
@@ -278,8 +278,8 @@ function hud() {
     n.innerHTML = (odd ? `<em style="--c:${STRANGE[SALTS[odd.kind]]}">${'<u></u>'.repeat(Math.min(odd.n, 10))}${odd.n > 10 ? `+${odd.n - 10}` : ''}</em>` : '') + Array.from({ length: cap }, (_, i) => `<i style="--full:${i < ammo ? 1 : i === ammo ? s.loose / grainsPerShot(s) : 0}"></i>`).join('') + (pack ? `<s class="${pack >= 1 ? 'ready' : ''}" style="--full:${pack}"></s>` : '');
     n.setAttribute('aria-label', `${s.ammo} shots${odd ? `, ${odd.n} ${odd.kind}` : ''}${greatReady(s) ? ', great shot ready' : ''}`);
   });
-  put('worn', JSON.stringify(s.charms) + (s.hurtTonight ? '' : s.omen?.id), (n) => {
-    const dare = s.omen && !s.hurtTonight ? [{ name: `Dared: ${lower(DARES[s.omen.id].name)}`, text: DARES[s.omen.id].text, ids: [], art: 'dare' }] : [];
+  put('worn', JSON.stringify(s.charms) + (s.hurtTonight ? '' : s.omen?.id) + s.curses, (n) => {
+    const dare = [...(s.omen && !s.hurtTonight ? [s.omen.id] : []), ...(s.curses || [])].map((id, i) => ({ name: `${i || !s.omen || s.hurtTonight ? 'Omen' : 'Dared'}: ${lower(DARES[id].name)}`, text: DARES[id].text, ids: [], art: 'dare' }));
     names = [...dare, ...worn()].map(({ name, text, ids, art, pair }) => ({ ids, node: el('div', { className: 'charm', title: `${name}. ${text}` }, charmPic(art, pair), el('span', {}, name)) }));
     n.replaceChildren(...names.map(({ node }) => node));
     stack();
@@ -403,13 +403,13 @@ function offer() {
     for (const b of made) note(`${BONDS[b].of.map((c) => CHARMS[c].name).join(' and ')} bind. ${BONDS[b].name}: ${lower(BONDS[b].text)}`);
   };
   s.offer.forEach((id, i) => {
-    const have = count(s, id);
+    const { name, text, art } = gift(id);
     keys[`Digit${i + 1}`] = () => take(id);
     list.append(el('button', { type: 'button', onclick: () => take(id) },
       el('kbd', {}, i + 1),
-      charmPic(id, null, 44),
-      el('strong', {}, CHARMS[id].name + (have ? ` ${roman(have + 1)}` : ''), s.fresh?.includes(id) ? el('b', {}, 'new') : ''),
-      el('span', {}, CHARMS[id].text),
+      charmPic(art, null, 44),
+      el('strong', {}, name, s.fresh?.includes(id) ? el('b', {}, 'new') : ''),
+      el('span', {}, text),
       ...wouldBind(s, id).map((b) => el('em', {}, `Binds with ${CHARMS[BONDS[b].of.find((c) => c !== id)].name}. ${BONDS[b].text}`))));
   });
   const none = !s.offer.length;
@@ -423,8 +423,19 @@ function offer() {
     keys.Digit4 = flip;
   }
   if (none) keys.Enter = keys.Space = () => take(null);
-  panel(keys, el('h2', {}, 'Dawn'), el('p', {}, none ? 'You already wear every charm there is.' : s.picks > 1 ? `You have earned more than one. Choose ${['', '', 'two', 'three'][s.picks] || s.picks} charms.` : 'Choose a charm. You keep it until this run ends.'), dare, none ? button('Go on', () => take(null), 'go') : list);
+  panel(keys, el('h2', {}, 'Dawn'), el('p', {}, none ? 'You already wear every charm there is.' : s.picks > 1 ? `You have earned more than one. Choose ${['', '', 'two', 'three'][s.picks] || s.picks} charms.` : (s.offer.some(lateGift) ? 'Choose one. It lasts until this run ends.' : 'Choose a charm. You keep it until this run ends.')), dare, none ? button('Go on', () => take(null), 'go') : list);
   settlePanel();
+}
+
+// What a place at dawn holds: a charm, or once they run short, a charm tempered past its limit,
+// an omen kept for the rest of the run, or mending.
+function gift(id) {
+  const [kind, what] = id.split(':');
+  if (kind === 'temper') return { name: `${CHARMS[what].name} ${roman(count(s, what) + 1)}`, text: `Past what it should bear. ${CHARMS[what].text}`, art: what };
+  if (kind === 'omen') return { name: `Omen: ${lower(DARES[what].name)}`, text: `${DARES[what].text} Every night from now on, and every score is worth a quarter more.`, art: 'dare' };
+  if (id === 'mend') return { name: 'Mend', text: s.hp < MAX_LIVES ? 'One more life.' : `You can carry no more lives, so ${fmt(worth(s, 2500 * Math.max(1, s.night)))} points instead.`, art: 'wax' };
+  const have = count(s, id);
+  return { name: CHARMS[id].name + (have ? ` ${roman(have + 1)}` : ''), text: CHARMS[id].text, art: id };
 }
 
 // Best, tonight's yard, and lifetime counts. Safe to call again for the same run: only the new part is added.

@@ -140,7 +140,8 @@ const LOCKS = [];
 export function chooseCharm(s, skill, dice) {
   if (!s.offer.length) return null;
   if (skill === 'novice') return s.offer[Math.floor(rand(dice) * s.offer.length)];
-  return s.offer.slice().sort((a, b) => LIKES.indexOf(a) - LIKES.indexOf(b))[0];
+  const rank = (id) => (id.startsWith('temper:') ? 100 : id === 'mend' ? 200 : id.startsWith('omen:') ? 300 : LIKES.indexOf(id));
+  return s.offer.slice().sort((a, b) => rank(a) - rank(b))[0];
 }
 
 export function playOut(s, skill, { maxTime = 1500, onEvents, dares } = {}) {
