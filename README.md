@@ -19,7 +19,9 @@ A maze chase that shoots back. Free, in your browser, on a phone or a desktop.<b
 - Salt is your ammunition. Clear every grain to survive the night.
 - Hunters run the paths. Dreads drift through hedges, and split when shot.
 - Choose a charm each dawn. Some pairs bind into something stronger.
-- Ten nights, two bosses, five keepers, five levels of darkness.
+- Take a dare for a nastier night, and win a life if nothing catches you.
+- Fall into a sinkhole and play an old game underground for a prize: the marching dead, a grave-worm, a bone lock, a wall of bones.
+- Ten nights, two bosses, five keepers, five levels of darkness. Then stay on as long as you last.
 - One shared yard a day, the same for everyone.
 
 | Fog nights | All Souls |
@@ -41,7 +43,7 @@ A maze chase that shoots back. Free, in your browser, on a phone or a desktop.<b
 |---|---|---|
 | Run | Arrows or WASD | Swipe |
 | Fire | Space | Tap |
-| Take a charm | 1, 2, 3 | Tap |
+| Choose at dawn | Number keys | Tap |
 | Pause | Esc | Pause |
 | Sound | M | Sound |
 
@@ -65,6 +67,7 @@ The rules are a pure function: `tick(state, input)` moves the game on by 1/60 s 
 src/
   engine.js                        rules
   maze.js  ghosts.js               yard and enemies
+  below.js  belowview.js           the rooms under the yard
   charms.js  relics.js  deeds.js   things to find and unlock
   keepers.js                       characters
   view.js  light.js  sprites.js    drawing, all in code
