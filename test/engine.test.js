@@ -608,7 +608,7 @@ test('Bone Meal, Both Hands, Angelus and Procession do what they say', () => {
   assert.deepEqual([hands.packed, hands.strange?.n], [0, 10]);
 
   const bell = wearing('rosary', 'toll');
-  bell.chain = 14; bell.vigil = 5; bell.ammo = 9;
+  bell.chain = 24; bell.vigil = 5; bell.ammo = 9;
   bell.gift = { freeze: 9 };
   bell.hunters = [hunter('shade', cell(11, 9)), hunter('hound', cell(2, 1))];
   const rung = run(bell, 1, { dir: RIGHT, fire: true });

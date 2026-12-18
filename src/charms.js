@@ -26,9 +26,9 @@ export const BONDS = {
   trail:      { name: 'Salt Trail',            of: ['boots', 'coarse'],   text: 'The ground burns behind you, and hunters who follow burn with it.' },
   horseshoe:  { name: 'Horseshoe',             of: ['magnet', 'iron'],    text: 'Your shots turn towards the dead.' },
   home:       { name: 'The Long Way Home',     of: ['pierce', 'bounce'],  text: 'Your shots take corner after corner, twice as far.' },
-  meal:       { name: 'Bone Meal',             of: ['shards', 'brine'],   text: 'Bone shards explode.' },
+  meal:       { name: 'Bone Meal',             of: ['shards', 'brine'],   text: 'Bone shards explode, a little.' },
   procession: { name: 'Procession',            of: ['lantern', 'wick'],   text: 'Another light joins the circle, further out.' },
-  angelus:    { name: 'Angelus',               of: ['rosary', 'toll'],    text: 'Every fifteenth of the dead in one streak rings the bell, and the yard bursts.' },
+  angelus:    { name: 'Angelus',               of: ['rosary', 'toll'],    text: 'Once a night, the twenty-fifth of the dead in one streak rings the bell, and the yard bursts.' },
   hands:      { name: 'Both Hands',            of: ['quick', 'pouch'],    text: 'Every great shot leaves ten strange ones in the gun.' },
   window:     { name: 'Candle in the Window',  of: ['wax', 'wick'],       text: 'Once a night, when you are caught, a corner candle goes out instead of you.' },
 };

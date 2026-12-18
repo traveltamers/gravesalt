@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- One shot can no longer empty the yard: shards no longer breed shards, Bone Meal goes off small, and the Angelus rings once a night
 - When the charms run short, dawn offers a charm tempered past its limit, or mending
 - After night ten every dawn offers an omen: a dare kept for good, for a quarter more on every score
 - You carry at most six lives; any more are paid in points

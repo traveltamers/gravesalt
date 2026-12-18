@@ -26,6 +26,7 @@ export const fearMax = (s) => Math.max(3, 7.5 - 0.35 * s.night) * (s.dark >= 1 ?
 export const SALTS = { ember: 3, moon: 4, storm: 5 };
 const SALT_OF = { 3: 'ember', 4: 'moon', 5: 'storm' };
 export const strangeShots = (s) => 5 + 3 * count(s, 'brine');
+const SHARD_BLAST = 1.1; // a shard of Bone Meal goes off small
 const BLAST = 2.3, WAKE = 4.2, LEAP = 5.5;
 
 export const bossFor = (night) => (night % 10 === 5 ? 'sexton' : night % 10 === 0 ? 'king' : null);
@@ -85,6 +86,7 @@ function startNight(s) {
   s.trail = []; // tiles still burning behind the keeper
   s.spared = false;
   s.bell = false;
+  s.rung = false; // the Angelus rings once a night
   s.gift = {}; // what woken relics are doing, and for how many seconds more
   s.last = -1; // where the last grain is, once there is only one
   const murk = s.dark >= 2; // fog on most nights
@@ -441,9 +443,13 @@ function strike(s, b, ev) {
     if (b.hit.length > 1 && b.kind !== 'great' && count(s, 'pierce')) helped(ev, 'pierce');
     if (b.kind === 'great') g.hp = Math.max(1, g.hp - (g.boss && !b.counts ? 0 : 3)); // four shots' worth, and it does not stop
     else if (!count(s, 'pierce') && s.who !== 'seamstress' && b.kind !== 'moon') b.t = 0;
-    wound(s, g, ev, b.dir);
-    if (b.kind === 'ember') blast(s, b, b.x, b.y, ev);
-    if (b.kind === 'storm') leap(s, b, x, y, ev);
+    const mark = s.nextId;
+    echoing(b.why === 'shards', () => {
+      wound(s, g, ev, b.dir);
+      if (b.kind === 'ember') blast(s, b, b.x, b.y, ev);
+      if (b.kind === 'storm') leap(s, b, x, y, ev);
+    });
+    for (let id = mark; id < s.nextId; id++) b.hit.push(id); // as with a blast: what splits out is not caught by the shot that split it
   }
 }
 
@@ -451,7 +457,8 @@ const everyone = (s) => [...s.hunters, ...s.dreads, ...(s.boss ? [s.boss] : [])]
 const placeOf = (g) => ('size' in g ? [g.x, g.y] : at(g));
 
 // Ember salt goes off where it lands. What splits out of the blast is not caught in it.
-function blast(s, b, x, y, ev, r = BLAST, great = false) {
+function blast(s, b, x, y, ev, r = b.why === 'shards' ? SHARD_BLAST : BLAST, great = false) {
+  if (b.why === 'shards' && !echo) { echoing(true, () => blast(s, b, x, y, ev, r, great)); return; }
   const mark = s.nextId;
   ev.push({ type: 'blast', x, y, r, great });
   for (const g of everyone(s)) {
@@ -491,7 +498,7 @@ function reward(s, base, x, y, ev, extra) {
   s.banished++;
   ev.push({ type: 'burst', x, y, points, mult, ...extra });
   if (!s.feast && s.chain % 10 === 0) crystallise(s, x, y, ev);
-  if (!s.feast && s.chain % 15 === 0 && bound(s, 'angelus')) s.bell = true; // rung once the rest of this moment is over
+  if (!s.feast && !s.rung && s.chain >= 25 && bound(s, 'angelus')) s.bell = s.rung = true; // rung once the rest of this moment is over
 }
 
 // Every tenth burst in one vigil leaves a strange grain on the nearest bit of path. Not when the
@@ -534,8 +541,12 @@ function wound(s, g, ev, dir = 0) {
   bury(s, g.type, returnIn(s));
 }
 
+// Shards come only from what your own shots bring down: what the shards themselves (or a blast, or the
+// whole yard bursting) bring down sheds none, or one shot could empty the yard.
+let echo = false;
+const echoing = (yes, then) => { const was = echo; echo = was || yes; try { then(); } finally { echo = was; } };
 function shards(s, x, y) {
-  if (count(s, 'shards')) for (let d = 0; d < 4; d++) if (openCell(s, tileAt(x, y))) shoot(s, Math.round(x), Math.round(y), d, false, bound(s, 'meal') ? 'ember' : null).why = 'shards';
+  if (count(s, 'shards') && !echo) for (let d = 0; d < 4; d++) if (openCell(s, tileAt(x, y))) shoot(s, Math.round(x), Math.round(y), d, false, bound(s, 'meal') ? 'ember' : null).why = 'shards';
 }
 
 function splitDread(s, g, ev, dir) {
@@ -567,9 +578,11 @@ function giveHat(s, g, x, y, ev) {
 }
 
 function burstAll(s, ev) {
-  for (const g of s.hunters.slice()) { g.hp = 1; wound(s, g, ev); }
-  for (const g of s.dreads.slice()) { g.size = 1; g.hp = 1; wound(s, g, ev); }
-  if (s.boss) { s.boss.hp = Math.max(1, s.boss.hp - 7); wound(s, s.boss, ev); }
+  echoing(true, () => {
+    for (const g of s.hunters.slice()) { g.hp = 1; wound(s, g, ev); }
+    for (const g of s.dreads.slice()) { g.size = 1; g.hp = 1; wound(s, g, ev); }
+    if (s.boss) { s.boss.hp = Math.max(1, s.boss.hp - 7); wound(s, s.boss, ev); }
+  });
 }
 
 // ---------------------------------------------------------------- the dead
