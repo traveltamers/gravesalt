@@ -10,7 +10,6 @@ export const CHARMS = {
   shards:  { name: 'Bone Shards',     max: 1, text: 'What you kill bursts into four shots.' },
   boots:   { name: 'Good Boots',      max: 2, text: 'You run faster.' },
   magnet:  { name: 'Lodestone',       max: 2, text: 'Souls and salt come to you from further off.' },
-  wax:     { name: 'Beeswax',         max: 3, text: 'One more life.' },
   wick:    { name: 'Long Wick',       max: 2, text: 'Corner candles burn three seconds longer.' },
   iron:    { name: 'Cold Iron',       max: 1, text: 'Hunters slow down whenever you fire.' },
   lantern: { name: 'Corpse Lantern',  max: 2, text: 'A light circles you and burns what it touches.' },
@@ -30,7 +29,7 @@ export const BONDS = {
   procession: { name: 'Procession',            of: ['lantern', 'wick'],   text: 'Another light joins the circle, further out.' },
   angelus:    { name: 'Angelus',               of: ['rosary', 'toll'],    text: 'Once a night, a streak of 25 bursts the yard.' },
   hands:      { name: 'Both Hands',            of: ['quick', 'pouch'],    text: 'Every great shot leaves ten strange ones in the gun.' },
-  window:     { name: 'Candle in the Window',  of: ['wax', 'wick'],       text: 'Once a night, a candle dies in your place.' },
+  window:     { name: 'Candle in the Window',  of: ['wick', 'rosary'],     text: 'Once a night, a candle dies in your place.' },
 };
 export const bound = (s, id) => BONDS[id].of.every((c) => count(s, c));
 export const bondsOf = (s) => Object.keys(BONDS).filter((id) => bound(s, id));

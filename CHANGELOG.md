@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Every dawn offers a life (Mend) and points (a Purse) below the charms. Neither is worn, so nobody is forced to give up a charm. Beeswax is gone: a life is never a charm now, and Candle in the Window binds Long Wick with the Rosary
+- Taking a life or a purse at dawn pops up a card saying what you got
+
 ## 0.6.0 (2026-12-19)
 
 - A new boss for nights XV, XXV and on: the Banshee. She lights up her row and column, then wails down them; get out of line

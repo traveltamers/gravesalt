@@ -395,7 +395,7 @@ test('a charm that binds says so on its card, and the bond is kept in the deeds'
   t.game.s.charms = { boots: 1 };
   pickClean(t);
   t.run(3);
-  t.game.s.offer = ['coarse', 'wax', 'quick'];
+  t.game.s.offer = ['coarse', 'magnet', 'quick'];
   t.game.offer();
   t.run(1);
   assert.match(t.panel, /\+ Good Boots: /);
@@ -416,7 +416,7 @@ test('a dare can be taken, taken back and saved, and two charms are chosen when 
   t.run(3);
   const s = t.game.s;
   s.dare = { id: 'thin', prize: 'charm' };
-  s.offer = ['coarse', 'wax', 'quick'];
+  s.offer = ['coarse', 'magnet', 'quick'];
   t.game.offer();
   t.run(1);
   assert.match(t.ids.panel.textContent, /Dare: thin salt/);
@@ -429,7 +429,7 @@ test('a dare can be taken, taken back and saved, and two charms are chosen when 
   t.run(1);
   assert.equal(s.omen.id, 'thin');
   assert.match(t.ids.worn.textContent.trim(), /^Dared: thin salt/);
-  Object.assign(s, { phase: 'charm', offer: ['boots', 'wax', 'quick'], picks: 2 });
+  Object.assign(s, { phase: 'charm', offer: ['boots', 'magnet', 'quick'], picks: 2 });
   t.game.offer();
   t.run(1);
   assert.match(t.panel, /Choose two/);
@@ -442,7 +442,7 @@ test('a dare can be taken, taken back and saved, and two charms are chosen when 
   t.press('Digit2');
   t.run(1);
   assert.notEqual(s.phase, 'charm');
-  assert.ok(s.charms.boots && s.charms.wax);
+  assert.ok(s.charms.boots && s.charms.magnet);
   clean(t);
 });
 
@@ -519,4 +519,18 @@ test('in the ranks a finger drags the keeper and fires; in the lock one stroke i
   t.run(0.3);
   assert.equal(s.below.at, 1);
   clean(t);
+});
+
+test('a run saved wearing Beeswax, from before a life was a reward, still carries on', async () => {
+  const t = await start();
+  t.hide(); t.fire('pagehide');
+  const keep = JSON.parse(t.store['gravesalt.2']);
+  Object.assign(keep.run.state.charms, { wax: 2, boots: 1 });
+  keep.run.state.deck.push('wax');
+  const b = await new Tab(with_(keep)).boot();
+  b.run(0.2);
+  b.press('Enter');
+  b.run(1);
+  assert.deepEqual([b.game.s.charms, b.game.s.deck.includes('wax')], [{ boots: 1 }, false]);
+  clean(t, b);
 });

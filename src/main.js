@@ -1,7 +1,7 @@
 import { DARES, PRIZES } from './dares.js';
 import { MOONS } from './moons.js';
 import { ROOMS, LADDER, wormLeft } from './below.js';
-import { newRun, tick, takeCharm, holdStill, MAX_LIVES, worth, lateGift, needsRoom, isOpen, REWARDS, CHARM_ROOM, unlock, keepVigil, bossFor, multOf, vigilMax, ammoMax, grainsPerShot, packSize, greatReady, unarmed, MAX_DARK, DARKNESS, SALTS, DT } from './engine.js';
+import { newRun, tick, takeCharm, holdStill, MAX_LIVES, worth, lateGift, needsRoom, isOpen, REWARDS, purse, CHARM_ROOM, unlock, keepVigil, bossFor, multOf, vigilMax, ammoMax, grainsPerShot, packSize, greatReady, unarmed, MAX_DARK, DARKNESS, SALTS, DT } from './engine.js';
 import { CHARMS, BONDS, count, bondsOf, wouldBind } from './charms.js';
 import { GHOSTS } from './ghosts.js';
 import { RELICS, WAKES } from './relics.js';
@@ -197,6 +197,10 @@ function resume(where) {
     if (!Array.isArray(s.wanted)) s.wanted = [];
     s.dark = Math.min(MAX_DARK, Math.max(0, Math.floor(s.dark) || 0));
     s.packed = Number(s.packed) || 0;
+    const real = (id) => Boolean(CHARMS[id]) || lateGift(id); // Beeswax was a charm once; now a life is a reward
+    s.charms = Object.fromEntries(Object.entries(s.charms || {}).filter(([id]) => CHARMS[id]));
+    s.deck = (s.deck || []).filter((id) => CHARMS[id]);
+    s.offer = (s.offer || []).filter(real);
     enter();
   } catch { keep[where] = null; s = null; save(keep); title(); return; }
   if (s.phase === 'charm') offer(); else announce();
@@ -489,13 +493,14 @@ function offer() {
   const list = el('div', { className: 'charms' }), keys = { Escape: paused };
   const take = (id, drop = null) => {
     if (needsRoom(s, id) && !drop) { letGo(id, take); return; }
-    const before = bondsOf(s);
+    const before = bondsOf(s), got = id && REWARDS.includes(id) ? gift(id) : null; // read before it is taken
     if (!takeCharm(s, id, drop)) return;
     const again = s.phase === 'charm'; // a dare won: one more to choose
     const made = bondsOf(s).filter((b) => !before.includes(b));
     for (const b of made) keep.bonds[b] = 1;
     keepRun();
     if (again) offer(); else { enter(); announce(); }
+    if (got) earned({ kind: 'charm', id: got.art, kicker: got.name, title: got.text.replace(/\.$/, ''), color: '#f2a541' });
     if (made.length) audio.play([{ type: 'bond' }]);
     for (const b of made) note(`${BONDS[b].of.map((c) => CHARMS[c].name).join(' and ')} bind. ${BONDS[b].name}: ${lower(BONDS[b].text)}`);
   };
@@ -552,8 +557,9 @@ function gift(id) {
   const [kind, what] = id.split(':');
   if (kind === 'temper') return { name: `${CHARMS[what].name} ${roman(count(s, what) + 1)}`, text: CHARMS[what].text, art: what };
   if (kind === 'omen') return { name: `Omen: ${lower(DARES[what].name)}`, text: `${DARES[what].text} For good. Scores +25%.`, art: 'dare' };
-  if (id === 'mend') return { name: 'Mend', text: s.hp < MAX_LIVES ? 'One more life.' : `${fmt(worth(s, 2500 * Math.max(1, s.night)))} points.`, art: 'wax' };
-  if (id === 'salt') return { name: 'Salt', text: 'A full gun and a great shot.', art: 'pouch' };
+  if (id === 'mend') return { name: 'Mend', text: s.hp < MAX_LIVES ? 'A life.' : `+${fmt(worth(s, 2500 * Math.max(1, s.night)))}`, art: 'wax' };
+  if (id === 'purse') return { name: 'Purse', text: `+${fmt(purse(s))}`, art: 'purse' };
+  if (id === 'salt') return { name: 'Salt', text: 'Full gun, great shot.', art: 'pouch' };
   const have = count(s, id);
   return { name: CHARMS[id].name + (have ? ` ${roman(have + 1)}` : ''), text: CHARMS[id].text, art: id };
 }

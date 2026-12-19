@@ -274,12 +274,13 @@ test('every tenth burst in a vigil leaves a strange grain, and the count stays h
 });
 
 test('a charm unlocked tonight is on offer at the next dawn, once', () => {
-  const s = newRun(4, ['quick', 'boots', 'wax', 'pouch', 'rear']);
+  const s = newRun(4, ['quick', 'boots', 'magnet', 'pouch', 'rear']);
   unlock(s, 'toll');
   Object.assign(s, { phase: 'clear', clock: 0 });
   tick(s, STILL);
   assert.equal(s.offer[0], 'toll');
-  assert.equal(new Set(s.offer).size, 3);
+  assert.equal(new Set(s.offer.slice(0, 3)).size, 3);
+  assert.deepEqual(s.offer.slice(3), ['mend', 'purse']);
   takeCharm(s, s.offer[1]);
   assert.deepEqual(s.fresh, []);
   assert.ok(s.deck.includes('toll'));
@@ -428,7 +429,7 @@ test('no keeper is offered a charm their gun makes useless', () => {
     const s = newRun(3, [id, 'boots'], 0, who);
     Object.assign(s, { phase: 'clear', clock: 0 });
     tick(s, STILL);
-    assert.deepEqual(s.offer, ['boots', 'mend']); // the empty place goes to mending
+    assert.deepEqual(s.offer, ['boots', 'mend', 'purse']); // an empty place stays empty: the rewards are there
   }
 });
 
@@ -623,7 +624,7 @@ test('Bone Meal, Both Hands, Angelus and Procession do what they say', () => {
 });
 
 test('a candle in the window is spent instead of a life, once a night and only if one is unlit', () => {
-  const s = wearing('wax', 'wick');
+  const s = wearing('wick', 'rosary');
   const meet = () => { s.player.safe = 0; s.phase = 'play'; s.dreads = [mist(900, ...at(s.player))]; return tick(s, STILL); };
   const hp = s.hp;
   s.grain[cell(1, 3)] = 2;
@@ -632,7 +633,7 @@ test('a candle in the window is spent instead of a life, once a night and only i
   assert.deepEqual([s.hp, s.phase, s.grain.filter((g) => g === 2).length], [hp, 'play', 1]);
   assert.ok(s.player.safe > 2);
   assert.equal(has(meet(), 'caught').length, 1);
-  const bare = wearing('wax', 'wick');
+  const bare = wearing('wick', 'rosary');
   bare.grain = bare.grain.map((g) => (g === 2 ? 0 : g));
   bare.player.safe = 0;
   bare.dreads = [mist(900, ...at(bare.player))];
@@ -713,7 +714,7 @@ test('from far off the dead do not know the Pale One, and close by they do', () 
 // A keeper at dawn with a dare on the table, taken or not.
 const dared = (id, prize = 'life', on = true, seed = 5) => {
   const s = newRun(seed);
-  Object.assign(s, { night: 5, phase: 'charm', offer: ['boots', 'wax', 'quick'], dare: { id, prize, on } });
+  Object.assign(s, { night: 5, phase: 'charm', offer: ['boots', 'magnet', 'quick'], dare: { id, prize, on } });
   takeCharm(s, 'boots');
   return s;
 };
@@ -1036,13 +1037,16 @@ test('the worm takes your hat first, ends it second, and is beaten when nothing 
 test('when the charms run out, dawn offers tempering and an omen, and past the tenth night the rewards are always there', () => {
   const s = newRun(8);
   for (const [id, { max }] of Object.entries(CHARMS)) s.charms[id] = max;
-  Object.assign(s, { phase: 'play', night: 12, endless: true, hp: MAX_LIVES, relicDue: 0, hunters: [], dreads: [], graves: [] });
+  Object.assign(s, { phase: 'play', night: 12, endless: true, hp: MAX_LIVES - 1, relicDue: 0, hunters: [], dreads: [], graves: [] });
   s.grain.fill(0); s.left = 0;
   until(s, STILL, () => s.phase === 'charm', 10);
   assert.equal(s.phase, 'charm');
-  assert.deepEqual(s.offer.map((o) => o.split(':')[0]), ['temper', 'temper', 'omen', 'mend', 'salt']);
-  const omen = s.offer[2].split(':')[1], score = s.score;
-  Object.assign(s, { picks: 5, ammo: 0, packed: 0 });
+  assert.deepEqual(s.offer.map((o) => o.split(':')[0]), ['temper', 'temper', 'omen', 'mend', 'purse', 'salt']);
+  const omen = s.offer[2].split(':')[1];
+  Object.assign(s, { picks: 6, ammo: 0, packed: 0 });
+  takeCharm(s, 'mend');
+  assert.equal(s.hp, MAX_LIVES);
+  const score = s.score;
   takeCharm(s, 'mend'); // mending with full lives pays points
   assert.ok(s.score > score && s.hp === MAX_LIVES);
   assert.ok(isOpen(s, 'mend') && takeCharm(s, 'mend')); // a reward is never used up
@@ -1112,11 +1116,11 @@ test('the bone lock opens for the right four, and after five wrong tries shows y
 
 test('a keeper wears eight charms at most, and a new one means letting one go', () => {
   const s = wearing('quick', 'lantern', 'rear', 'brine', 'boots', 'shards', 'coarse', 'iron');
-  Object.assign(s, { phase: 'charm', offer: ['wax', 'quick', 'mend'] });
-  assert.equal(takeCharm(s, 'wax'), false);
-  assert.equal(takeCharm(s, 'wax', 'pouch'), false); // only one that is worn can go
-  assert.equal(takeCharm(s, 'wax', 'iron'), true);
-  assert.deepEqual([s.charms.iron, s.charms.wax, Object.keys(s.charms).length], [undefined, 1, 8]);
+  Object.assign(s, { phase: 'charm', offer: ['magnet', 'quick', 'mend'] });
+  assert.equal(takeCharm(s, 'magnet'), false);
+  assert.equal(takeCharm(s, 'magnet', 'pouch'), false); // only one that is worn can go
+  assert.equal(takeCharm(s, 'magnet', 'iron'), true);
+  assert.deepEqual([s.charms.iron, s.charms.magnet, Object.keys(s.charms).length], [undefined, 1, 8]);
   const more = wearing('quick', 'lantern', 'rear', 'brine', 'boots', 'shards', 'coarse', 'iron');
   Object.assign(more, { phase: 'charm', offer: ['quick'] });
   assert.equal(takeCharm(more, 'quick'), true); // one already worn grows without asking
@@ -1338,4 +1342,23 @@ test('the Banshee walks on nights XV and XXV: she lights her row and column, the
   for (let i = 0; i < 90; i++) ev.push(...tick(t, STILL));
   assert.ok(has(ev, 'wail').length);
   assert.equal(has(ev, 'caught').length, 0);
+});
+
+test('every dawn offers a life and a purse, and neither is worn or makes room', () => {
+  const s = wearing('quick', 'lantern', 'rear', 'brine', 'boots', 'shards', 'coarse', 'iron');
+  Object.assign(s, { phase: 'clear', clock: 0, night: 2, hp: 2 });
+  tick(s, STILL);
+  assert.deepEqual(s.offer.slice(-2), ['mend', 'purse']);
+  assert.ok(!s.offer.includes('salt')); // salt joins after the tenth night
+  const worn = { ...s.charms };
+  assert.equal(takeCharm(s, 'mend'), true);
+  assert.deepEqual([s.hp, s.charms], [3, worn]);
+  const full = wearing('quick');
+  Object.assign(full, { phase: 'clear', clock: 0, night: 4, hp: MAX_LIVES });
+  tick(full, STILL);
+  assert.ok(!full.offer.includes('mend') && full.offer.includes('purse')); // lives full: no life to offer
+  const score = full.score;
+  assert.equal(takeCharm(full, 'purse'), true);
+  assert.equal(full.score - score, worth(full, 4000));
+  assert.ok(!CHARMS.wax); // a life is never a charm
 });

@@ -12,7 +12,7 @@ export const SKILL = {
   decent: { react: 0.2, berth: 1.6, slip: 0.04, shy: 3, aim: 7, trigger: 0.75 },
   expert: { react: 0.07, berth: 1.9, slip: 0, shy: 4, aim: 10, trigger: 1 },
 };
-const LIKES = ['shards', 'cross', 'lantern', 'bounce', 'pierce', 'quick', 'coarse', 'rear', 'wax', 'magnet', 'boots', 'iron', 'brine', 'pouch', 'wick', 'toll', 'rosary'];
+const LIKES = ['shards', 'cross', 'lantern', 'bounce', 'pierce', 'quick', 'coarse', 'rear', 'magnet', 'boots', 'iron', 'brine', 'pouch', 'wick', 'toll', 'rosary'];
 
 function dangers(s, k) {
   const bad = new Uint8Array(N);
@@ -222,7 +222,7 @@ export function chooseCharm(s, skill, dice) {
   const open = s.offer.filter((id) => isOpen(s, id));
   if (!open.length) return null;
   if (skill === 'novice') return open[Math.floor(rand(dice) * open.length)];
-  const rank = (id) => (id.startsWith('temper:') ? 100 : id === 'mend' ? (s.hp < MAX_LIVES ? 150 : 250) : id === 'salt' ? 200 : id.startsWith('omen:') ? 300 : LIKES.indexOf(id));
+  const rank = (id) => (id.startsWith('temper:') ? 100 : id === 'mend' ? (s.hp < MAX_LIVES ? 150 : 250) : id === 'salt' ? 200 : id === 'purse' ? 260 : id.startsWith('omen:') ? 300 : LIKES.indexOf(id));
   const worst = leastLiked(s), worth = open.filter((id) => !needsRoom(s, id) || LIKES.indexOf(id) < LIKES.indexOf(worst));
   return (worth.length ? worth : open).slice().sort((a, b) => rank(a) - rank(b))[0];
 }

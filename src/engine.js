@@ -1078,8 +1078,11 @@ function passOn(s, ev) {
 // Charms that keep growing if pushed past their limit, and how far.
 const TEMPERS = ['quick', 'boots', 'lantern', 'wick', 'rosary', 'brine', 'pouch'];
 export const PAST = 2;
-// After the tenth night these are always on offer, and taking one never uses it up.
-export const REWARDS = ['mend', 'salt'];
+// Rewards sit below the charms at every dawn and are never worn, so taking one never costs a charm.
+// Taking one never uses it up. Salt joins them after the tenth night.
+export const REWARDS = ['mend', 'purse', 'salt'];
+export const purse = (s) => worth(s, 1000 * Math.max(1, s.night));
+const rewardsFor = (s) => REWARDS.filter((id) => (id === 'mend' ? s.hp < MAX_LIVES : id === 'salt' ? s.night >= LAST_NIGHT : true));
 export const lateGift = (id) => id.includes(':') || REWARDS.includes(id);
 // Whether a place at dawn can still be taken: cards keep their places, and what was taken stays shown.
 export const isOpen = (s, id) => s.offer.includes(id) && (REWARDS.includes(id) || (!s.taken?.includes(id) && (lateGift(id) || count(s, id) < CHARMS[id].max)));
@@ -1092,17 +1095,14 @@ function dealCharms(s) {
   const all = [...fresh, ...rest], mate = all.findIndex((id, i) => i > 2 && wouldBind(s, id).length);
   if (mate > 0 && rand(s) < 0.5) all.splice(2, 0, ...all.splice(mate, 1)); // half the time, something that binds turns up
   // Once the run is past its tenth night, one place always holds an omen, and the rewards follow the
-  // three places. Places the charms cannot fill go to charms tempered past their limit, then to mending.
+  // three places. Places the charms cannot fill go to charms tempered past their limit.
   const late = s.night >= LAST_NIGHT;
   const omens = late ? Object.keys(DARES).filter((id) => !s.curses?.includes(id)) : [];
   const deal = all.slice(0, omens.length ? 2 : 3);
   const temper = shuffle(s, TEMPERS.filter((id) => count(s, id) >= CHARMS[id].max && count(s, id) < CHARMS[id].max + PAST && !useless(s, id)));
   for (const id of temper) if (deal.length + (omens.length ? 1 : 0) < 3) deal.push(`temper:${id}`);
   if (omens.length) deal.push(`omen:${pick(s, omens)}`);
-  if (late) return [...deal, ...REWARDS];
-  if (deal.length < 3) deal.push('mend');
-  if (deal.every((id) => needsRoom(s, id))) deal[2] = temper.length ? `temper:${temper[0]}` : 'mend'; // a full keeper is never made to let one go
-  return deal;
+  return [...deal, ...rewardsFor(s)];
 }
 
 export function unlock(s, id) {
@@ -1126,10 +1126,10 @@ export function takeCharm(s, id, drop = null) {
   const [kind, what] = id ? id.split(':') : [], got = kind === 'temper' ? what : id && !lateGift(id) ? id : null;
   if (kind === 'omen') s.curses = [...(s.curses || []), what];
   else if (id === 'mend') life(s);
+  else if (id === 'purse') s.score += purse(s);
   else if (id === 'salt') { s.ammo = Math.max(s.ammo, ammoMax(s)); s.packed = packSize(s); }
   else if (got) s.charms[got] = count(s, got) + 1;
   s.fresh = (s.fresh || []).filter((f) => !s.offer.includes(f));
-  if (got === 'wax') life(s);
   if (got === 'pouch') { s.ammo += 6; s.packed = great ? packSize(s) : Math.min(s.packed || 0, packSize(s) - 1); }
   s.ammo = Math.min(s.ammo, ammoMax(s)); // in case a pouch was let go
   if (id) s.taken = [...(s.taken || []), id];
