@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fallIn, mark, FLOOR, piece, wormLeft, LID, lidOf } from '../src/below.js';
+import { fallIn, mark, FLOOR, piece, wormLeft, LID, lidOf, BANK, MOORED, MOORINGS, RIVER, under } from '../src/below.js';
 import { newRun, tick, takeCharm, unlock, keepVigil, at, waysOut, ammoMax, grainsPerShot, packSize, fearMax, DARKNESS, DT, feastAfter, lanterns, MAX_LIVES, isOpen } from '../src/engine.js';
 import { N, W, H, NEXT, START, UP, RIGHT, LEFT, cell, flood } from '../src/maze.js';
 import { choose } from '../src/ghosts.js';
@@ -1156,6 +1156,7 @@ test('badges are earned once, from what happened or what was kept', () => {
   keep.waves = { ranks: 2, worm: 1, ossuary: 1 };
   assert.deepEqual(award([], null, keep), ['ranks']);
   keep.waves.lock = 1;
+  keep.waves.ferry = 1;
   keep.deepest = 16;
   assert.deepEqual(award([{ type: 'dawn', night: 16, unhurt: true }], null, keep), ['dawn', 'clean', 'n15', 'holes']);
   const s = newRun(3);
@@ -1184,4 +1185,39 @@ test('some nights have a moon: never the first, a boss night or fog; the same fo
   assert.equal(worth(s, 100), plain[0] * 2);
   s.moon = 'harvest';
   assert.equal(grainsPerShot(s), plain[1] - 2);
+});
+
+test('the ferry: a hop a square at a time, the road and the river take your hat, coffins carry you, and three moorings clear it', () => {
+  const s = fallen('ferry'), b = s.below, hp = s.hp;
+  const hop = (dir) => [...tick(s, { dir, fire: false }), ...tick(s, STILL)];
+  const road = b.lanes.find((l) => l.kind === 'hearse' && l.r === BANK - 1);
+  road.items = [{ x: b.x - 0.5, len: 2 }]; road.v = 0;
+  assert.equal(has(hop(UP), 'struck')[0]?.out, false); // the first press wakes the room and hops into a hearse
+  assert.deepEqual([b.hat, b.y], [false, BANK]);
+  road.items = [];
+  const water = b.lanes.find((l) => l.r === RIVER[1]);
+  b.y = RIVER[1] + 1; b.x = 8.5; b.dazed = 0;
+  water.items = [{ x: 7, len: 3 }]; water.v = 1;
+  hop(UP);
+  assert.equal(b.y, RIVER[1]);
+  const x = b.x;
+  for (let i = 0; i < 30; i++) tick(s, STILL);
+  assert.ok(Math.abs(b.x - (x + water.dir * 0.5)) < 0.05); // carried
+  water.items = [];
+  assert.equal(has(tick(s, STILL), 'struck')[0]?.out, true); // in the water, hat already gone
+  const t = fallen('ferry'), c = t.below;
+  tick(t, { dir: -1, fire: true }); tick(t, STILL);
+  for (const [i, m] of MOORINGS.entries()) {
+    Object.assign(c, { x: m + 0.4, y: MOORED + 1 });
+    c.lanes.find((l) => l.r === MOORED + 1).items = [{ x: m - 2, len: 4 }];
+    const ev = [...tick(t, { dir: UP, fire: false }), ...tick(t, STILL)];
+    assert.equal(has(ev, 'moor').length, 1, `mooring ${i}`);
+    assert.equal(c.y, i < 2 ? BANK : c.y);
+  }
+  assert.ok(c.rest > 0 && c.tally > 0); // all three: the next wave
+  Object.assign(c, { x: 5, y: MOORED + 1, rest: 0, hat: true });
+  c.lanes.find((l) => l.r === MOORED + 1).items = [{ x: 3, len: 4 }];
+  tick(t, STILL);
+  assert.equal(has(tick(t, { dir: UP, fire: false }), 'struck').length, 1); // the wall between moorings
+  assert.equal(s.hp, hp);
 });

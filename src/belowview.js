@@ -1,6 +1,6 @@
 // Draws the rooms under the yard. Called with the View, which keeps the sparks, the shaking and the scale.
 import { W, H, xOf, yOf } from './maze.js';
-import { FLOOR, SLOTS, BONES, FALL, LOW, LID, BRICK_W, BRICK_H, mark, piece, skullSize, lidOf } from './below.js';
+import { FLOOR, SLOTS, BONES, FALL, LOW, LID, BRICK_W, BRICK_H, BANK, MIDDLE, MOORED, RIVER, ROAD, VERGES, MOORINGS, mark, piece, skullSize, lidOf } from './below.js';
 import { drawGhost, drawKeeper, drawHat } from './sprites.js';
 import { drawBadge } from './badgeart.js';
 
@@ -53,6 +53,21 @@ function paintRoom(v, kind) {
     g.fillRect(0, v.px(FLOOR + 0.42), w, h);
     for (let i = 0; i < 60; i++) { g.fillStyle = '#3a2a20'; g.fillRect(speck(i, 3) * w, v.px(FLOOR + 0.5 + speck(i, 4) * 2.4), u * 0.09, u * 0.05); }
   }
+  if (kind === 'ferry') { // a stone quay, the black river, a strip of grass, the road, the near bank
+    const band = (top, bottom, color) => { g.fillStyle = color; g.fillRect(0, v.px(top - 0.5), w, (bottom - top + 1) * u); };
+    band(0, MOORED, '#1e1a17');
+    band(RIVER[0], RIVER[1], '#081216');
+    band(MIDDLE, MIDDLE, '#16200f');
+    band(ROAD[0], ROAD[1], '#1a1612');
+    for (const r of VERGES) band(r, r, '#16200f');
+    band(BANK, 16, '#16200f');
+    for (let i = 0; i < 160; i++) { // cobbles, and grass
+      const r = ROAD[0] + Math.floor(speck(i, 7) * 6), x = speck(i, 8) * w;
+      g.fillStyle = VERGES.includes(r) ? '#22301a' : '#2a231c';
+      g.fillRect(x, v.px(r - 0.4 + speck(i, 9) * 0.8), u * (VERGES.includes(r) ? 0.06 : 0.3), u * (VERGES.includes(r) ? 0.14 : 0.12));
+    }
+    for (const m of MOORINGS) { g.fillStyle = '#07090a'; g.fillRect(v.px(m - 0.85), v.px(MOORED - 0.48), 1.7 * u, 0.96 * u); g.fillStyle = '#3a2c20'; g.fillRect(v.px(m - 0.95), v.px(MOORED + 0.4), 1.9 * u, 0.12 * u); }
+  }
   const dark = g.createRadialGradient(w / 2, h / 2, h * 0.3, w / 2, h / 2, h * 0.72);
   dark.addColorStop(0, 'rgba(5,4,6,0)');
   dark.addColorStop(1, 'rgba(5,4,6,.85)');
@@ -65,7 +80,7 @@ export function drawRoom(v, s, now, dt) {
   const { g, u } = v, b = s.below;
   if (v.room?.kind !== b.kind || v.room.cv.width !== v.canvas.width || v.room.cv.height !== v.canvas.height) v.room = { kind: b.kind, cv: paintRoom(v, b.kind) };
   g.drawImage(v.room.cv, 0, 0);
-  ({ ranks: drawRanks, worm: drawWorm, ossuary: drawOssuary, lock: drawLock })[b.kind](v, s, b, now, dt);
+  ({ ranks: drawRanks, worm: drawWorm, ossuary: drawOssuary, lock: drawLock, ferry: drawFerry })[b.kind](v, s, b, now, dt);
 }
 
 // Opens out from the keeper like an eye, both going down and coming up.
@@ -216,6 +231,37 @@ function drawBoon(v, d, now) {
   else if (d.kind === 'slow') { g.beginPath(); g.moveTo(-s * 0.3, -s * 0.5); g.lineTo(s * 0.3, -s * 0.5); g.lineTo(-s * 0.3, s * 0.5); g.lineTo(s * 0.3, s * 0.5); g.fill(); }
   else { g.fillStyle = '#2c2018'; g.fillRect(-s * 0.25, -s * 0.45, s * 0.5, s * 0.6); g.fillRect(-s * 0.45, s * 0.1, s * 0.9, s * 0.16); }
   g.restore();
+}
+
+// The ferry: ripples on the water, coffins afloat, hearses and wisps on the road, and the moorings.
+function drawFerry(v, s, b, now, dt) {
+  const { g, u } = v;
+  g.fillStyle = 'rgba(127,180,201,.13)';
+  for (let r = RIVER[0]; r <= RIVER[1]; r++) for (let i = 0; i < 5; i++) {
+    const x = ((i * 4.1 + r * 1.7 + now * (r % 2 ? 0.6 : -0.6)) % 18 + 18) % 18 - 1;
+    g.fillRect(v.px(x), v.px(r + 0.25), u * 0.9, u * 0.05);
+  }
+  for (const l of b.lanes) for (const k of l.items) {
+    const x = v.px(k.x), y = v.px(l.r);
+    if (l.kind === 'coffin') {
+      g.fillStyle = '#0a0705'; g.fillRect(x, y - 0.36 * u, k.len * u, 0.72 * u);
+      g.fillStyle = '#5a3f28'; g.fillRect(x + 0.06 * u, y - 0.3 * u, k.len * u - 0.12 * u, 0.6 * u);
+      g.fillStyle = '#6e4e33'; g.fillRect(x + 0.06 * u, y - 0.3 * u, k.len * u - 0.12 * u, 0.12 * u);
+      g.fillStyle = '#8d7450'; const c = x + k.len * u / 2; g.fillRect(c - 0.04 * u, y - 0.2 * u, 0.08 * u, 0.4 * u); g.fillRect(c - 0.16 * u, y - 0.1 * u, 0.32 * u, 0.08 * u);
+    } else if (l.kind === 'hearse') drawCoach(g, v.px(k.x + k.len / 2), y, u * 1.1, l.dir, now);
+    else drawGhost(g, 'wisp', v.px(k.x + 0.5), y, u * 1.15, now, { dir: l.dir > 0 ? 1 : 3, awake: true });
+  }
+  MOORINGS.forEach((m, i) => { // a lantern by each, lit once somebody is moored there
+    g.fillStyle = b.moored[i] ? FLAME : '#4a3a2a'; dot(g, v.px(m + 0.95), v.px(MOORED - 0.25), u * 0.12);
+    if (b.moored[i]) drawHat(g, s.who, v.px(m), v.px(MOORED + 0.25), u * 0.9);
+  });
+  if (b.over && !b.over.won) return;
+  if (b.dazed > 0 && Math.sin(now * 26) < -0.2) return;
+  const glow = g.createRadialGradient(v.px(b.x), v.px(b.y), 0, v.px(b.x), v.px(b.y), u * 1.1); // the keeper's lantern, so they stand out
+  glow.addColorStop(0, 'rgba(242,165,65,.32)'); glow.addColorStop(1, 'rgba(242,165,65,0)');
+  g.fillStyle = glow; dot(g, v.px(b.x), v.px(b.y), u * 1.1);
+  drawKeeper(g, v.px(b.x), v.px(b.y + 0.42), u * 1.45, now, { who: s.who, dir: 0 });
+  if (!b.hat) { g.fillStyle = '#4a3626'; dot(g, v.px(b.x), v.px(b.y + 0.42 - 0.38), u * 0.18, u * 0.13); }
 }
 
 function drawCoach(g, x, y, u, way, now) { // a hearse, with its lamp lit

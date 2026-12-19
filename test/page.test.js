@@ -91,10 +91,10 @@ const with_ = (keep) => ({ store: { 'gravesalt.2': JSON.stringify(keep) } });
 test('badges: older saves get what they already did, the first dawn stamps one on the dawn panel, and the title marks it new', async () => {
   const t = await new Tab(with_({ best: 5000, bestNight: 21 })).boot();
   t.run(0.3);
-  assert.match(t.ids.panel.textContent, /Badges 3\/17/); // first light, fifteen and twenty nights
+  assert.match(t.ids.panel.textContent, /Badges 3\/18/); // first light, fifteen and twenty nights
   t.click('Badges');
   t.run(0.8);
-  assert.match(t.panel, /^Badges 3\/17/);
+  assert.match(t.panel, /^Badges 3\/18/);
   const u = await start();
   pickClean(u);
   u.run(4);
@@ -102,7 +102,7 @@ test('badges: older saves get what they already did, the first dawn stamps one o
   assert.deepEqual([u.game.keep.badges, u.game.keep.unseen], [['dawn'], ['dawn']]);
   u.game.title();
   u.run(0.2);
-  assert.match(u.ids.panel.textContent, /Badges 1\/17 new/);
+  assert.match(u.ids.panel.textContent, /Badges 1\/18 new/);
   clean(t, u);
 });
 
@@ -465,24 +465,24 @@ test('the name of a charm glows when it helps you, and then stops', async () => 
 });
 
 test('a bot plays every room on the page, they say what to do, a closed tab keeps your place, and each keeps its best', async () => {
-  for (const kind of ['ranks', 'lock', 'worm', 'ossuary']) {
+  for (const kind of ['ranks', 'lock', 'worm', 'ossuary', 'ferry']) {
     const t = await start(), s = t.game.s, bot = new Bot('expert', 2);
     quiet(s);
     fallIn(s, kind, []);
     t.run(0.9);
-    assert.match(t.ids.whisper.textContent, { ranks: /Let none reach you/, lock: /change a bone/, worm: /Cut the worm to nothing/, ossuary: /Keep the skull up/ }[kind]);
+    assert.match(t.ids.whisper.textContent, { ranks: /Let none reach you/, lock: /change a bone/, worm: /Cut the worm to nothing/, ossuary: /Keep the skull up/, ferry: /Fill every mooring/ }[kind]);
     const open = waysOut(s)[0];
-    // The bot clears one wave, then gives up: still in the others, guessing blind at the lock.
+    // The bot clears one wave, then gives up: still in most, guessing blind at the lock, hopping straight on at the ferry.
     let cleared = false;
     const play = (u) => { let held = -1, space = false; u.run(150, (i) => {
       const y = u.game.s, b = y.below;
       cleared ||= b?.wave > 1;
-      const { dir, fire } = !b || b.over ? { dir: -1, fire: false } : b.wave > 1 ? { dir: -1, fire: b.kind === 'lock' && i % 20 < 10 } : bot.look(y);
+      const { dir, fire } = !b || b.over ? { dir: -1, fire: false } : b.wave > 1 ? { dir: b.kind === 'ferry' && i % 20 < 10 ? 0 : -1, fire: b.kind === 'lock' && i % 20 < 10 } : bot.look(y);
       if (dir !== held) { if (held >= 0) u.up(ARROWS[held]); if (dir >= 0) u.down(ARROWS[dir]); held = dir; }
       if (fire !== space) { if (fire) u.down('Space'); else u.up('Space'); space = fire; }
     }); };
     t.down('ArrowLeft'); t.run(0.1); t.up('ArrowLeft');
-    assert.match(t.ids.quota.textContent, { ranks: /^32 standing$/, lock: /^5 tries left$/, worm: /^\d+ left of it$/, ossuary: /^24 bones left$/ }[kind]);
+    assert.match(t.ids.quota.textContent, { ranks: /^32 standing$/, lock: /^5 tries left$/, worm: /^\d+ left of it$/, ossuary: /^24 bones left$/, ferry: /^3 moorings left$/ }[kind]);
     t.fire('pagehide');
     const again = await new Tab({ store: t.store }).boot();
     again.run(0.3);

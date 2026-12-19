@@ -10,6 +10,7 @@ export const ROOMS = {
   lock:  { name: 'The Bone Lock', rule: 'Up and down change a bone. Fire moves on.' },
   worm:  { name: 'The Worm', rule: 'Fire upward. Cut the worm to nothing.' },
   ossuary: { name: 'The Ossuary', rule: 'Keep the skull up. Break every bone.' },
+  ferry: { name: 'The Ferry', rule: 'Hop the road, ride the coffins. Fill every mooring.' },
 };
 export const FLOOR = 15.8;       // where the keeper stands in the ranks
 export const BONES = 6, SLOTS = 4, TRIES = 5;
@@ -26,7 +27,7 @@ export const pitTonight = (s) => s.night > 1 && !bossFor(s.night) && (rand(s) < 
 // ends somewhere else. 0 for none.
 export const gateTonight = (s) => (s.night > 1 && !bossFor(s.night) && rand(s) < 0.35 ? 1 + randInt(s, 3) : 0);
 const ROOM_KINDS = Object.keys(ROOMS);
-const MAKE = { ranks: newRanks, worm: newWorm, ossuary: newOssuary, lock: newLock }; // each room's next wave
+const MAKE = { ranks: newRanks, worm: newWorm, ossuary: newOssuary, lock: newLock, ferry: newFerry }; // each room's next wave
 
 export function tendPit(s, ev) {
   if (s.crossed) {
@@ -90,7 +91,7 @@ export function below(s, input, ev) {
     b.wait = false;
     ev.push({ type: 'go' });
   }
-  if (b.kind === 'lock') lock(s, b, press, ev); else ({ ranks, worm, ossuary })[b.kind](s, b, input, ev);
+  if (b.kind === 'lock' || b.kind === 'ferry') ({ lock, ferry })[b.kind](s, b, press, ev); else ({ ranks, worm, ossuary })[b.kind](s, b, input, ev);
 }
 
 // Turns held keys into presses: one at once, then repeats.
@@ -393,6 +394,74 @@ function worm(s, b, input, ev) {
     b.hat = false;
     b.dazed = 1.5;
   }
+}
+
+// ---------------------------------------------------------------- the ferry
+
+// Hop, a square at a time, from the near bank over a road where hearses and wisps go by, rest on the
+// middle bank, then ride drifting coffins over the black river to one of four moorings. Fill all four.
+// Struck on the road, or in the water, the first time costs your hat; the second, it is over.
+export const BANK = 15, MIDDLE = 8, MOORED = 1, RIVER = [2, 7], ROAD = [9, 14], VERGES = [10, 13]; // verges: quiet strips in the road
+export const MOORINGS = [3, 8, 13], MOOR_REACH = 1.4; // a mooring takes you if you land this near it
+const SPAN = 22, LEFT_END = -3; // things in a lane go round a loop a little wider than the room
+
+function newFerry(s, b) {
+  const hard = hardOf(s, b), lanes = [], w = b.wave - 1, quick = 1 + 0.15 * w; // each wave everything moves quicker
+  for (let r = RIVER[0]; r <= RIVER[1]; r++) { // coffins, long and short, fewer as it gets harder
+    const len = 2 + ((r * 5) % 3), gap = 1.5 + ((r * 3) % 3) * 0.5 + Math.min(1.2, 0.08 * hard) + Math.min(1.5, 0.3 * w), items = [];
+    for (let x = LEFT_END + rand(s) * 2; x < LEFT_END + SPAN - len; x += len + gap) items.push({ x, len });
+    lanes.push({ r, dir: r % 2 ? 1 : -1, v: (0.8 + 0.25 * ((r * 7) % 4)) * (1 + 0.04 * hard) * quick, kind: 'coffin', items });
+  }
+  for (let r = ROAD[0]; r <= ROAD[1]; r++) { // hearses, and wisps quicker and alone
+    if (VERGES.includes(r)) continue;
+    const wisp = r === 11, len = wisp ? 1 : 2, gap = (wisp ? 5.5 : 4.4) + ((r * 2) % 3) * 0.8 - Math.min(1.5, 0.1 * hard) - Math.min(1.6, 0.3 * w), items = [];
+    for (let x = LEFT_END + rand(s) * 3; x < LEFT_END + SPAN - len; x += len + gap) items.push({ x, len });
+    lanes.push({ r, dir: r % 2 ? -1 : 1, v: (wisp ? 2.8 : 1.2 + 0.3 * ((r * 5) % 3)) * (1 + 0.04 * hard) * quick, kind: wisp ? 'wisp' : 'hearse', items });
+  }
+  return { x: 8.5, y: BANK, hard, lanes, moored: MOORINGS.map(() => false), far: BANK, dazed: 0 };
+}
+
+const laneAt = (b, r) => b.lanes.find((l) => l.r === r);
+// What in a lane is under the keeper at x, if anything.
+export const under = (lane, x, pad = 0) => lane.items.find((k) => x > k.x - pad && x < k.x + k.len + pad);
+
+function ferry(s, b, press, ev) {
+  for (const l of b.lanes) for (const k of l.items) { // everything goes round its lane
+    k.x += l.dir * l.v * DT;
+    if (k.x > LEFT_END + SPAN) k.x -= SPAN; else if (k.x < LEFT_END) k.x += SPAN;
+  }
+  if ((b.dazed -= DT) > 0) return;
+  if (press.dir >= 0) {
+    const [dx, dy] = [[0, -1], [1, 0], [0, 1], [-1, 0]][press.dir];
+    const y = Math.min(BANK, Math.max(MOORED, b.y + dy)), x = Math.min(15.5, Math.max(0.5, Math.round(b.x + dx - 0.5) + 0.5));
+    if (y !== b.y || x !== b.x) {
+      b.x = dy ? ((y >= RIVER[0] && y <= RIVER[1]) || y === MOORED ? b.x : Math.round(b.x - 0.5) + 0.5) : x; // on a coffin, or off one into a mooring, you land where you are
+      b.y = y;
+      ev.push({ type: 'hop', x: b.x, y: b.y });
+      if (b.y < b.far) { b.far = b.y; gain(s, 10 * s.night, b, ev, 'hop'); }
+    }
+  }
+  const lane = laneAt(b, b.y);
+  if (b.y === MOORED) {
+    const i = MOORINGS.findIndex((m, j) => !b.moored[j] && Math.abs(m - b.x) < MOOR_REACH);
+    if (i < 0) { struck(s, b, ev); return; } // the bank wall, or a mooring already taken
+    b.moored[i] = true;
+    gain(s, 100 * s.night, { x: MOORINGS[i], y: MOORED }, ev, 'moor');
+    ev.push({ type: 'moor', x: MOORINGS[i], y: MOORED });
+    Object.assign(b, { x: 8.5, y: BANK, far: BANK });
+    if (b.moored.every(Boolean)) cleared(b, ev);
+  } else if (lane?.kind === 'coffin') {
+    if (!under(lane, b.x)) { struck(s, b, ev, true); return; }
+    b.x += lane.dir * lane.v * DT; // carried along
+    if (b.x < 0.1 || b.x > 15.9) struck(s, b, ev, true);
+  } else if (lane && under(lane, b.x, 0.3)) struck(s, b, ev);
+}
+
+function struck(s, b, ev, wet = false) {
+  ev.push({ type: 'struck', x: b.x, y: b.y, out: !b.hat, wet });
+  if (!b.hat) { finish(b, ev); return; }
+  b.hat = false;
+  Object.assign(b, { x: 8.5, y: BANK, far: BANK, dazed: 0.8 });
 }
 
 // ---------------------------------------------------------------- the bone lock

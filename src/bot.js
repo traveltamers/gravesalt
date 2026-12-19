@@ -1,7 +1,7 @@
 // Players for measuring balance, and for the title screen. They react late and aim badly on purpose.
 import { NEXT, N, DX, DY, xOf, yOf, flood } from './maze.js';
 import { at, tick, takeCharm, waysOut, needsRoom, isOpen, MAX_LIVES } from './engine.js';
-import { FLOOR, SLOTS, BONES, EDGE, LOW, LID, SKULL, mark, piece } from './below.js';
+import { FLOOR, SLOTS, BONES, EDGE, LOW, LID, SKULL, MOORED, MOORINGS, MOOR_REACH, RIVER, MIDDLE, mark, piece } from './below.js';
 import { rand } from './rng.js';
 import { GHOSTS } from './ghosts.js';
 const harms = (g) => !GHOSTS[g.type].harmless;
@@ -77,7 +77,7 @@ export class Bot {
 
   look(s) {
     if (s.phase === 'ready') return { dir: s.clock > 0 ? -1 : waysOut(s)[0], fire: false };
-    if (s.below) return { ranks: () => this.shootRanks(s.below), worm: () => this.cutWorm(s.below), ossuary: () => this.catchSkull(s.below), lock: () => this.pickLock(s.below) }[s.below.kind]();
+    if (s.below) return { ranks: () => this.shootRanks(s.below), worm: () => this.cutWorm(s.below), ossuary: () => this.catchSkull(s.below), lock: () => this.pickLock(s.below), ferry: () => this.crossFerry(s.below) }[s.below.kind]();
     this.wait -= 1 / 60;
     if (this.wait > 0 || s.phase !== 'play') return this.input;
     const { k, dice } = this;
@@ -147,6 +147,39 @@ export class Bot {
     }
     if (rand(this.dice) < this.k.slip) dir = Math.floor(rand(this.dice) * 4);
     return (this.input = { dir, fire: b.wait ? b.was !== null && !b.held : true });
+  }
+
+  // Hop up when the square ahead stays clear a moment; side-step or back off when where you stand will not.
+  crossFerry(b) {
+    if (this.input.dir >= 0) return (this.input = { dir: -1, fire: false }); // let go, so the next press counts
+    if ((this.wait -= 1 / 60) > 0) return this.input;
+    this.wait = this.k.react * 0.45;
+    const river = (y) => y >= RIVER[0] && y <= RIVER[1];
+    const at = (lane, t) => lane.items.map((k) => ({ x: k.x + lane.dir * lane.v * t, len: k.len }));
+    const ok = (x, y, long) => {
+      const lane = b.lanes.find((l) => l.r === y);
+      if (!lane) return true;
+      if (river(y)) { const k = at(lane, 0).find((q) => x > q.x + 0.25 && x < q.x + q.len - 0.25), off = x + lane.dir * lane.v * (long + 0.8); return Boolean(k) && off > 0.4 && off < 15.6; }
+      for (let t = 0; t <= long; t += 0.05) if (at(lane, t).some((q) => x > q.x - 0.5 && x < q.x + q.len + 0.5)) return false;
+      return true;
+    };
+    const look = 0.12 + this.k.react * 1.6, open = MOORINGS.filter((m, i) => !b.moored[i]).sort((p, q) => Math.abs(p - b.x) - Math.abs(q - b.x))[0];
+    let dir = -1;
+    const toward = (y) => { const l = b.lanes.find((q) => q.r === y); return Math.abs(open - b.x) < 2 || (l && l.dir === Math.sign(open - b.x)); };
+    if (b.y === MIDDLE && Math.abs(open - b.x) > 1) dir = open > b.x ? 1 : 3; // line up on the safe bank first
+    else if (river(b.y - 1) && b.y - 1 !== MOORED) { // onto a lane only if it carries you toward a free mooring
+      if (ok(b.x, b.y - 1, look) && toward(b.y - 1)) dir = 0;
+      else if (river(b.y) && !toward(b.y) && ok(b.x + Math.sign(open - b.x), b.y, look)) dir = open > b.x ? 1 : 3;
+    } else if (b.y - 1 === MOORED) {
+      if (Math.abs(open - b.x) < MOOR_REACH - 0.35) dir = 0;
+      else if (!river(b.y)) dir = open > b.x ? 1 : 3;
+      else if (ok(b.x + Math.sign(open - b.x), b.y, look)) dir = open > b.x ? 1 : 3;
+    } else if (ok(b.x, b.y - 1, look)) dir = 0;
+    if (dir < 0 && !ok(b.x, b.y, look)) dir = [1, 3, 2].find((d) => ok(b.x + (d === 1 ? 1 : d === 3 ? -1 : 0), b.y + (d === 2 ? 1 : 0), look)) ?? -1;
+    if (b.y !== this.row) { this.row = b.y; this.since = 0; }
+    if ((this.since = (this.since || 0) + this.k.react * 0.45) > 9) { dir = 2; this.since = 0; } // stuck too long: step back and try again
+    if (rand(this.dice) < this.k.slip * 0.5) dir = Math.floor(rand(this.dice) * 4);
+    return (this.input = { dir, fire: false });
   }
 
   // The first answer that fits every mark so far, put in one press at a time.

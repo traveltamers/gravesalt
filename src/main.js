@@ -297,7 +297,7 @@ function hud() {
     if (!party && !room && s.moon) n.append(el('small', { className: `moon ${s.moon}` }, MOONS[s.moon].name));
   });
   if (room) {
-    const tries = room.most - room.tries?.length, left = room.foes ? `${room.foes.length} standing` : room.worms ? `${wormLeft(room)} left of it` : room.bricks ? `${room.bricks.length} bones left` : `${tries} ${tries === 1 ? 'try' : 'tries'} left`;
+    const tries = room.most - room.tries?.length, left = room.foes ? `${room.foes.length} standing` : room.worms ? `${wormLeft(room)} left of it` : room.bricks ? `${room.bricks.length} bones left` : room.moored ? `${room.moored.filter((m) => !m).length} moorings left` : `${tries} ${tries === 1 ? 'try' : 'tries'} left`;
     put('quota', left, (n) => { n.textContent = left; });
   } else if (party) put('quota', `feast ${Math.ceil(party.t)}`, (n) => { n.textContent = `${Math.max(0, Math.ceil(party.t))} seconds`; });
   else put('quota', boss ? GHOSTS[boss.type].name : s.left, (n) => { n.textContent = boss ? GHOSTS[boss.type].name : `${s.left} salt`; });

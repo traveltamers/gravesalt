@@ -543,6 +543,8 @@ const REACT = {
   pitShut(e) { this.burst(xOf(e.c), yOf(e.c), 10, '#8a6a48', 2); },
   fall(e, s) { const [x, y] = at(s.player); this.hole = { x, y }; this.jolt(0.3); },
   land(e) { this.parts = []; this.floats = []; this.rings = []; this.bolts = []; this.iris = { t: this.now, x: 8, y: e.kind === 'lock' ? 8 : 15 }; },
+  hop(e) { this.burst(e.x, e.y + 0.3, 4, '#8d7450', 2, 0.4); },
+  moor(e) { this.ring(e.x, e.y, 3, '#f2a541'); this.burst(e.x, e.y, 40, '#f2a541', 7, 1.1); },
   climb(e, s) { const [x, y] = at(s.player); this.parts = []; this.floats = []; this.rings = []; this.iris = { t: this.now, x, y }; },
   sling(e) { this.burst(e.x, e.y, 4, '#ffd98a', 3, 0.7); },
   knock(e) { const c = e.what === 'coach' ? '#b493ff' : HUE[e.what] || '#cfa9a0'; this.burst(e.x, e.y, e.what === 'coach' ? 50 : 16, c, 6); this.say(String(e.points), e.x, e.y, 0.6, c); if (e.what === 'coach') { this.ring(e.x, e.y, 4, c); this.jolt(0.3); } },
