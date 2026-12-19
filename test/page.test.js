@@ -561,3 +561,15 @@ test('a dawn deeper than ever before, past night X, is stamped loud; one not dee
     clean(t);
   }
 });
+
+test('a dare won is stamped on the dawn that pays it', async () => {
+  const t = await start(), s = t.game.s;
+  s.omen = { id: 'thin', prize: 'life' };
+  const hp = s.hp;
+  pickClean(t);
+  t.run(3);
+  assert.match(t.panel, /^Dawn/);
+  assert.match(t.ids.panel.textContent, /Dare won!\s*A life/);
+  assert.equal(s.hp, hp + 1);
+  clean(t);
+});

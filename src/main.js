@@ -107,7 +107,7 @@ function answer(ev, now) {
     if (e.type === 'feastOver') view.banner = { title: `${e.n} laid to rest`, sub: e.won ? 'And a life for you' : `${s.feast.goal - e.n} short of a life` };
     if (e.type === 'last') tell('last', 'Last grain. Take it and the yard goes up.');
     if (e.type === 'dareLost') note('Caught. Dare lost.');
-    if (e.type === 'dawn' && e.dare) note(e.dare === 'life' ? 'Dare won: a life.' : 'Dare won: pick twice.');
+    if (e.type === 'dawn' && e.dare) earned({ kind: 'charm', id: e.dare === 'life' ? 'wax' : 'dare', kicker: 'Dare won!', title: e.dare === 'life' ? 'A life' : 'Pick twice', color: '#f2a541' });
     if (e.type === 'dawn') {
       view.banner = { title: 'Dawn', sub: `+${fmt(e.bonus)}` };
       standing = pace(e.night);
@@ -553,7 +553,7 @@ function offer() {
     const show = () => { dare.setAttribute('aria-pressed', String(Boolean(s.dare.on))); says.textContent = s.dare.on ? `Dared: ${lower(DARES[id].name)}` : `Dare: ${lower(DARES[id].name)}`; };
     const flip = () => { s.dare.on = !s.dare.on; show(); keepRun(); };
     const key = s.offer.length + 1; // after the cards, so no card's number ever moves
-    dare = el('button', { type: 'button', className: 'dare', onclick: flip }, el('kbd', {}, key), says, el('span', {}, `${DARES[id].text} Uncaught: ${PRIZES[prize]}.`));
+    dare = el('button', { type: 'button', className: 'dare', onclick: flip }, el('kbd', {}, key), says, el('span', {}, `${DARES[id].text} Not caught tonight: ${PRIZES[prize]}.`), charmPic(prize === 'life' ? 'wax' : 'dare', null, 44));
     show();
     keys[`Digit${key}`] = flip;
   }

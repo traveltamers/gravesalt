@@ -121,12 +121,14 @@ button:focus-visible { text-decoration: underline; text-underline-offset: 5px; }
 .charms.letgo span, .charms.letgo em { font-size: 15px; }
 @media (max-width: 600px) { .charms.letgo { grid-template-columns: 1fr; } .charms.letgo span { display: none; } }
 .charms button:hover, .charms button:focus-visible { border-color: var(--flame); text-decoration: none; }
-.dare { display: grid; grid-template-columns: 34px 1fr; column-gap: 12px; text-align: left; width: min(420px, 86vw); padding: 10px 14px; background: #1d1a13; border: 1px dashed #a87434; border-radius: 3px; }
+.dare { display: grid; grid-template-columns: 34px 1fr 46px; column-gap: 12px; animation: dare 1.6s ease-in-out infinite; text-align: left; width: min(420px, 86vw); padding: 10px 14px; background: #1d1a13; border: 1px dashed #a87434; border-radius: 3px; }
 .dare kbd { grid-row: span 2; align-self: center; font: 28px/1 "Fell SC"; color: var(--flame); text-align: center; }
 .dare strong { font: 400 20px/1.1 "Fell SC"; color: var(--flame); }
 .dare span { color: var(--dim); font-size: 16px; }
 .dare:hover, .dare:focus-visible { border-color: var(--flame); text-decoration: none; }
-.dare[aria-pressed=true] { border: 1px solid var(--flame); background: #2b2416; }
+.dare canvas { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
+.dare[aria-pressed=true] { border: 1px solid var(--flame); background: #2b2416; animation: none; box-shadow: 0 0 12px #f2a54166; }
+@keyframes dare { 50% { border-color: var(--flame); box-shadow: 0 0 10px #f2a54155; } }
 .spirits { display: grid; gap: 12px; text-align: left; width: min(440px, 86vw); }
 .spirits li { list-style: none; display: grid; grid-template-columns: 48px 1fr; gap: 14px; align-items: center; line-height: 1.2; }
 .spirits ul { padding: 0; }
