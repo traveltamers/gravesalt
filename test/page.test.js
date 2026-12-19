@@ -92,10 +92,10 @@ const with_ = (keep) => ({ store: { 'gravesalt.2': JSON.stringify(keep) } });
 test('badges: older saves get what they already did, the first dawn stamps one on the dawn panel, and the title marks it new', async () => {
   const t = await new Tab(with_({ best: 5000, bestNight: 21 })).boot();
   t.run(0.3);
-  assert.match(t.ids.panel.textContent, /Badges 3\/19/); // first light, fifteen and twenty nights
+  assert.match(t.ids.panel.textContent, /Badges 3\/22/); // first light, fifteen and twenty nights
   t.click('Badges');
   t.run(0.8);
-  assert.match(t.panel, /^Badges 3\/19/);
+  assert.match(t.panel, /^Badges 3\/22/);
   const u = await start();
   pickClean(u);
   u.run(4);
@@ -103,7 +103,7 @@ test('badges: older saves get what they already did, the first dawn stamps one o
   assert.deepEqual([u.game.keep.badges, u.game.keep.unseen, u.game.keep.hat], [['dawn'], ['dawn'], 'pilgrim']);
   u.game.title();
   u.run(0.2);
-  assert.match(u.ids.panel.textContent, /Badges 1\/19 new/);
+  assert.match(u.ids.panel.textContent, /Badges 1\/22 new/);
   clean(t, u);
 });
 

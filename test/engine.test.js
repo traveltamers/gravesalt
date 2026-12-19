@@ -1362,3 +1362,11 @@ test('every dawn offers a life and a purse, and neither is worn or makes room', 
   assert.equal(full.score - score, worth(full, 4000));
   assert.ok(!CHARMS.wax); // a life is never a charm
 });
+
+test('the Banshee and the deep nights have badges, and each new deep badge brings a hat', async () => {
+  const { hatFor } = await import('../src/hats.js');
+  const keep = { badges: [], deepest: 51, waves: {}, relics: {} };
+  const won = award([{ type: 'bossDown', ghost: 'banshee' }], null, keep);
+  assert.ok(['banshee', 'n20', 'n25', 'n40', 'n50'].every((id) => won.includes(id)));
+  assert.deepEqual(['banshee', 'n20', 'n25', 'n50'].map(hatFor), ['veil', 'bicorne', 'wreath', 'halo']);
+});

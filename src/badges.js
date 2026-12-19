@@ -26,7 +26,10 @@ export const BADGES = {
   holes:   { name: 'Down Every Hole',   text: 'Win in every room below',                  tier: 2, done: ({ keep }) => Object.keys(ROOMS).every((k) => keep.waves[k] >= 1) },
   n20:     { name: 'Twenty Nights',     text: 'See the dawn after night XX',                  tier: 2, done: deep(20) },
   n25:     { name: 'Twenty-five Nights', text: 'See the dawn after night XXV',                tier: 2, done: deep(25) },
+  banshee: { name: 'Hush',              text: 'Lay the Banshee to rest',                      tier: 2, done: ({ ev }) => any(ev, 'bossDown', (e) => e.ghost === 'banshee') },
   n30:     { name: 'Thirty Nights',     text: 'See the dawn after night XXX',                 tier: 2, done: deep(30) },
+  n40:     { name: 'Forty Nights',      text: 'See the dawn after night XL',                  tier: 2, done: deep(40) },
+  n50:     { name: 'Fifty Nights',      text: 'See the dawn after night L',                   tier: 2, done: deep(50) },
   full:    { name: 'Full Reliquary',    text: 'Own every relic',                              tier: 2, done: ({ keep }) => Object.keys(RELICS).every((id) => keep.relics[id]) },
 };
 
@@ -34,7 +37,7 @@ export const BADGES = {
 export function closest(keep, s) {
   const lacks = (id) => !keep.badges.includes(id);
   for (const k of Object.keys(ROOMS)) if (lacks(k) && keep.waves[k] === 1) return { id: k, text: `One more wave cleared in ${ROOMS[k].name} for ${BADGES[k].name}` };
-  for (const [id, n] of [['n15', 15], ['n20', 20], ['n25', 25], ['n30', 30]]) {
+  for (const [id, n] of [['n15', 15], ['n20', 20], ['n25', 25], ['n30', 30], ['n40', 40], ['n50', 50]]) {
     const left = n - keep.deepest;
     if (lacks(id) && left > 0 && left <= 4) return { id, text: `${left} more night${left > 1 ? 's' : ''} for ${BADGES[id].name}` };
   }
