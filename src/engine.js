@@ -107,7 +107,80 @@ function startNight(s) {
   s.pitDue = pitTonight(s);
   s.gateDue = gateTonight(s);
   s.crossed = false;
+  s.daw = null;
+  s.dawAt = jackdawAt(s);
   ready(s);
+}
+
+// ---------------------------------------------------------------- the jackdaw
+
+// From night six on, some nights a jackdaw comes for the newest charm you wear. Shoot it and it
+// drops what it took; let it leave the yard and the charm goes with it. Rolled apart from the
+// night's own dice, like the moon.
+export const DAW_FROM = 6, DAW_HUNT = 14;
+function jackdawAt(s) {
+  if (s.night < DAW_FROM || bossFor(s.night)) return 0;
+  const roll = hashSeed(`${s.seed} jackdaw ${s.night}`) >>> 0;
+  if ((roll % 1000) / 1000 >= Math.min(0.75, 0.45 + 0.03 * (s.night - DAW_FROM))) return 0;
+  return 18 + (Math.floor(roll / 1000) % 25);
+}
+export const newestCharm = (s) => Object.keys(s.charms).filter((id) => s.charms[id] > 0).at(-1) || null;
+
+function tendJackdaw(s, ev) {
+  if (!s.daw) {
+    if (!s.dawAt || s.time < s.dawAt || !newestCharm(s) || s.left < 4) return;
+    s.dawAt = 0;
+    const [x, y] = farEdge(s);
+    s.daw = { x, y, vx: 0, vy: 0, t: 0, holds: null, flap: 0 };
+    ev.push({ type: 'jackdaw', x, y });
+    return;
+  }
+  const d = s.daw, [px, py] = at(s.player);
+  d.t += DT;
+  const leaving = d.holds || d.t > DAW_HUNT, fleeing = s.fear > 0;
+  let ax, ay, v;
+  if (leaving) { // straight for the nearest side of the yard
+    const sides = [[-2, d.y, d.x], [W + 1, d.y, W - d.x], [d.x, -2, d.y]];
+    const [tx, ty] = sides.sort((a, b) => a[2] - b[2])[0];
+    [ax, ay, v] = [tx - d.x, ty - d.y, 2.7];
+  } else {
+    const dx = ((px - d.x + W * 1.5) % W) - W / 2; // the short way round
+    [ax, ay, v] = fleeing ? [-dx, d.y - py, 3.2] : [dx, py - d.y, Math.min(4.4, 3.4 + 0.05 * s.night)];
+  }
+  const want = Math.atan2(ay, ax), have = d.vx || d.vy ? Math.atan2(d.vy, d.vx) : want;
+  const turn = Math.atan2(Math.sin(want - have), Math.cos(want - have)), most = (leaving ? 6 : 2.4) * DT;
+  const a = have + Math.max(-most, Math.min(most, turn));
+  d.vx = Math.cos(a) * v; d.vy = Math.sin(a) * v;
+  d.x += d.vx * DT; d.y += d.vy * DT;
+  if (!leaving) d.x = (d.x + W) % W;
+  if (d.x < -1.5 || d.x > W + 0.5 || d.y < -1.5 || d.y > H + 0.5) {
+    if (d.holds) ev.push({ type: 'dawGone', id: d.holds });
+    s.daw = null;
+    return;
+  }
+  for (const b of s.shots) {
+    if (b.t <= 0 || !near(b.x, b.y, d.x, d.y, 0.6)) continue;
+    if (!count(s, 'pierce') && s.who !== 'seamstress') b.t = 0;
+    return downDaw(s, ev);
+  }
+  if (!d.holds && !leaving && near(px, py, d.x, d.y, 0.6)) {
+    if (fleeing) return downDaw(s, ev);
+    if (s.player.safe > 0) return;
+    const id = newestCharm(s);
+    if (!id) return;
+    if (!(s.charms[id] -= 1)) delete s.charms[id];
+    d.holds = id;
+    ev.push({ type: 'stolen', id, x: d.x, y: d.y });
+  }
+}
+
+function downDaw(s, ev) {
+  const d = s.daw, points = worth(s, (d.holds ? 500 : 250) * s.night);
+  if (d.holds) s.charms[d.holds] = count(s, d.holds) + 1;
+  s.score += points;
+  spill(s, d.x, d.y, d.holds ? 6 : 3);
+  ev.push({ type: d.holds ? 'recovered' : 'dawDown', id: d.holds, x: d.x, y: d.y, points });
+  s.daw = null;
 }
 
 // Tonight's moon, if any: never on the first night, a boss night or a foggy one. Rolled apart from
@@ -896,6 +969,7 @@ export function tick(s, input) {
   if (s.phase !== 'play') return ev;
   gatherSouls(s, ev);
   tendRelic(s, ev);
+  tendJackdaw(s, ev);
   tendPit(s, ev);
   tendGraves(s, ev);
   regrow(s);
@@ -917,6 +991,7 @@ export function tick(s, input) {
 function bang(s, ev) {
   for (const g of [...s.hunters, ...s.dreads]) g.hat = null;
   ev.push({ type: 'bang', c: s.last >= 0 ? s.last : s.player.c });
+  if (s.daw) downDaw(s, ev); // the last grain brings the jackdaw down too, and what it holds
   burstAll(s, ev);
 }
 

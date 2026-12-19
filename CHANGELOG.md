@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The jackdaw: from night VI it sometimes flies in and steals your newest charm. Shoot it to win the charm back; let it leave the yard and the charm is gone. A badge for catching one
 - A fifth room below, the Ferry: hop over a road of hearses and wisps, ride coffins across the black river, and fill three moorings; with its own badge, Ferryman
 - Moons: from night two, some nights rise under a Blood, Harvest, Ghost or Black Moon that tints the yard and changes the rules for that night
 - Deeper in a room, bigger prizes: the first wave cleared wins the prize, the third a life, the fifth the prize again; the banner between waves says what the next one pays

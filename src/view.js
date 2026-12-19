@@ -4,6 +4,8 @@ import { at, waysOut, lanterns, unarmed, SALTS } from './engine.js';
 import { drawGhost, drawDread, drawKeeper, drawHat, HUE } from './sprites.js';
 import { Light } from './light.js';
 import { drawRelic } from './relicart.js';
+import { drawCharm } from './charmart.js';
+import { CHARMS } from './charms.js';
 import { drawRoom, drawIris, drawPit, drawFalling } from './belowview.js';
 import { BOONS } from './below.js';
 
@@ -133,6 +135,7 @@ export class View {
     if (s.boss) this.drawBoss(s, now);
     this.drawSouls(s, now);
     this.drawLight(s, now);
+    if (s.daw) this.drawDaw(s.daw, now); // over the dark: it must always be seen
     this.drawParts(now, dt);
     this.drawFloats(now);
     if (s.phase === 'ready') this.drawWaysOut(s, now);
@@ -321,6 +324,28 @@ export class View {
       this.glow(sx, this.px(y), u * 0.95, 'rgba(255,236,170,.38)');
       drawRelic(g, s.relic.id, sx, this.px(y - hop), u * 0.95);
     });
+  }
+
+  // A jackdaw: black, with a grey nape and a pale eye, and whatever it took held in its beak.
+  drawDaw(d, now) {
+    const { g, u } = this, x = this.px(d.x), y = this.px(d.y), way = d.vx < 0 ? -1 : 1, beat = Math.sin(now * (d.holds ? 13 : 18));
+    if (d.holds) this.glow(x, y, u * 1.6, 'rgba(242,165,65,.45)');
+    g.save();
+    g.translate(x, y);
+    g.scale(u * way * 1.5, u * 1.5);
+    g.fillStyle = '#0c0b10';
+    for (const side of [-1, 1]) { // the wings, beating
+      g.beginPath(); g.moveTo(-0.1, -0.05); g.quadraticCurveTo(-0.1 + 0.15 * side, -0.55 * beat - 0.1, -0.45, -0.6 * beat * side ** 2 - 0.05); g.lineTo(0.15, 0.02); g.fill();
+    }
+    g.beginPath(); g.ellipse(0, 0.05, 0.36, 0.2, -0.1, 0, 6.2832); g.fill(); // body
+    g.beginPath(); g.moveTo(-0.3, 0.05); g.lineTo(-0.62, -0.04); g.lineTo(-0.6, 0.16); g.fill(); // tail
+    g.fillStyle = '#56535e'; g.beginPath(); g.arc(0.3, -0.1, 0.17, 0, 6.2832); g.fill(); // grey nape
+    g.fillStyle = '#0c0b10'; g.beginPath(); g.arc(0.38, -0.12, 0.13, 0, 6.2832); g.fill();
+    g.fillStyle = '#e8ecf2'; g.beginPath(); g.arc(0.42, -0.15, 0.045, 0, 6.2832); g.fill(); // the pale eye
+    g.fillStyle = '#1d1a22'; g.beginPath(); g.moveTo(0.48, -0.14); g.lineTo(0.68, -0.08); g.lineTo(0.48, -0.04); g.fill();
+    g.restore();
+    if (d.holds && CHARMS[d.holds]) drawCharm(g, d.holds, x + way * u * 1.05, y + u * 0.15, u * 1.1);
+    if (!d.holds && d.t < 1.2) this.ring(d.x, d.y, 0.8 + d.t, '#c9d3df'); // where it came in
   }
 
   // Lit while they cannot hurt you; for the last two seconds their true colours gutter through.
@@ -605,6 +630,10 @@ const REACT = {
   bang(e) { const x = xOf(e.c), y = yOf(e.c); this.flash(x, y, 24, 1.6); for (const r of [3, 7, 12]) this.ring(x, y, r, '#fff3cf'); this.burst(x, y, 140, '#fff3cf', 14, 1.6); this.jolt(0.8); },
   relicOut(e) { this.ring(xOf(e.c), yOf(e.c), 2, '#ffe9a8'); },
   relicGone(e) { this.burst(e.x, e.y, 10, '#8a8468', 2); },
+  jackdaw(e) { this.say('a jackdaw!', Math.min(14, Math.max(2, e.x)), Math.min(17, Math.max(1, e.y)), 0.75, '#c9d3df'); },
+  stolen(e) { this.jolt(0.4); this.burst(e.x, e.y, 26, '#f2a541', 5); this.say(`it took ${CHARMS[e.id]?.name || 'a charm'}! shoot it`, e.x, e.y - 0.9, 0.8, '#f2a541'); },
+  recovered(e) { this.flash(e.x, e.y, 9, 0.8); this.ring(e.x, e.y, 3, '#f2a541'); this.burst(e.x, e.y, 60, '#f2a541', 8, 1.2); this.say(`${CHARMS[e.id]?.name || 'charm'} back! ${e.points.toLocaleString('en')}`, e.x, e.y - 0.9, 0.8, '#f2a541'); },
+  dawDown(e) { this.burst(e.x, e.y, 30, '#3a3744', 5); this.say(e.points.toLocaleString('en'), e.x, e.y, 0.7, '#fff3d0'); },
   stir(e) { this.burst(xOf(e.c), yOf(e.c), 8, '#5b6b54', 1.6); },
   rise(e) {
     this.burst(xOf(e.c), yOf(e.c), 16, HUE[e.ghost], 3);

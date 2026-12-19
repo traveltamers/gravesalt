@@ -93,6 +93,10 @@ function answer(ev, now) {
     if (e.type === 'packing') tell('packing', 'Pouch full. Spare salt packs a great shot.');
     if (e.type === 'great') tell(s.who === 'keeper' ? 'great' : `great ${s.who}`, `Great shot ready: it ${KEEPERS[s.who].great}.`);
     if (e.type === 'relicOut') note(`${RELICS[e.id].name}! Catch it.`);
+    if (e.type === 'jackdaw') tell('jackdaw', 'A jackdaw! It steals your newest charm. Shoot it.');
+    if (e.type === 'stolen') note(`${CHARMS[e.id].name} stolen! Shoot the jackdaw.`);
+    if (e.type === 'recovered') note(`${CHARMS[e.id].name} back.`);
+    if (e.type === 'dawGone') note(`The jackdaw got away with ${CHARMS[e.id].name}.`);
     if (e.type === 'relic') gain(e.id, e.wakes);
     if (e.type === 'feast') announce();
     if (e.type === 'feastWon') note('A life for you.');

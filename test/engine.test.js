@@ -1221,3 +1221,50 @@ test('the ferry: a hop a square at a time, the road and the river take your hat,
   assert.equal(has(tick(t, { dir: UP, fire: false }), 'struck').length, 1); // the wall between moorings
   assert.equal(s.hp, hp);
 });
+
+test('the jackdaw takes the newest charm, gives it back when shot, keeps it when it gets away', () => {
+  const s = lane({ boots: 1, coarse: 2 });
+  Object.assign(s, { night: 7, time: 30, dawAt: 20, shots: [] });
+  let ev = run(s, DT * 2);
+  assert.equal(has(ev, 'jackdaw').length, 1);
+  Object.assign(s.daw, { x: 8.3, y: 9, vx: 0, vy: 0 }); // on top of the keeper at (8, 9)
+  s.player.safe = 0;
+  ev = run(s, DT * 2);
+  assert.deepEqual(has(ev, 'stolen').map((e) => e.id), ['coarse']);
+  assert.deepEqual(s.charms, { boots: 1, coarse: 1 });
+  run(s, 0.4);
+  assert.equal(has(run(s, 0.4), 'stolen').length, 0, 'one charm and it is off');
+  const score = s.score;
+  s.shots = [{ x: s.daw.x, y: s.daw.y, dir: RIGHT, t: 1, hit: [], kind: null }];
+  ev = run(s, DT);
+  assert.equal(has(ev, 'recovered')[0]?.id, 'coarse');
+  assert.deepEqual(s.charms, { boots: 1, coarse: 2 });
+  assert.ok(s.score > score && s.daw === null);
+
+  const t = lane({ boots: 1 });
+  Object.assign(t, { night: 7, time: 30, dawAt: 20, shots: [] });
+  run(t, DT);
+  Object.assign(t.daw, { x: 8.3, y: 9.2 });
+  t.player.safe = 0;
+  run(t, DT * 2);
+  assert.deepEqual(t.charms, {});
+  ev = run(t, 12);
+  assert.deepEqual(has(ev, 'dawGone').map((e) => e.id), ['boots']);
+  assert.deepEqual([t.daw, t.charms], [null, {}]);
+});
+
+test('jackdaws come from night six, on about half the nights, never to a keeper with nothing to take', () => {
+  let nights = 0, comes = 0;
+  for (let seed = 0; seed < 40; seed++) {
+    const s = newRun(seed);
+    while (s.night < 12) {
+      if (s.night < 6 || s.night === 10) assert.equal(s.dawAt, 0);
+      else { nights++; if (s.dawAt) comes++; }
+      s.phase = 'charm'; takeCharm(s, null);
+    }
+  }
+  assert.ok(comes > nights * 0.35 && comes < nights * 0.8, `${comes} of ${nights}`);
+  const bare = lane({});
+  Object.assign(bare, { night: 7, time: 30, dawAt: 20 });
+  assert.equal(has(run(bare, 1), 'jackdaw').length, 0);
+});
