@@ -188,21 +188,22 @@ function gain(s, points, { x, y }, ev, what) {
 // A skull bounces between the wall of bones and the coffin lid the keeper holds up. Break every bone.
 // The first time the skull gets past the lid it takes your hat; the second time, it is over.
 export const LID = 14.5, LID_W = 1.15, SKULL = 0.3; // the lid's height and half its width; the skull's size
-export const BRICK_W = 0.9, BRICK_H = 0.36;          // half a bone's width and height
+export const BRICK_W = 0.95, BRICK_H = 0.44;         // half a bone's width and height
 const BRICK_ROWS = 3, BRICK_COLS = 8;
 
 // The skull swells as the bones thin out, so the last few are not a long hunt.
 export const skullSize = (b) => SKULL + 0.32 * (1 - b.bricks.length / (BRICK_ROWS * BRICK_COLS));
 
+// The wall hangs well down from the top, so a skull that gets in behind it has room to rattle about.
 function newOssuary() {
   const bricks = [];
-  for (let r = 0; r < BRICK_ROWS; r++) for (let i = 0; i < BRICK_COLS; i++) bricks.push({ x: 1.1 + i * 1.97, y: 2.6 + r * 0.92, row: r });
+  for (let r = 0; r < BRICK_ROWS; r++) for (let i = 0; i < BRICK_COLS; i++) bricks.push({ x: 1.1 + i * 1.97, y: 4.4 + r * 1.04, row: r });
   return { x: 8, hat: true, ball: null, serve: 0.5, speed: 9.5, since: 0, bricks };
 }
 
 function ossuary(s, b, input, ev) {
   const hard = Math.min(s.night, 12), run = (input.dir === RIGHT) - (input.dir === LEFT);
-  const x = Math.min(16 - LID_W, Math.max(LID_W, b.x + run * 10 * DT + (input.slide || 0)));
+  const x = Math.min(16 - LID_W, Math.max(LID_W, b.x + run * 12.5 * DT + (input.slide || 0)));
   b.moving = x !== b.x;
   b.x = x;
   if (!b.ball) { // the skull sits on the lid until you fire, or a moment passes
