@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Each time a streak climbs higher than it has yet this run, a big ×N pops where the ghost burst
 - Two charms binding into a bond now shows a corner card with both charms on it
 - Dares at dawn are harder to miss: the card pulses and shows its prize, and says "Not caught tonight" instead of "Uncaught". A dare won is stamped on the dawn panel; a dare lost says so in red over the keeper
 - Past night X, every dawn deeper than you have ever been is stamped big: "Deeper than ever, night XXVII"

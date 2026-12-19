@@ -638,8 +638,14 @@ const REACT = {
   spent(e) { this.burst(e.x, e.y, 6, '#fbf7ea', 3, 0.7); },
   chip(e) { this.burst(e.x, e.y, 8, '#fbf7ea', 4); },
   bossHit(e) { this.burst(e.x, e.y, 10, '#f2a541', 5); this.jolt(0.12); },
-  burst(e) {
+  burst(e, s) {
     const big = e.size === 3 || e.devoured, color = HUE[e.ghost];
+    if (s && this.peakOf !== s) { this.peakOf = s; this.peak = Math.max(1, s.bestMult - 1); }
+    if (s && e.mult > this.peak) { // a streak higher than any yet this run: said once, big
+      this.peak = e.mult;
+      this.say(`×${e.mult}`, e.x, e.y - 1, 1.2 + Math.min(0.6, e.mult * 0.06), '#f2a541', 1.3);
+      this.ring(e.x, e.y, 1.6, '#f2a541');
+    }
     this.flash(e.x, e.y, big ? 4.5 : 3, 0.4);
     this.burst(e.x, e.y, big ? 34 : 20, color, big ? 8 : 5.5, big ? 1.4 : 1);
     if (e.good) { this.ring(e.x, e.y, 2, '#f2a541'); this.burst(e.x, e.y, 24, '#f2a541', 6); }
