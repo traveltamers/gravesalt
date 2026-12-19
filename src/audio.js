@@ -129,7 +129,7 @@ export const GRAINS = {
     hiss({ len: 0.012, vol: 0.12, freq: 1500, q: 6 });
   } },
   pip: { name: 'Pip', text: 'a tiny note, the same each time', play: () => {
-    tone(1175, { len: 0.04, vol: 0.085, to: 1047 });
+    tone(880, { len: 0.045, vol: 0.095, to: 784 });
   } },
   pips: { name: 'Pips', text: 'a tiny note, two pitches taking turns', play: (e) => {
     tone(e.n % 2 ? 1568 : 1760, { len: 0.035, vol: 0.075, to: e.n % 2 ? 1400 : 1568 });
