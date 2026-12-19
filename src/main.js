@@ -109,7 +109,7 @@ function answer(ev, now) {
     if (e.type === 'dareLost') note('Caught. Dare lost.');
     if (e.type === 'dawn' && e.dare) earned({ kind: 'charm', id: e.dare === 'life' ? 'wax' : 'dare', kicker: 'Dare won!', title: e.dare === 'life' ? 'A life' : 'Pick twice', color: '#f2a541' });
     if (e.type === 'dawn') {
-      view.banner = { title: 'Dawn', sub: `+${fmt(e.bonus)}` };
+      view.banner = { title: 'Dawn', sub: [`+${fmt(e.bonus)}`, e.unlit ? `${e.unlit} candle${e.unlit > 1 ? 's' : ''} unlit` : '', e.unhurt ? 'not caught' : ''].filter(Boolean).join(' · ') }; // what the dawn paid for, so it can be aimed at
       standing = pace(e.night);
       if (e.night > keep.deepest && keep.deepest >= 10 && !run.daily) earned({ kind: 'charm', id: 'dare', kicker: 'Deeper than ever', title: `Night ${roman(e.night)}`, color: '#f3c552' }); // a record every night from here on
       keep.deepest = Math.max(keep.deepest, e.night);

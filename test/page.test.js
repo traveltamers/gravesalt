@@ -573,3 +573,12 @@ test('a dare won is stamped on the dawn that pays it', async () => {
   assert.equal(s.hp, hp + 1);
   clean(t);
 });
+
+test('the dawn banner says what the dawn paid for', async () => {
+  const t = await start(), s = t.game.s, candles = s.grain.flatMap((g, c) => (g === 2 ? [c] : []));
+  pickClean(t);
+  candles.slice(0, 2).forEach((c) => { s.grain[c] = 2; });
+  t.run(0.1);
+  assert.match(t.game.view.banner.sub, /^\+[\d,]+ · 2 candles unlit · not caught$/);
+  clean(t);
+});
