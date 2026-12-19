@@ -20,7 +20,39 @@ export class View {
     this.canvas = canvas;
     this.g = canvas.getContext('2d');
     this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.toasts = []; // kept through resets: something earned stays to be seen
     this.reset();
+  }
+
+  // Something earned, shown big in the corner for a few seconds without stopping play.
+  // { kicker, title, color, paint(g, x, y, size) }
+  toast(t) { if (this.toasts.length < 6) this.toasts.push({ ...t, t0: null }); }
+
+  drawToast(now) {
+    const t = this.toasts[0];
+    if (!t) return;
+    t.t0 ??= now;
+    const age = now - t.t0, LONG = 3.2;
+    if (age > LONG) { this.toasts.shift(); return; }
+    const { g, u } = this, w = this.canvas.width, slide = this.calm ? 0 : Math.max(0, 1 - age / 0.28) ** 2 + Math.max(0, (age - LONG + 0.3) / 0.3) ** 2;
+    g.save();
+    g.globalAlpha = this.calm ? Math.min(1, age / 0.3, (LONG - age) / 0.3) : 1;
+    const bw = u * 5.4, bh = u * 6.1, x = w - bw - u * 0.5 + slide * (bw + u), y = u * 0.6;
+    g.fillStyle = 'rgba(10,15,18,.88)';
+    g.fillRect(x, y, bw, bh);
+    g.fillStyle = t.color;
+    g.fillRect(x, y, bw, u * 0.1); g.fillRect(x, y + bh - u * 0.1, bw, u * 0.1);
+    const glow = 0.5 + 0.5 * Math.sin(age * 5);
+    g.fillStyle = `rgba(242,165,65,${0.12 + 0.1 * glow})`;
+    g.beginPath(); g.arc(x + bw / 2, y + u * 2.5, u * 2.1, 0, 6.2832); g.fill();
+    const pop = this.calm ? 1 : 1 + 0.25 * Math.max(0, 1 - age / 0.35);
+    t.paint(g, x + bw / 2, y + u * 2.5, u * 3.6 * pop);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = `italic ${0.62 * u}px Fell`; g.fillStyle = '#a79fb0';
+    g.fillText(t.kicker, x + bw / 2, y + u * 4.75);
+    g.font = `${0.82 * u}px "Fell SC"`; g.fillStyle = t.color;
+    g.fillText(t.title, x + bw / 2, y + u * 5.5, bw - u * 0.4);
+    g.restore();
   }
 
   reset() {
@@ -108,6 +140,7 @@ export class View {
     g.restore();
     if (this.iris) drawIris(this, now);
     this.drawPain(s, now, dt);
+    this.drawToast(now);
   }
 
   // The rooms below have no ground, no hedges and no dark of their own.
@@ -124,6 +157,7 @@ export class View {
     if (this.banner) this.drawBanner();
     g.restore();
     if (this.iris) drawIris(this, now);
+    this.drawToast(now);
   }
 
   // Things half way through a side gate show at both ends.

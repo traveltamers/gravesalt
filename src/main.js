@@ -6,7 +6,7 @@ import { GHOSTS } from './ghosts.js';
 import { RELICS, WAKES } from './relics.js';
 import { KEEPERS, shelfOf, hired, known } from './keepers.js';
 import { DEEDS, deckFor, tally, nextDeed } from './deeds.js';
-import { BADGES, award } from './badges.js';
+import { BADGES, award, closest } from './badges.js';
 import { drawBadge } from './badgeart.js';
 import { Bot, chooseCharm, chooseDrop } from './bot.js';
 import { hashSeed } from './rng.js';
@@ -108,14 +108,18 @@ function answer(ev, now) {
     run.deeds.push(...won);
     if (!run.daily) won.forEach((id) => unlock(s, id)); // tonight's yard is the same for everyone
     note(`Unlocked: ${CHARMS[won[0]].name}.`);
+    for (const id of won) earned({ kind: 'charm', id, kicker: 'Charm unlocked', title: CHARMS[id].name, color: '#f2a541' });
   }
   const marks = award(ev, s, keep);
   if (marks.length) { // said out loud: a badge is rare
     run.badges.push(...marks);
-    for (const id of marks) note(`Badge: ${BADGES[id].name}!`);
-    const shout = [{ type: 'badge', tier: Math.max(...marks.map((id) => BADGES[id].tier)) }];
-    audio.play(shout);
-    view.react(shout, s);
+    keep.unseen = [...new Set([...keep.unseen, ...marks])];
+    for (const id of marks) earned({ kind: 'badge', id, kicker: 'Badge earned', title: BADGES[id].name, color: TIER[BADGES[id].tier] });
+    if (inView()) { // otherwise it chimes when its panel shows it
+      const shout = [{ type: 'badge', tier: Math.max(...marks.map((id) => BADGES[id].tier)) }];
+      audio.play(shout);
+      view.react(shout, s);
+    }
     save(keep);
   }
   teach(ev);
@@ -147,9 +151,9 @@ function gain(id, wakes) {
   const first = !keep.relics[id];
   keep.relics[id] = (keep.relics[id] || 0) + 1;
   const full = first && Object.keys(KEEPERS).find((who) => shelfOf(who).includes(id) && hired(who, keep.relics));
-  if (first) { run.finds.push(id); s.wanted = s.wanted?.filter((w) => w !== id); }
+  if (first) { run.finds.push(id); s.wanted = s.wanted?.filter((w) => w !== id); earned({ kind: 'relic', id, kicker: 'Relic found', title: RELICS[id].name, color: '#e9b64a' }); }
   save(keep);
-  if (full) { run.hired = hiredTonight().concat(full); note(`Full shelf! ${KEEPERS[full].name} joins you.`); }
+  if (full) { run.hired = hiredTonight().concat(full); note(`Full shelf! ${KEEPERS[full].name} joins you.`); earned({ kind: 'keeper', id: full, kicker: 'Joins you', title: KEEPERS[full].name, color: '#7ae8aa' }); }
   else note(first ? `${RELICS[id].name} is yours to keep.` : wakes ? `The ${RELICS[id].name} wakes. ${WAKES[wakes]}.` : `Another ${RELICS[id].name}.`);
 }
 
@@ -157,7 +161,7 @@ const grudge = () => (keep.grudge && Object.hasOwn(GHOSTS, keep.grudge.type) && 
 const chosen = () => (hired(keep.who, keep.relics) ? keep.who : 'keeper');
 function begin(seed, day = null, dark = day ? 0 : keep.dark, who = day ? 'keeper' : chosen()) {
   bury(slot(day));
-  run = { daily: day, target: day ? keep.daily[day]?.score || 0 : keep.best, deeds: [], finds: [], badges: [], counted: 0 };
+  run = { daily: day, target: day ? keep.daily[day]?.score || 0 : keep.best, deeds: [], finds: [], badges: [], pending: [], counted: 0 };
   s = newRun(seed, day ? undefined : deckFor(keep), dark, who, day ? [] : Object.keys(RELICS).filter((id) => !keep.relics[id]), day ? null : grudge()); // tonight's yard is the same for everyone
   enter();
   announce();
@@ -175,7 +179,7 @@ function resume(where) {
   try {
     if (!Array.isArray(state.wall) || !state.player || !Number.isFinite(state.score)) throw new Error('not a run');
     s = state;
-    run = { daily: null, target: 0, counted: 0, ...rest, deeds: rest.deeds || [], finds: rest.finds || [], badges: rest.badges || [] };
+    run = { daily: null, target: 0, counted: 0, ...rest, deeds: rest.deeds || [], finds: rest.finds || [], badges: rest.badges || [], pending: rest.pending || [] };
     if (s.phase === 'play' || s.phase === 'ready') { if (s.below) { s.below.wait = true; s.below.was = null; s.below.held = true; } else holdStill(s); }
     s.drift ??= 20; // runs saved before dreads blew in, before there were other keepers, and so on
     if (!known(s.who)) s.who = 'keeper';
@@ -267,7 +271,7 @@ const learn = (kind) => tell(kind, STRANGE_SALT[kind]);
 // The Gleaner is pointed out every run, not just once ever: it is easy to miss and worth chasing.
 const seeGleaner = () => {
   if (!keep.seen.includes('gleaner')) { keep.seen.push('gleaner'); save(keep); }
-  if (!run.gleaner) { run.gleaner = true; note('A Gleaner! It steals your salt. Catch it.'); }
+  if (!run.gleaner) { run.gleaner = true; note('A Gleaner! It steals your salt. Catch it.'); earned({ kind: 'ghost', id: 'gleaner', kicker: 'Steals your salt', title: 'Catch the Gleaner!', color: '#ffd98a' }); }
 };
 const meet = (type) => { if (keep.learned.includes('burst')) tell(type, `${GHOSTS[type].name}. ${GHOSTS[type].hint}`); };
 
@@ -384,16 +388,46 @@ function title() {
     el('div', {},
       button(keep.run ? `Continue night ${roman(keep.run.state?.night || 1)}` : 'Begin', go, 'go'),
       row(keep.run ? button('New run', replace) : '', button(tonight ? `Tonight’s yard, night ${roman(keep.nightly.state?.night || 1)}` : d ? `Tonight’s yard: ${fmt(d.score)}` : 'Tonight’s yard', playDaily)),
-      row(button(`Reliquary ${found().length}/${Object.keys(RELICS).length}`, () => reliquary(title)), button(`Badges ${keep.badges.length}/${Object.keys(BADGES).length}`, () => badges(title)), button('Deeds', () => deeds(title)), button('The dead', () => spirits(title))),
+      row(button(`Reliquary ${found().length}/${Object.keys(RELICS).length}`, () => reliquary(title)), el('button', { type: 'button', onclick: () => badges(title) }, `Badges ${keep.badges.length}/${Object.keys(BADGES).length}`, keep.unseen.length ? el('b', { className: 'new' }, 'new') : ''), button('Deeds', () => deeds(title)), button('The dead', () => spirits(title))),
       keep.darkest || others() ? button(`Change ${[others() && 'keeper', keep.darkest && 'darkness'].filter(Boolean).join(' or ')}`, setup) : '',
       keep.best ? el('p', {}, `Best ${fmt(keep.best)}, night ${roman(keep.bestNight)}`) : ''));
   $('panel').className = 'title';
 }
 
+// Something earned. With the yard in view it shows big in the corner for a moment; with a panel
+// over the yard it waits, and is stamped at the top of the next panel instead.
+const TIER = ['#d08a52', '#dfe6e8', '#f3c552'];
+let stamped = []; // badges the last panel stamped, so its list below does not show them twice
+const inView = () => Boolean(s) && ['play', 'ready'].includes(s.phase) && $('panel').hidden;
+function earned(item) {
+  if (inView()) view.toast({ ...item, paint: (g, x, y, size) => paintEarned(g, item, x, y, size) });
+  else run.pending.push(item);
+}
+function paintEarned(g, { kind, id }, x, y, size) {
+  if (kind === 'badge') drawBadge(g, id, x, y, size);
+  else if (kind === 'relic') drawRelic(g, id, x, y, size * 0.95);
+  else if (kind === 'charm') drawCharm(g, id, x, y, size * 0.9);
+  else if (kind === 'ghost') drawGhost(g, id, x, y + size * 0.08, size * 0.8, 0, { still: true, awake: true });
+  else if (kind === 'keeper') drawKeeper(g, x, y + size * 0.3, size * 0.8, 0, { who: id, dir: 0 });
+}
+// What was earned while a panel was up, stamped in at its top, with the chime once the panel settles.
+function stamps() {
+  const items = run.pending.splice(0);
+  stamped = items.filter((i) => i.kind === 'badge').map((i) => i.id);
+  if (!items.length) return '';
+  const tier = Math.max(0, ...items.filter((i) => i.kind === 'badge' && BADGES[i.id]).map((i) => BADGES[i.id].tier));
+  setTimeout(() => audio.play([{ type: 'badge', tier }]), 650);
+  return el('div', { className: 'stamps' }, ...items.map((item, i) => {
+    const card = el('span', {}, picture(60, (g, c) => paintEarned(g, item, c, c, 60 * 1.85)), el('small', {}, item.kicker), el('b', { style: `color:${item.color}` }, item.title));
+    card.style.animationDelay = `${0.35 + i * 0.25}s`;
+    return card;
+  }));
+}
+
 // A room's own high score, kept apart from the yard's.
 function roomBest({ kind, tally, won, how }) {
   const best = tally > (keep.rooms[kind] || 0);
-  if (best) { keep.rooms[kind] = tally; save(keep); }
+  if (best) { keep.rooms[kind] = tally; save(keep); earned({ kind: 'badge', id: kind, kicker: `${ROOMS[kind].name}: best`, title: fmt(tally), color: '#f2a541' }); }
   const prize = won ? (how === 'gate' ? 'A full gun' : 'An extra pick at dawn') : 'No harm done';
   const score = tally && (best ? fmt(tally) : `${fmt(tally)}, best ${fmt(keep.rooms[kind])}`);
   view.banner = { title: best ? 'New best!' : won ? 'Well played' : 'Up you go', sub: [won || !tally ? prize : '', score].filter(Boolean).join(' · ') };
@@ -468,7 +502,7 @@ function offer() {
     keys[`Digit${key}`] = flip;
   }
   if (none) keys.Enter = keys.Space = () => take(null);
-  panel(keys, el('h2', {}, 'Dawn'), none ? el('p', {}, 'Nothing left to choose.') : s.picks > 1 ? el('p', {}, `Choose ${['', '', 'two', 'three'][s.picks] || s.picks}.`) : standing ? el('p', { className: standing[0] === '▲' ? 'ahead' : 'behind' }, standing) : s.night === 1 ? el('p', {}, 'Choose one. It lasts the run.') : '', none ? button('Go on', () => take(null), 'go') : list, dare);
+  panel(keys, el('h2', {}, 'Dawn'), stamps(), none ? el('p', {}, 'Nothing left to choose.') : s.picks > 1 ? el('p', {}, `Choose ${['', '', 'two', 'three'][s.picks] || s.picks}.`) : standing ? el('p', { className: standing[0] === '▲' ? 'ahead' : 'behind' }, standing) : s.night === 1 ? el('p', {}, 'Choose one. It lasts the run.') : '', none ? button('Go on', () => take(null), 'go') : list, dare);
   settlePanel();
 }
 
@@ -530,6 +564,7 @@ function over() {
   const newest = joined().at(-1), on = newest ? () => playAs(newest) : again; // somebody new is the best reason to go again
   panel({ Enter: on, Space: on, KeyR: again, Escape: title },
     el('h2', {}, beat && run.target ? 'Your best yet' : 'The dead have you'),
+    stamps(),
     el('p', { className: 'big' }, fmt(s.score)),
     el('p', {}, run.daily ? `${taker}.` : `${taker} and kept your hat.`),
     nearly() ? el('p', { className: 'nearly' }, nearly()) : '',
@@ -541,12 +576,15 @@ function over() {
   settlePanel();
 }
 
+const near = () => { const c = closest(keep, s); return c ? el('p', { className: 'near' }, badgePic(c.id, 30), c.text) : ''; };
+
 // What this run earned, and one thing to reach for in the next.
 function spoils() {
   const next = nextDeed(keep);
   return [
     run.finds.length ? relicRow(run.finds) : '',
-    run.badges.length ? el('div', { className: 'won-badges' }, ...run.badges.map((id) => el('span', {}, badgePic(id, 40), BADGES[id].name))) : '',
+    near(),
+    run.badges.some((id) => !stamped.includes(id)) ? el('div', { className: 'won-badges' }, ...run.badges.filter((id) => !stamped.includes(id)).map((id) => el('span', {}, badgePic(id, 40), BADGES[id].name))) : '',
     run.deeds.length ? el('p', { className: 'earned' }, `New charm${run.deeds.length > 1 ? 's' : ''} unlocked: ${run.deeds.map((id) => CHARMS[id].name).join(', ')}. From now on you may be offered ${run.deeds.length > 1 ? 'them' : 'it'} at dawn.`) : '',
     next ? el('p', {}, `Next charm: ${CHARMS[next].name}. ${DEEDS[next].text}${DEEDS[next].so ? ` (${DEEDS[next].so({ s, keep })})` : ''}.`) : joined().length ? '' : el('p', {}, goal()),
   ];
@@ -591,6 +629,7 @@ function victory() {
   const on = () => (run.darker ? intoDark(run.darker) : fresh());
   panel({ Enter: on, Escape: title },
     el('h2', {}, 'The yard is quiet'),
+    stamps(),
     el('p', { className: 'big' }, fmt(s.score)),
     el('p', {}, `The Hollow King is under the ground, and ${KEEPERS[s.who].name.replace('The', 'the')} has seen the sun come up${s.dark ? ` in darkness ${roman(s.dark)}` : ''}. ${s.banished} laid to rest, best streak ×${s.bestMult}.`),
     ...spoils(),
@@ -682,8 +721,10 @@ function badges(back) {
     const b = el('button', { type: 'button', onclick: () => { note.textContent = `${have ? name : 'Not yet'}. ${text}.`; } }, badgePic(id, 46));
     b.setAttribute('aria-label', have ? name : `${text}, not earned yet`);
     b.classList.toggle('away', !have);
+    b.classList.toggle('on', keep.unseen.includes(id));
     return b;
   }));
+  if (keep.unseen.length) { keep.unseen = []; save(keep); }
   panel({ Escape: back }, el('h2', {}, `Badges ${keep.badges.length}/${Object.keys(BADGES).length}`), shelf, note, button('Back', back, 'go'));
   $('panel').className = 'reliquary';
 }

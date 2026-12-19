@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Earned things are hard to miss: a big card slides into the corner for badges, first relics, unlocked charms, new keepers, room bests and the Gleaner; anything earned behind a panel is stamped at the top of the next one; the title marks new badges; the end of a run says how close the next badge is
 - Ossuary boons: broken bones now and then let fall a long lid, three skulls, a burning skull that goes through bones, a slow skull, or your hat back
 - The grain of salt plays a lower note
 - Badges: seventeen medals, bronze to gold, for deep nights, the rooms below, the Gleaner, feasts, dares and more, on a shelf from the title screen and called out when earned

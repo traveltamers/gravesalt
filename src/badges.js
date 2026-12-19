@@ -28,6 +28,18 @@ export const BADGES = {
   full:    { name: 'Full Reliquary',    text: 'Own every relic',                              tier: 2, done: ({ keep }) => Object.keys(RELICS).every((id) => keep.relics[id]) },
 };
 
+// The badge a player is closest to, with what is left to do, or null. `s` may be null.
+export function closest(keep, s) {
+  const lacks = (id) => !keep.badges.includes(id);
+  for (const k of Object.keys(ROOMS)) if (lacks(k) && keep.waves[k] === 1) return { id: k, text: `One more wave cleared in ${ROOMS[k].name} for ${BADGES[k].name}` };
+  for (const [id, n] of [['n15', 15], ['n20', 20], ['n25', 25], ['n30', 30]]) {
+    const left = n - keep.deepest;
+    if (lacks(id) && left > 0 && left <= 4) return { id, text: `${left} more night${left > 1 ? 's' : ''} for ${BADGES[id].name}` };
+  }
+  if (s && lacks('streak') && s.bestMult >= 6) return { id: 'streak', text: `Best streak ×${s.bestMult}. ${BADGES.streak.name} at ×8` };
+  return null;
+}
+
 // Badges just earned, recorded on `keep` and returned so they can be announced. `s` may be null.
 export function award(ev, s, keep) {
   const fresh = Object.keys(BADGES).filter((id) => !keep.badges.includes(id) && BADGES[id].done({ ev, s, keep }));
