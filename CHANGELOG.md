@@ -11,7 +11,7 @@
 - Three more badges, Hush (lay the Banshee to rest), Forty Nights and Fifty Nights, and four more hats: a Bicorne for night XX, a Yew Wreath for XXV, a Mourning Veil for the Banshee and a Halo for night L
 - Catching a relic you already own wakes it, and now it says so loudly: big gold words on the spot, rings, a flash, its own chime and a corner card
 - Every keeper stands on the title screen. Those still to come are shadows showing how many of their four relics are found; touch one that has come to play as them. Each relic caught says whose shelf it fills
-- Every dawn offers a life (Mend) and points (a Purse) below the charms. Neither is worn, so nobody is forced to give up a charm. Beeswax is gone: a life is never a charm now, and Candle in the Window binds Long Wick with the Rosary
+- Every dawn offers points (a Purse) below the charms, and a life (Mend) whenever you are down to two lives or fewer. Neither is worn, so nobody is forced to give up a charm. Beeswax is gone: a life is never a charm now, and Candle in the Window binds Long Wick with the Rosary
 - Taking a life or a purse at dawn pops up a card saying what you got
 - Winning night X no longer feels like the end: the screen says the run is won, and Space (or Enter) carries straight on to dawn and night XI. A new run is one button down
 - The end screens' last goal says plainly what is next, such as "Next: beat night X as The Seamstress"

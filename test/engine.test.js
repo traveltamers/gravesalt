@@ -280,7 +280,7 @@ test('a charm unlocked tonight is on offer at the next dawn, once', () => {
   tick(s, STILL);
   assert.equal(s.offer[0], 'toll');
   assert.equal(new Set(s.offer.slice(0, 3)).size, 3);
-  assert.deepEqual(s.offer.slice(3), ['mend', 'purse']);
+  assert.deepEqual(s.offer.slice(3), ['purse']); // three lives: no mending on offer
   takeCharm(s, s.offer[1]);
   assert.deepEqual(s.fresh, []);
   assert.ok(s.deck.includes('toll'));
@@ -429,7 +429,7 @@ test('no keeper is offered a charm their gun makes useless', () => {
     const s = newRun(3, [id, 'boots'], 0, who);
     Object.assign(s, { phase: 'clear', clock: 0 });
     tick(s, STILL);
-    assert.deepEqual(s.offer, ['boots', 'mend', 'purse']); // an empty place stays empty: the rewards are there
+    assert.deepEqual(s.offer, who === 'pale' ? ['boots', 'mend', 'purse'] : ['boots', 'purse']); // an empty place stays empty; the Pale One, with two lives, may mend
   }
 });
 
@@ -1037,15 +1037,14 @@ test('the worm takes your hat first, ends it second, and is beaten when nothing 
 test('when the charms run out, dawn offers tempering and an omen, and past the tenth night the rewards are always there', () => {
   const s = newRun(8);
   for (const [id, { max }] of Object.entries(CHARMS)) s.charms[id] = max;
-  Object.assign(s, { phase: 'play', night: 12, endless: true, hp: MAX_LIVES - 1, relicDue: 0, hunters: [], dreads: [], graves: [] });
+  Object.assign(s, { phase: 'play', night: 12, endless: true, hp: 2, relicDue: 0, hunters: [], dreads: [], graves: [] });
   s.grain.fill(0); s.left = 0;
   until(s, STILL, () => s.phase === 'charm', 10);
   assert.equal(s.phase, 'charm');
   assert.deepEqual(s.offer.map((o) => o.split(':')[0]), ['temper', 'temper', 'omen', 'mend', 'purse', 'salt']);
   const omen = s.offer[2].split(':')[1];
-  Object.assign(s, { picks: 6, ammo: 0, packed: 0 });
-  takeCharm(s, 'mend');
-  assert.equal(s.hp, MAX_LIVES);
+  Object.assign(s, { picks: 5, ammo: 0, packed: 0 });
+  Object.assign(s, { hp: MAX_LIVES });
   const score = s.score;
   takeCharm(s, 'mend'); // mending with full lives pays points
   assert.ok(s.score > score && s.hp === MAX_LIVES);
@@ -1356,7 +1355,7 @@ test('every dawn offers a life and a purse, and neither is worn or makes room', 
   const full = wearing('quick');
   Object.assign(full, { phase: 'clear', clock: 0, night: 4, hp: MAX_LIVES });
   tick(full, STILL);
-  assert.ok(!full.offer.includes('mend') && full.offer.includes('purse')); // lives full: no life to offer
+  assert.ok(!full.offer.includes('mend') && full.offer.includes('purse')); // lives not low: no life to offer
   const score = full.score;
   assert.equal(takeCharm(full, 'purse'), true);
   assert.equal(full.score - score, worth(full, 4000));

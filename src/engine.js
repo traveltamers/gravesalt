@@ -1083,7 +1083,10 @@ export const PAST = 2;
 // Taking one never uses it up. Salt joins them after the tenth night.
 export const REWARDS = ['mend', 'purse', 'salt'];
 export const purse = (s) => worth(s, 1000 * Math.max(1, s.night));
-const rewardsFor = (s) => REWARDS.filter((id) => (id === 'mend' ? s.hp < MAX_LIVES : id === 'salt' ? s.night >= LAST_NIGHT : true));
+// Mending is offered only when lives run low: taken every time it costs the charms a run needs
+// (bots that mended whenever hurt won a tenth as often).
+export const MEND_BELOW = 3;
+const rewardsFor = (s) => REWARDS.filter((id) => (id === 'mend' ? s.hp < MEND_BELOW : id === 'salt' ? s.night >= LAST_NIGHT : true));
 export const lateGift = (id) => id.includes(':') || REWARDS.includes(id);
 // Whether a place at dawn can still be taken: cards keep their places, and what was taken stays shown.
 export const isOpen = (s, id) => s.offer.includes(id) && (REWARDS.includes(id) || (!s.taken?.includes(id) && (lateGift(id) || count(s, id) < CHARMS[id].max)));

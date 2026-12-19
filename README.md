@@ -18,7 +18,7 @@ A maze chase that shoots back. Free, in your browser, on a phone or a desktop.<b
 
 - Salt is your ammunition. Clear every grain to survive the night.
 - Hunters run the paths. Dreads drift through hedges, and split when shot.
-- Choose a charm each dawn, or a life or a purse of points. Some pairs of charms bind into something stronger.
+- Choose a charm each dawn, or a purse of points, or a life when you run low. Some pairs of charms bind into something stronger.
 - Take a dare for a nastier night, and win a life if nothing catches you.
 - Fall into a sinkhole and play an old game underground for a prize: the marching dead, a grave-worm, a bone lock, a wall of bones, a river crossing. Each comes back in harder waves until you are beaten, and keeps its own high score.
 - Ten nights, two bosses, five keepers, five levels of darkness. Then stay on as long as you last.
