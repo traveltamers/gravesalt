@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Two charms binding into a bond now shows a corner card with both charms on it
 - Dares at dawn are harder to miss: the card pulses and shows its prize, and says "Not caught tonight" instead of "Uncaught". A dare won is stamped on the dawn panel; a dare lost says so in red over the keeper
 - Past night X, every dawn deeper than you have ever been is stamped big: "Deeper than ever, night XXVII"
 - Three more badges, Hush (lay the Banshee to rest), Forty Nights and Fifty Nights, and four more hats: a Bicorne for night XX, a Yew Wreath for XXV, a Mourning Veil for the Banshee and a Halo for night L

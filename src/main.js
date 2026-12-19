@@ -453,6 +453,7 @@ function paintEarned(g, { kind, id }, x, y, size) {
   if (kind === 'badge') drawBadge(g, id, x, y, size);
   else if (kind === 'relic') drawRelic(g, id, x, y, size * 0.95);
   else if (kind === 'charm') drawCharm(g, id, x, y, size * 0.9);
+  else if (kind === 'bond') drawCharm(g, null, x, y, size * 0.9, BONDS[id].of);
   else if (kind === 'ghost') drawGhost(g, id, x, y + size * 0.08, size * 0.8, 0, { still: true, awake: true });
   else if (kind === 'keeper') drawKeeper(g, x, y + size * 0.08, size * 1.15, 0, { who: id, dir: 2 });
   else if (kind === 'hat') { const { felt, band } = KEEPERS[s?.who] || KEEPERS.keeper; g.save(); g.translate(x, y + size * 0.14); g.scale(size * 1.35, size * 1.35); hatShape(g, id, felt, band); g.restore(); }
@@ -530,6 +531,7 @@ function offer() {
     if (got) earned({ kind: 'charm', id: got.art, kicker: got.name, title: got.text.replace(/\.$/, ''), color: '#f2a541' });
     if (made.length) audio.play([{ type: 'bond' }]);
     for (const b of made) note(`${BONDS[b].of.map((c) => CHARMS[c].name).join(' and ')} bind. ${BONDS[b].name}: ${lower(BONDS[b].text)}`);
+    for (const b of made) earned({ kind: 'bond', id: b, kicker: 'Bond!', title: BONDS[b].name, color: '#e9b64a' });
   };
   // Every card keeps its place and its number until dawn is over; one already taken just goes dim.
   const rewards = el('div', { className: 'rewards' });
