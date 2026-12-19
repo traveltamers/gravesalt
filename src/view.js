@@ -1,6 +1,6 @@
 // Draws the yard. Reads the game state; never changes it.
 import { W, H, N, NEXT, DX, DY, xOf, yOf, cell } from './maze.js';
-import { at, waysOut, lanterns, unarmed, SALTS } from './engine.js';
+import { at, waysOut, lanterns, unarmed, SALTS, WIND, CRY_REACH } from './engine.js';
 import { drawGhost, drawDread, drawKeeper, drawHat, HUE } from './sprites.js';
 import { Light } from './light.js';
 import { drawRelic } from './relicart.js';
@@ -136,6 +136,7 @@ export class View {
     this.drawSouls(s, now);
     this.drawLight(s, now);
     if (s.daw) this.drawDaw(s.daw, now); // over the dark: it must always be seen
+    if (s.boss?.type === 'banshee') this.drawWail(s.boss, now);
     this.drawParts(now, dt);
     this.drawFloats(now);
     if (s.phase === 'ready') this.drawWaysOut(s, now);
@@ -326,6 +327,14 @@ export class View {
     });
   }
 
+  // The Banshee's row and column: flickering while she draws breath, white while she wails. Over the dark.
+  drawWail(b, now) {
+    if (!(b.cry > 0 || b.act < WIND)) return;
+    const { g, u } = this, cry = b.cry > 0, lx = this.px(cry ? b.lx : b.x), ly = this.px(cry ? b.ly : b.y), w = u * CRY_REACH * 2;
+    g.fillStyle = cry ? 'rgba(235,248,252,.7)' : `rgba(207,227,234,${(0.22 + 0.16 * Math.sin(now * 24)).toFixed(3)})`;
+    g.fillRect(0, ly - w / 2, this.canvas.width, w); g.fillRect(lx - w / 2, 0, w, this.canvas.height);
+  }
+
   // A jackdaw: black, with a grey nape and a pale eye, and whatever it took held in its beak.
   drawDaw(d, now) {
     const { g, u } = this, x = this.px(d.x), y = this.px(d.y), way = d.vx < 0 ? -1 : 1, beat = Math.sin(now * (d.holds ? 13 : 18));
@@ -390,7 +399,7 @@ export class View {
   drawBoss(s, now) {
     const { g, u } = this, b = s.boss, x = this.px(b.x), y = this.px(b.y);
     this.glow(x, y, u * 3, 'rgba(183,154,224,.22)');
-    drawGhost(g, b.type, x, y, u * 2.15, now, { white: b.flash > 0, awake: true });
+    drawGhost(g, b.type, x, y, u * 2.15, now, { white: b.flash > 0, awake: true, cry: b.cry > 0 });
     this.hatOn(b, x, y - u * 0.95, 2.2);
     const w = u * 3, p = b.hp / b.max, bx = Math.min(Math.max(x, w / 2 + u * 0.2), this.canvas.width - w / 2 - u * 0.2), by = Math.min(y + u * 1.42, this.canvas.height - u * 0.4);
     g.fillStyle = '#05090bcc';
@@ -666,6 +675,8 @@ const REACT = {
   singe(e) { this.burst(e.x, e.y, 14, '#ffd08a', 5); },
   spared(e) { const x = xOf(e.c), y = yOf(e.c); this.flash(x, y, 8, 0.6); this.ring(x, y, 3, '#f2a541'); this.say('spared', x, y - 0.6, 0.8, '#f2a541'); this.jolt(0.4); },
   toll() { this.ring(8, 9, 14, '#f2a541'); this.jolt(0.5); },
+  keen(e) { this.ring(e.x, e.y, 2.5, '#cfe3ea'); },
+  wail(e) { this.flash(e.x, e.y, 10, 0.5); this.jolt(0.35); for (const r of [2, 5]) this.ring(e.x, e.y, r, '#e6f5fa'); },
   bossDown(e) { this.flash(e.x, e.y, 22, 2); for (const r of [3, 6, 10]) this.ring(e.x, e.y, r, '#f2a541'); this.burst(e.x, e.y, 120, HUE[e.ghost], 10, 1.6); this.jolt(0.9); },
   hat(e) { this.flash(e.x, e.y, 9, 0.7); for (const r of [1.6, 3]) this.ring(e.x, e.y, r, '#f2a541'); this.burst(e.x, e.y, 50, '#f2a541', 8, 1.3); this.say('your hat back: an extra life', e.x, e.y - 0.8, 0.6, '#f2a541'); },
   extra(e, s) { const [x, y] = at(s.player); this.say('an extra life', x, y, 0.6, '#f2a541'); },

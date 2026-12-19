@@ -11,6 +11,7 @@ export const GHOSTS = {
   gleaner: { name: 'Gleaner', from: 11, speed: 0.8, hp: 2, harmless: true, hint: 'Runs off with your salt. Catch it.' },
   dread:   { name: 'Dread',   from: 1, hint: 'Drifts through hedges. Splits when shot.' },
   sexton:  { name: 'The Sexton', boss: 12, hint: 'Digs up the dead as fast as you put them down.' },
+  banshee: { name: 'The Banshee', boss: 22, hint: 'She wails along her row and her column. Get out of line.' },
   king:    { name: 'The Hollow King', boss: 34, hint: 'Breathes out wisps. Keep moving.' },
 };
 export const HUNTERS = ['hound', 'shade', 'gnawer', 'twin', 'watcher', 'gleaner'];

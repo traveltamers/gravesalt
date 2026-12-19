@@ -180,6 +180,8 @@ const VOICE = {
   recovered: () => [12, 14, 17, 19].forEach((n, i) => bell(note(n), i * 0.07, 0.1, 1)),
   dawDown: () => hiss({ len: 0.2, vol: 0.09, freq: 1200, to: 400 }),
   dawGone: () => tone(392, { len: 0.5, vol: 0.08, type: 'triangle', to: 196 }),
+  keen: () => tone(330, { len: 1.1, vol: 0.06, type: 'sine', to: 880 }),
+  wail: () => { tone(988, { len: 0.55, vol: 0.09, type: 'sawtooth', to: 740 }); tone(1480, { len: 0.5, vol: 0.05, type: 'triangle', to: 1175 }); hiss({ len: 0.5, vol: 0.05, freq: 3000 }); },
   relicOut: () => [12, 10, 12, 14].forEach((n, i) => bell(note(n), i * 0.09, 0.05, 0.7)),
   relic: () => [5, 8, 10, 12, 15].forEach((n, i) => bell(note(n), i * 0.07, 0.12, 1.4)),
   bond: () => [0, 7, 12, 16, 19].forEach((n, i) => bell(note(n), i * 0.06, 0.11, 2)),

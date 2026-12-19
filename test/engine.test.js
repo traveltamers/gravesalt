@@ -10,7 +10,7 @@ import { RELICS, WAKES } from '../src/relics.js';
 import { daring } from '../src/dares.js';
 import { BADGES, award } from '../src/badges.js';
 import { MOONS } from '../src/moons.js';
-import { worth } from '../src/engine.js';
+import { worth, WIND } from '../src/engine.js';
 
 const STILL = { dir: -1, fire: false };
 
@@ -1310,4 +1310,32 @@ test('every hat but the first comes with a real badge, and is owned once that ba
   for (const [id, h] of Object.entries(HATS)) if (h.from) { assert.ok(BADGES[h.from], id); assert.equal(hatFor(h.from), id); }
   assert.deepEqual(owned({ badges: [] }), ['topper']);
   assert.deepEqual(owned({ badges: ['daw', 'n15'] }), ['topper', 'feather', 'cowl']);
+});
+
+test('the Banshee walks on nights XV and XXV: she lights her row and column, then wails down them', () => {
+  const s = newRun(5);
+  while (s.night < 15) { s.phase = 'charm'; takeCharm(s, null); }
+  assert.equal(s.boss.type, 'banshee');
+  Object.assign(s, { phase: 'play', hunters: [], graves: [], dreads: [] });
+  s.player.safe = 0;
+  const [px, py] = at(s.player);
+  Object.assign(s.boss, { x: px + 5, y: py + 0.2, act: WIND + 0.1, vx: 0, vy: 0 }); // in your row
+  let ev = [];
+  for (let i = 0; i < 40 && s.phase === 'play'; i++) ev.push(...tick(s, STILL));
+  assert.ok(has(ev, 'keen').length, 'she draws breath first');
+  assert.equal(has(ev, 'caught').length, 0, 'and the breath does no harm');
+  for (let i = 0; i < 100 && s.phase === 'play'; i++) ev.push(...tick(s, STILL));
+  assert.ok(has(ev, 'wail').length);
+  assert.equal(has(ev, 'caught')[0]?.ghost, 'banshee');
+
+  const t = newRun(5);
+  while (t.night < 15) { t.phase = 'charm'; takeCharm(t, null); }
+  Object.assign(t, { phase: 'play', hunters: [], graves: [], dreads: [] });
+  t.player.safe = 0;
+  const [qx, qy] = at(t.player);
+  Object.assign(t.boss, { x: qx + 4, y: qy + 3, act: 0.5, vx: 0, vy: 0 }); // out of line
+  ev = [];
+  for (let i = 0; i < 90; i++) ev.push(...tick(t, STILL));
+  assert.ok(has(ev, 'wail').length);
+  assert.equal(has(ev, 'caught').length, 0);
 });

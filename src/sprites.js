@@ -4,7 +4,7 @@ import { hatShape, look } from './hats.js';
 
 export const HUE = {
   shade: '#c9d3df', wisp: '#6fd0e8', gnawer: '#a9c65a', hound: '#e06a52',
-  twin: '#e39bc0', watcher: '#e8c95a', gleaner: '#d9b77a', sexton: '#b79ae0', king: '#f4f0e2', dread: '#7fc4d8',
+  twin: '#e39bc0', watcher: '#e8c95a', gleaner: '#d9b77a', sexton: '#b79ae0', banshee: '#cfe3ea', king: '#f4f0e2', dread: '#7fc4d8',
 };
 
 const LIT = '#ffd07a';
@@ -90,6 +90,14 @@ const DRAW = {
     g.fillStyle = c; sheet(g, 0.34, 0.44, 0.08, t); g.fill();
     g.fillStyle = INK; dot(g, 0, -0.14, 0.2, 0.17);
     g.fillStyle = '#f2a541'; dot(g, -0.08, -0.14, 0.035); dot(g, 0.08, -0.14, 0.035);
+  },
+  banshee(g, t, o) {
+    const c = g.fillStyle;
+    g.strokeStyle = '#8fa9b4'; g.lineWidth = 0.05; g.lineCap = 'round'; // hair, streaming
+    for (let i = 0; i < 5; i++) { const y = -0.32 + i * 0.07; g.beginPath(); g.moveTo(-0.12, y); g.quadraticCurveTo(-0.42, y + 0.1 + Math.sin(t * 6 + i) * 0.05, -0.6, y + 0.25 + Math.sin(t * 5 + i) * 0.08); g.stroke(); }
+    g.fillStyle = c; sheet(g, 0.32, 0.5, 0.1, t); g.fill();
+    g.fillStyle = INK; dot(g, -0.1, -0.14, 0.06, 0.08); dot(g, 0.1, -0.14, 0.06, 0.08);
+    dot(g, 0, 0.08, 0.08, o.cry ? 0.17 : 0.1); // the mouth, open wider when she wails
   },
   king(g, t) {
     sheet(g, 0.38, 0.46, 0.1, t); g.fill();

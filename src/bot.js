@@ -1,6 +1,6 @@
 // Players for measuring balance, and for the title screen. They react late and aim badly on purpose.
 import { NEXT, N, DX, DY, xOf, yOf, flood } from './maze.js';
-import { at, tick, takeCharm, waysOut, needsRoom, isOpen, MAX_LIVES } from './engine.js';
+import { at, tick, takeCharm, waysOut, needsRoom, isOpen, MAX_LIVES, WIND, CRY_REACH } from './engine.js';
 import { FLOOR, SLOTS, BONES, EDGE, LOW, LID, SKULL, MOORED, MOORINGS, MOOR_REACH, RIVER, MIDDLE, mark, piece } from './below.js';
 import { rand } from './rng.js';
 import { GHOSTS } from './ghosts.js';
@@ -86,12 +86,34 @@ export class Bot {
     const p = s.player, from = p.p > 0.5 ? NEXT[p.c][p.dir] : p.c, bad = dangers(s, k);
     let dir = seek(s, from, bad), fire = false;
     if (dir < 0 || dir > 3) dir = flee(s, from);
+    const out = this.outOfLine(s, from);
+    if (out !== null && rand(dice) > k.slip) { this.input = { dir: out, fire: false }; return this.input; }
     if ((s.ammo > 0 || s.strange || s.feast) && s.fear <= 0) {
       const shot = [p.dir, dir, 0, 1, 2, 3].find((d) => d >= 0 && NEXT[from][d] >= 0 && !s.wall[NEXT[from][d]] && lined(s, d, d === p.dir ? k.aim : k.aim * 0.6));
       if (shot !== undefined && rand(dice) < k.trigger) { dir = shot; fire = true; }
     }
     this.input = { dir, fire };
     return this.input;
+  }
+
+  // When the Banshee draws breath, the first way that leads out of her row and column.
+  outOfLine(s, from) {
+    const b = s.boss;
+    if (b?.type !== 'banshee' || !(b.act < WIND + 0.3 || b.cry > 0)) return null;
+    const lx = b.cry > 0 ? b.lx : b.x, ly = b.cry > 0 ? b.ly : b.y, inLine = (c) => Math.abs(xOf(c) - lx) < CRY_REACH + 0.5 || Math.abs(yOf(c) - ly) < CRY_REACH + 0.5;
+    if (!inLine(from)) return null;
+    let best = null, least = 9;
+    for (let d = 0; d < 4; d++) { // a short walk each way: how many steps to be clear
+      let c = from;
+      for (let n = 1; n <= 4; n++) {
+        c = NEXT[c][d];
+        if (c < 0 || s.wall[c]) break;
+        if (!inLine(c) && n < least) { least = n; best = d; break; }
+        const side = [0, 1, 2, 3].find((e) => e % 2 !== d % 2 && NEXT[c][e] >= 0 && !s.wall[NEXT[c][e]] && !inLine(NEXT[c][e]));
+        if (side !== undefined && n + 1 < least) { least = n + 1; best = d; break; }
+      }
+    }
+    return best;
   }
 
   // Step out from under falling bones, otherwise get beneath the nearest of the dead and fire.

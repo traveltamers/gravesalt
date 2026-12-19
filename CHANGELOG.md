@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A new boss for nights XV, XXV and on: the Banshee. She lights up her row and column, then wails down them; get out of line
 - Hats to collect: seven come with badges and are put on the moment they are won. Swap them on the Badges shelf; the lives at the top wear the same hat
 - Night II always opens a sinkhole, so the rooms below are found early
 - Past night X some of the dead rise wearing charms of their own: warded (blasts, shards and bells pass them by, so only a direct shot works), swift, or shrouded (unseen until close). Each pays three times as much

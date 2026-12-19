@@ -31,7 +31,8 @@ export const strangeShots = (s) => 5 + 3 * count(s, 'brine');
 const SHARD_BLAST = 1.1; // a shard of Bone Meal goes off small
 const BLAST = 2.3, WAKE = 4.2, LEAP = 5.5;
 
-export const bossFor = (night) => (night % 10 === 5 ? 'sexton' : night % 10 === 0 ? 'king' : null);
+export const bossFor = (night) => (night % 10 === 5 ? (night > 10 ? 'banshee' : 'sexton') : night % 10 === 0 ? 'king' : null);
+export const WIND = 1.3, CRY = 0.4, CRY_REACH = 0.5; // the Banshee: how long she draws breath, how long she wails, how wide
 // All Souls: after these nights the hedges lie down for a while and the keeper cannot be touched or run dry.
 export const feastAfter = (night) => night % 10 === 3 || night % 10 === 7;
 export const FEAST = 20;
@@ -773,6 +774,7 @@ function moveBoss(s, ev) {
   const [px, py] = at(s.player), d = Math.hypot(px - b.x, py - b.y) || 1, pull = s.fear > 0 ? -1.6 : 1.7;
   b.vx += (px - b.x) / d * pull * DT;
   b.vy += (py - b.y) / d * pull * DT;
+  if (b.type === 'banshee') return keen(s, b, ev);
   const v = Math.hypot(b.vx, b.vy), top = 1.9 + 0.8 * (1 - b.hp / b.max);
   if (v > top) { b.vx *= top / v; b.vy *= top / v; }
   b.x = Math.min(W - 1, Math.max(0, b.x + b.vx * DT));
@@ -781,6 +783,29 @@ function moveBoss(s, ev) {
   b.act = b.type === 'king' ? 3.6 : 6;
   if (b.type === 'sexton' && s.hunters.length + s.graves.length < 4) { bury(s, pick(s, ['hound', 'shade', 'gnawer']), 0); ev.push({ type: 'dig', x: b.x, y: b.y }); }
   if (b.type === 'king') { for (let i = 0; i < 4; i++) addDread(s, 1, b.x, b.y, i * 1.571 + rand(s), true); ev.push({ type: 'breath', x: b.x, y: b.y }); }
+}
+
+// She drifts after you, then stops to draw breath with her row and column lit, then wails down both:
+// anyone in line is caught. Quicker to wail once she is hurt.
+function keen(s, b, ev) {
+  const [px, py] = at(s.player), d = Math.hypot(px - b.x, py - b.y) || 1, still = b.act < WIND || b.cry > 0;
+  b.vx += (px - b.x) / d * (s.fear > 0 ? -1.6 : 1.4) * DT;
+  b.vy += (py - b.y) / d * (s.fear > 0 ? -1.6 : 1.4) * DT;
+  const v = Math.hypot(b.vx, b.vy), top = still ? 0.25 : 1.7;
+  if (v > top) { b.vx *= top / v; b.vy *= top / v; }
+  b.x = Math.min(W - 1, Math.max(0, b.x + b.vx * DT));
+  b.y = Math.min(H - 1, Math.max(0, b.y + b.vy * DT));
+  if (b.cry > 0) {
+    b.cry -= DT;
+    if (s.player.safe <= 0 && s.fear <= 0 && (Math.abs(px - b.lx) < CRY_REACH || Math.abs(py - b.ly) < CRY_REACH)) caught(s, 'banshee', ev);
+    return;
+  }
+  const was = b.act;
+  if ((b.act -= DT) < WIND && was >= WIND) ev.push({ type: 'keen', x: b.x, y: b.y });
+  if (b.act > 0) return;
+  b.act = b.hp > b.max / 2 ? 5 : 3.8;
+  b.cry = CRY; b.lx = b.x; b.ly = b.y; // where it goes is where she stood when it began
+  ev.push({ type: 'wail', x: b.x, y: b.y });
 }
 
 function fellBoss(s, b, ev) {
