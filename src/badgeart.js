@@ -33,6 +33,7 @@ const GLYPH = {
   n20() { word('XX', 0.3, BONE); },
   n25() { word('XXV', 0.24, BONE); },
   n30() { word('XXX', 0.24, BONE); },
+  moons() { dot(0, 0.02, 0.2, 0.2, '#e8e0cc'); dot(0.08, -0.03, 0.17, 0.17, '#1d2422'); dot(-0.12, 0.12, 0.03, 0.03, '#b5432f'); },
   n40() { word('XL', 0.3, BONE); },
   n50() { word('L', 0.34, FLAME); },
   banshee() { drawGhost(g, 'banshee', 0, 0.04, 0.56, 0, { still: true, awake: true }); },

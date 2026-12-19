@@ -3,6 +3,7 @@
 import { RELICS } from './relics.js';
 import { ROOMS } from './below.js';
 import { multOf } from './engine.js';
+import { MOONS } from './moons.js';
 
 const any = (ev, type, test = () => true) => ev.some((e) => e.type === type && test(e));
 const deep = (n) => ({ keep }) => keep.deepest >= n;
@@ -30,6 +31,7 @@ export const BADGES = {
   n30:     { name: 'Thirty Nights',     text: 'See the dawn after night XXX',                 tier: 2, done: deep(30) },
   n40:     { name: 'Forty Nights',      text: 'See the dawn after night XL',                  tier: 2, done: deep(40) },
   n50:     { name: 'Fifty Nights',      text: 'See the dawn after night L',                   tier: 2, done: deep(50) },
+  moons:   { name: 'Moonwatcher',       text: 'See a dawn under every moon',                  tier: 2, done: ({ keep }) => Object.keys(MOONS).every((m) => keep.moons?.[m]) },
   full:    { name: 'Full Reliquary',    text: 'Own every relic',                              tier: 2, done: ({ keep }) => Object.keys(RELICS).every((id) => keep.relics[id]) },
 };
 

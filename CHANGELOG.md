@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Moons rise more often the deeper you go (most nights past XX), and two late moons join them after night XX: the Red Moon, when every one of the dead wears a charm and everything pays triple, and the Eclipse, with no corner candles and two and a half times the pay. A badge, Moonwatcher, for a dawn under every moon
 - Each time a streak climbs higher than it has yet this run, a big ×N pops where the ghost burst
 - Two charms binding into a bond now shows a corner card with both charms on it
 - Dares at dawn are harder to miss: the card pulses and shows its prize, and says "Not caught tonight" instead of "Uncaught". A dare won is stamped on the dawn panel; a dare lost says so in red over the keeper

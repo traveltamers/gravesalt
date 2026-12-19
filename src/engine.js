@@ -8,7 +8,7 @@ import { RELICS } from './relics.js';
 import { DARES, PRIZES, daring } from './dares.js';
 import { below, pitTonight, gateTonight, tendPit } from './below.js';
 import { KEEPERS } from './keepers.js';
-import { MOONS, MOON_ODDS, payOf } from './moons.js';
+import { moonOdds, moonsFor, payOf } from './moons.js';
 
 export const DT = 1 / 60;
 export const LAST_NIGHT = 10;
@@ -95,6 +95,7 @@ function startNight(s) {
   const murk = s.dark >= 2; // fog on most nights
   s.fog = s.night === 4 || (s.night > (murk ? 1 : 5) && !bossFor(s.night) && rand(s) < (murk ? 0.6 : 0.35)) || daring(s, 'blind');
   s.moon = moonFor(s);
+  if (s.moon === 'eclipse') { for (const c of CANDLES) if (s.grain[c] === 2) s.grain[c] = 1; s.left = s.total = s.grain.filter(isSalt).length; }
   s.sweep = 0;
   s.ammo = Math.max(s.ammo, 6);
   cast(s).forEach((type, i) => bury(s, type, i * (s.night === 1 ? 14 : 1.5) + rand(s))); // the first night begins gently
@@ -189,8 +190,8 @@ function downDaw(s, ev) {
 function moonFor(s) {
   if (s.night < 2 || s.fog || bossFor(s.night)) return null;
   const roll = hashSeed(`${s.seed} moon ${s.night}`) >>> 0;
-  if ((roll % 1000) / 1000 >= MOON_ODDS) return null;
-  const all = Object.keys(MOONS);
+  if ((roll % 1000) / 1000 >= moonOdds(s.night)) return null;
+  const all = moonsFor(s.night);
   return all[Math.floor(roll / 1000) % all.length];
 }
 
@@ -706,7 +707,7 @@ function tendGraves(s, ev) {
     const dir = [0, 1, 2, 3].find((d) => openCell(s, NEXT[g.c][d]));
     s.hunters.push({ id: s.nextId++, type: g.type, c: g.c, dir, p: 0, hp: GHOSTS[g.type].hp + (s.night > 10 ? Math.floor((s.night - 8) / 3) : 0), flash: 0 }); // past the tenth night they come back harder
     const h = s.hunters.at(-1);
-    if (s.night > LAST_NIGHT && !GHOSTS[g.type].harmless && rand(s) < Math.min(0.55, 0.2 + 0.04 * (s.night - LAST_NIGHT - 1))) h.good = pick(s, GOODS);
+    if (s.night > LAST_NIGHT && !GHOSTS[g.type].harmless && (s.moon === 'red' || rand(s) < Math.min(0.55, 0.2 + 0.04 * (s.night - LAST_NIGHT - 1)))) h.good = pick(s, GOODS);
     wearHat(s, h, g.type);
     ev.push({ type: 'rise', c: g.c, ghost: g.type, good: h.good });
   }

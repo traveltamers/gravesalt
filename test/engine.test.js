@@ -1182,7 +1182,7 @@ test('some nights have a moon: never the first, a boss night or fog; the same fo
     }
   }
   assert.ok(moons > nights * 0.3 && moons < nights * 0.6, `${moons} of ${nights}`);
-  assert.deepEqual(Object.keys(seen).sort(), Object.keys(MOONS).sort());
+  assert.deepEqual(Object.keys(seen).sort(), Object.keys(MOONS).filter((id) => !MOONS[id].from).sort()); // the late moons wait
   const s = newRun(4);
   const plain = [worth(s, 100), grainsPerShot(s)];
   s.moon = 'blood';
@@ -1369,4 +1369,37 @@ test('the Banshee and the deep nights have badges, and each new deep badge bring
   const won = award([{ type: 'bossDown', ghost: 'banshee' }], null, keep);
   assert.ok(['banshee', 'n20', 'n25', 'n40', 'n50'].every((id) => won.includes(id)));
   assert.deepEqual(['banshee', 'n20', 'n25', 'n50'].map(hatFor), ['veil', 'bicorne', 'wreath', 'halo']);
+});
+
+test('past night XX most nights have a moon, and two late ones: the Red Moon charms every one of the dead, the Eclipse puts out the candles', () => {
+  const seen = {};
+  let nights = 0, moons = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const s = newRun(seed);
+    Object.assign(s, { night: 20, endless: true });
+    while (s.night < 24) {
+      s.phase = 'charm';
+      takeCharm(s, null);
+      if (s.fog || s.night % 10 === 5) continue;
+      nights++;
+      if (s.moon) { moons++; seen[s.moon] = 1; }
+      if (s.moon === 'eclipse') assert.equal(s.grain.filter((g) => g === 2).length, 0);
+      if (s.moon === 'eclipse') assert.equal(s.left, s.grain.filter((g) => g === 1 || g > 2).length);
+      if (s.moon === 'red') {
+        Object.assign(s, { phase: 'play' });
+        for (let i = 0; i < 1200 && s.hunters.length < 3; i++) { s.player.safe = 99; s.graves.forEach((g) => { g.t = Math.min(g.t, 0.05); }); tick(s, STILL); }
+        assert.ok(s.hunters.length && s.hunters.every((h) => h.good || h.type === 'gleaner'), `seed ${seed}`);
+      }
+    }
+  }
+  assert.ok(moons > nights * 0.7, `${moons} of ${nights}`);
+  assert.ok(seen.red && seen.eclipse);
+});
+
+test('Moonwatcher wants a dawn under every moon', () => {
+  const keep = { badges: [], deepest: 1, waves: {}, relics: {}, moons: {} };
+  for (const m of Object.keys(MOONS).slice(1)) keep.moons[m] = 1;
+  assert.ok(!award([], null, keep).includes('moons'));
+  keep.moons[Object.keys(MOONS)[0]] = 1;
+  assert.ok(award([], null, keep).includes('moons'));
 });

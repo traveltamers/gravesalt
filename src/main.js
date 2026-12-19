@@ -113,6 +113,7 @@ function answer(ev, now) {
       standing = pace(e.night);
       if (e.night > keep.deepest && keep.deepest >= 10 && !run.daily) earned({ kind: 'charm', id: 'dare', kicker: 'Deeper than ever', title: `Night ${roman(e.night)}`, color: '#f3c552' }); // a record every night from here on
       keep.deepest = Math.max(keep.deepest, e.night);
+      if (s.moon && !run.daily) keep.moons[s.moon] = 1;
     }
     if (e.type === 'wave') keep.waves[e.kind] = Math.max(keep.waves[e.kind] || 0, e.n);
   }
