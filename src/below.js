@@ -1,5 +1,6 @@
 // What is under the yard. Now and then the ground gives way, and whoever steps in plays an older game
-// for a prize. The yard holds still until they climb out. Losing costs nothing.
+// for a prize. Clear it and another, harder wave comes, until the keeper is beaten; the first clear
+// wins the prize, the rest only points. The yard holds still until they climb out. Losing costs nothing.
 import { UP, RIGHT, DOWN, LEFT, xOf, yOf, flood } from './maze.js';
 import { rand, randInt, pick, shuffle } from './rng.js';
 import { DT, at, worth, holdStill, ammoMax, bossFor } from './engine.js';
@@ -25,6 +26,7 @@ export const pitTonight = (s) => s.night > 1 && !bossFor(s.night) && (rand(s) < 
 // ends somewhere else. 0 for none.
 export const gateTonight = (s) => (s.night > 1 && !bossFor(s.night) && rand(s) < 0.35 ? 1 + randInt(s, 3) : 0);
 const ROOM_KINDS = Object.keys(ROOMS);
+const MAKE = { ranks: newRanks, worm: newWorm, ossuary: newOssuary, lock: newLock }; // each room's next wave
 
 export function tendPit(s, ev) {
   if (s.crossed) {
@@ -54,8 +56,18 @@ export function tendPit(s, ev) {
 export function fallIn(s, kind, ev, how = 'pit') {
   s.pit = null;
   s.shots = [];
-  s.below = { kind, how, age: -FALL, wait: true, over: null, clock: 0, held: true, was: null, ...{ ranks: newRanks, worm: newWorm, ossuary: newOssuary, lock: newLock }[kind](s) };
+  s.below = { kind, how, age: -FALL, wait: true, over: null, clock: 0, held: true, was: null, wave: 1, tally: 0, rest: 0, hat: true };
+  Object.assign(s.below, MAKE[kind](s, s.below));
   ev.push({ type: 'fall', kind, how });
+}
+
+// How hard a wave is: the night, then two steps more for each wave already cleared.
+const hardOf = (s, b) => Math.min(s.night, 12) + 2 * (b.wave - 1);
+
+// The wall, the ranks, the worm or the lock is gone: a breath, your hat back, then the next.
+function cleared(b, ev) {
+  b.rest = 1.6;
+  ev.push({ type: 'wave', kind: b.kind, n: b.wave, tally: b.tally });
 }
 
 // One sixtieth of a second underground.
@@ -65,6 +77,13 @@ export function below(s, input, ev) {
   if (b.age < 0) return;
   if (was < 0) ev.push({ type: 'land', kind: b.kind, how: b.how });
   if (b.over) { if ((b.clock -= DT) <= 0) climb(s, ev); return; }
+  if (b.rest > 0) {
+    if ((b.rest -= DT) > 0) return;
+    b.wave++;
+    b.hat = true;
+    Object.assign(b, MAKE[b.kind](s, b));
+    ev.push({ type: 'waveOn', kind: b.kind, n: b.wave });
+  }
   const press = presses(b, input);
   if (b.wait) { // nothing down here moves until you do
     if (press.dir < 0 && !press.fire) return;
@@ -85,10 +104,12 @@ function presses(b, { dir, fire }) {
   return { dir: step, fire: shot };
 }
 
-function finish(b, won, ev, wait = 1.8) {
+// Beaten at last. Having cleared a wave before that is a win.
+function finish(b, ev, wait = 1.8) {
+  const won = b.wave > 1;
   b.over = { won };
   b.clock = wait;
-  ev.push({ type: 'roomOver', kind: b.kind, how: b.how, won });
+  ev.push({ type: 'roomOver', kind: b.kind, how: b.how, won, tally: b.tally, waves: b.wave - 1 });
 }
 
 function climb(s, ev) {
@@ -108,17 +129,18 @@ function climb(s, ev) {
 
 const DEAD = ['watcher', 'shade', 'gnawer', 'hound'];
 
-function newRanks() {
-  const foes = [], stones = [];
-  for (let r = 0; r < ROWS; r++) for (let i = 0; i < COLS; i++) foes.push({ x: 2 + i * 1.45, y: 3 + r * 1.35, col: i, type: DEAD[r], worth: ROWS - r });
+// Each new wave starts a little lower, behind whatever is left of the stones.
+function newRanks(s, b) {
+  const foes = [], stones = [], low = 0.55 * Math.min(b.wave - 1, 4);
+  for (let r = 0; r < ROWS; r++) for (let i = 0; i < COLS; i++) foes.push({ x: 2 + i * 1.45, y: 3 + low + r * 1.35, col: i, type: DEAD[r], worth: ROWS - r });
   for (const x of [2.6, 6.2, 9.8, 13.4]) for (const dx of [-0.6, 0, 0.6]) stones.push({ x: x + dx, y: 13.6, hp: 4 });
-  return { x: 8, hat: true, dazed: 0, dir: 1, beat: 0.6, step: 0, cool: 0, drip: 1.6, foes, stones, shots: [], drops: [], coach: null, coachIn: 9 };
+  return { x: b.x ?? 8, hard: hardOf(s, b), dazed: 0, dir: 1, beat: 0.6, step: 0, cool: 0, drip: 1.6, foes, stones: b.stones || stones, shots: [], drops: [], coach: null, coachIn: 9 };
 }
 
 const close = (a, b, r) => Math.abs(a.x - b.x) < r && Math.abs(a.y - b.y) < r;
 
 function ranks(s, b, input, ev) {
-  const hard = Math.min(s.night, 12), run = (input.dir === RIGHT) - (input.dir === LEFT);
+  const hard = b.hard, run = (input.dir === RIGHT) - (input.dir === LEFT);
   const x = Math.min(15.4, Math.max(0.6, b.x + run * 7.5 * DT + (input.slide || 0)));
   b.dazed -= DT;
   b.moving = x !== b.x;
@@ -134,14 +156,14 @@ function ranks(s, b, input, ev) {
     const xs = b.foes.map((f) => f.x), turn = b.dir > 0 ? Math.max(...xs) > 14.9 : Math.min(...xs) < 1.1;
     for (const f of b.foes) if (turn) f.y += 0.55; else f.x += 0.42 * b.dir;
     if (turn) b.dir *= -1;
-    b.beat = (0.07 + 0.55 * (b.foes.length / (COLS * ROWS))) * (1 - 0.025 * hard);
+    b.beat = (0.07 + 0.55 * (b.foes.length / (COLS * ROWS))) * Math.max(0.35, 1 - 0.025 * hard);
     ev.push({ type: 'march', n: b.step++ });
   }
   if ((b.drip -= DT) <= 0 && b.foes.length) { // the lowest of a column lets go of a bone, half the time the one above you
     const cols = [...new Set(b.foes.map((f) => f.col))], low = (c) => b.foes.filter((f) => f.col === c).at(-1);
     const from = rand(s) < 0.5 ? cols.map(low).sort((p, q) => Math.abs(p.x - b.x) - Math.abs(q.x - b.x))[0] : low(pick(s, cols));
     if (b.drops.length < 4) b.drops.push({ x: from.x, y: from.y + 0.5 });
-    b.drip = (0.55 + rand(s) * 0.9) * (1 - 0.035 * hard);
+    b.drip = (0.55 + rand(s) * 0.9) * Math.max(0.3, 1 - 0.035 * hard);
   }
   if (b.coach) { if ((b.coach.x += b.coach.v * DT) < -2 || b.coach.x > 18) b.coach = null; }
   else if ((b.coachIn -= DT) <= 0) { const v = rand(s) < 0.5 ? 4 : -4; b.coach = { x: v > 0 ? -1.5 : 17.5, y: 1.2, v }; b.coachIn = 12; ev.push({ type: 'coach' }); }
@@ -163,7 +185,7 @@ function ranks(s, b, input, ev) {
     else if (b.dazed <= 0 && Math.abs(d.x - b.x) < 0.38 && Math.abs(d.y - FLOOR) < 0.45) { // the first knocks your hat off, the second finishes it
       d.y = 99;
       ev.push({ type: 'struck', x: b.x, y: FLOOR, out: !b.hat });
-      if (!b.hat) { finish(b, false, ev); return; }
+      if (!b.hat) { finish(b, ev); return; }
       b.hat = false;
       b.dazed = 1.5;
     }
@@ -171,13 +193,14 @@ function ranks(s, b, input, ev) {
   b.shots = b.shots.filter((k) => k.y > 0);
   b.drops = b.drops.filter((d) => d.y < FLOOR + 1);
   b.stones = b.stones.filter((k) => k.hp > 0 && !b.foes.some((f) => close(f, k, 0.7)));
-  if (!b.foes.length) finish(b, true, ev);
-  else if (b.foes.some((f) => f.y > REACH)) finish(b, false, ev);
+  if (!b.foes.length) cleared(b, ev);
+  else if (b.foes.some((f) => f.y > REACH)) finish(b, ev);
 }
 
 function chip(b, stone, ev) { stone.hp--; ev.push({ type: 'stone', x: stone.x, y: stone.y }); }
 
 function gain(s, points, { x, y }, ev, what) {
+  s.below.tally += points; // the room's own score, kept apart from the streak
   points = worth(s, points);
   s.score += points;
   ev.push({ type: 'knock', x, y, points, what });
@@ -195,15 +218,16 @@ const BRICK_ROWS = 3, BRICK_COLS = 8;
 export const skullSize = (b) => SKULL + 0.32 * (1 - b.bricks.length / (BRICK_ROWS * BRICK_COLS));
 
 // The wall hangs well down from the top, so a skull that gets in behind it has room to rattle about.
-function newOssuary() {
-  const bricks = [];
+// Each wave the skull starts quicker and the lid is a little shorter.
+function newOssuary(s, b) {
+  const bricks = [], n = b.wave - 1;
   for (let r = 0; r < BRICK_ROWS; r++) for (let i = 0; i < BRICK_COLS; i++) bricks.push({ x: 1.1 + i * 1.97, y: 4.4 + r * 1.04, row: r });
-  return { x: 8, hat: true, ball: null, serve: 0.5, speed: 9.5, since: 0, bricks };
+  return { x: b.x ?? 8, hard: hardOf(s, b), lid: LID_W * Math.max(0.5, 1 - 0.1 * n), ball: null, serve: n ? 1 : 0.5, speed: 9.5 + 1.5 * n, top: 13.5 + 2 * n, since: 0, bricks };
 }
 
 function ossuary(s, b, input, ev) {
-  const hard = Math.min(s.night, 12), run = (input.dir === RIGHT) - (input.dir === LEFT);
-  const x = Math.min(16 - LID_W, Math.max(LID_W, b.x + run * 12.5 * DT + (input.slide || 0)));
+  const hard = Math.min(b.hard, 12), run = (input.dir === RIGHT) - (input.dir === LEFT), W = b.lid;
+  const x = Math.min(16 - W, Math.max(W, b.x + run * 12.5 * DT + (input.slide || 0)));
   b.moving = x !== b.x;
   b.x = x;
   if (!b.ball) { // the skull sits on the lid until you fire, or a moment passes
@@ -225,12 +249,12 @@ function ossuary(s, b, input, ev) {
       else k.vy = Math.sign(k.y - hit.y) * Math.abs(k.vy);
       b.bricks.splice(b.bricks.indexOf(hit), 1);
       gain(s, 10 * (BRICK_ROWS - hit.row) * s.night, hit, ev, 'bone');
-      b.speed = Math.min(13.5, b.speed + 0.15);
+      b.speed = Math.min(b.top, b.speed + 0.15);
       b.since = 0;
     }
-    if (k.vy > 0 && k.y > LID - R - 0.2 && k.y < LID + 0.1 && Math.abs(k.x - b.x) < LID_W + R) {
+    if (k.vy > 0 && k.y > LID - R - 0.2 && k.y < LID + 0.1 && Math.abs(k.x - b.x) < W + R) {
       // Where it lands on the lid steers it: the ends send it off steeply to that side.
-      let a = Math.max(-1, Math.min(1, (k.x - b.x) / (LID_W + R))) * 1.05;
+      let a = Math.max(-1, Math.min(1, (k.x - b.x) / (W + R))) * 1.05;
       if (b.since > 9 && Math.abs(a) < 0.2) a += a < 0 ? -0.25 : 0.25; // never stuck bouncing straight up and down for long
       k.vx = Math.sin(a);
       k.vy = -Math.cos(a);
@@ -242,10 +266,10 @@ function ossuary(s, b, input, ev) {
     b.ball = null;
     b.serve = 1;
     ev.push({ type: 'struck', x: k.x, y: LID, out: !b.hat });
-    if (!b.hat) { finish(b, false, ev); return; }
+    if (!b.hat) { finish(b, ev); return; }
     b.hat = false;
   }
-  if (!b.bricks.length) finish(b, true, ev);
+  if (!b.bricks.length) { b.ball = null; cleared(b, ev); }
 }
 
 // ---------------------------------------------------------------- the worm
@@ -254,11 +278,12 @@ function ossuary(s, b, input, ev) {
 // toadstool or wall. Cut it and the cut becomes a toadstool, and the part behind grows a head of its own.
 // Once among the keeper's rows it stays there, winding up and down.
 export const LOW = 13, EDGE = 16;   // the keeper's rows begin at LOW; squares run 0 to EDGE across
-function newWorm(s) {
-  const hard = Math.min(s.night, 12), caps = [];
+// A new worm comes in among the toadstools the last one left, longer and quicker.
+function newWorm(s, b) {
+  const hard = hardOf(s, b), caps = [];
   for (let i = 0; i < 28; i++) { const c = randInt(s, EDGE + 1), r = 2 + randInt(s, LOW - 3); if (!capAt({ caps }, c, r)) caps.push({ c, r, hp: 3 }); }
   const segs = Array.from({ length: 9 + (hard >> 1) }, (_, i) => ({ c: -i, r: 1 }));
-  return { x: EDGE / 2, y: 15.5, hat: true, dazed: 0, cool: 0, shots: [], caps, worms: [{ segs, prev: segs.map((p) => ({ ...p })), dir: 1, vy: 1 }], t: 0, every: 1 / (6.5 + 0.3 * hard), step: 0 };
+  return { x: b.x ?? EDGE / 2, y: b.y ?? 15.5, dazed: 0, cool: 0, shots: [], caps: b.caps || caps, worms: [{ segs, prev: segs.map((p) => ({ ...p })), dir: 1, vy: 1 }], t: 0, every: 1 / (6.5 + 0.3 * Math.min(hard, 24)), step: 0 };
 }
 const capAt = (b, c, r) => b.caps.find((k) => k.c === c && k.r === r);
 // Where a piece of the worm is drawn and felt, part way between squares.
@@ -316,10 +341,10 @@ function worm(s, b, input, ev) {
   b.shots = b.shots.filter((k) => k.y > 0);
   b.caps = b.caps.filter((k) => k.hp > 0);
   b.worms = b.worms.filter((w) => w.segs.length);
-  if (!b.worms.length) { finish(b, true, ev); return; }
+  if (!b.worms.length) { cleared(b, ev); return; }
   if (b.dazed <= 0 && b.worms.some((w) => w.segs.some((_, i) => close(piece(b, w, i), b, 0.6)))) { // as in the ranks: the hat first
     ev.push({ type: 'struck', x: b.x, y: b.y, out: !b.hat });
-    if (!b.hat) { finish(b, false, ev); return; }
+    if (!b.hat) { finish(b, ev); return; }
     b.hat = false;
     b.dazed = 1.5;
   }
@@ -329,8 +354,9 @@ function worm(s, b, input, ev) {
 
 // Four bones of six, no two alike. Every bone in a try gets its own mark, in the order they lie:
 // 2 for a bone in its place, 1 for a bone that belongs in another, 0 for a bone the lock has no use for.
-function newLock(s) {
-  return { code: shuffle(s, [...Array(BONES).keys()]).slice(0, SLOTS), row: [...Array(SLOTS).keys()], at: 0, tries: [] };
+// Each lock after the first allows one try fewer.
+function newLock(s, b) {
+  return { code: shuffle(s, [...Array(BONES).keys()]).slice(0, SLOTS), row: [...Array(SLOTS).keys()], at: 0, tries: [], most: Math.max(1, TRIES + 1 - b.wave) };
 }
 
 export const mark = (code, row) => row.map((b, i) => (b === code[i] ? 2 : code.includes(b) ? 1 : 0));
@@ -350,8 +376,9 @@ function lock(s, b, press, ev) {
   b.at = 0;
   ev.push({ type: 'turn', marks, n: b.tries.length });
   if (marks.every((m) => m === 2)) {
-    const points = worth(s, 100 * s.night * (TRIES + 1 - b.tries.length));
-    s.score += points;
-    finish(b, true, ev, 2.2);
-  } else if (b.tries.length >= TRIES) finish(b, false, ev, 3.4);
+    const points = 100 * s.night * (b.most + 1 - b.tries.length);
+    b.tally += points;
+    s.score += worth(s, points);
+    cleared(b, ev);
+  } else if (b.tries.length >= b.most) finish(b, ev, 3.4);
 }

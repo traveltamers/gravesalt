@@ -515,6 +515,7 @@ const REACT = {
   stone(e) { this.burst(e.x, e.y, 5, '#8a9a94', 2.5, 0.8); },
   struck(e) { this.jolt(0.6); this.burst(e.x, e.y, 30, '#d8503f', 6); this.ring(e.x, e.y, 3, '#d8503f'); },
   turn() { this.jolt(0.12); },
+  wave() { this.ring(8, 8, 10, '#f2a541'); this.burst(8, 8, 60, '#f2a541', 9, 1.2); },
   roomOver(e) { if (e.won) { this.ring(8, 8, 12, '#f2a541'); this.burst(8, 8, 90, '#f2a541', 11, 1.4); } },
   grain(e) { this.burst(xOf(e.c), yOf(e.c), 2, '#fbf7ea', 1.6, 0.6); },
   candle(e) {

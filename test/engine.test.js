@@ -873,15 +873,27 @@ test('the yard holds still while you are below, and you climb out safe where you
   assert.deepEqual([s.phase, s.player.safe], ['ready', 2.5]);
 });
 
-test('the ranks wait for you, march, fall to your shots, and pay a charm when the last is gone', () => {
+test('the ranks wait for you, march, fall to your shots, and send a lower wave when the last is gone', () => {
   const s = fallen('ranks'), b = s.below, was = JSON.stringify(b.foes);
   for (let i = 0; i < 300; i++) tick(s, STILL);
   assert.equal(JSON.stringify(b.foes), was);
+  const top = Math.min(...b.foes.map((f) => f.y));
   b.foes = [{ x: b.x, y: 8, col: 0, type: 'hound', worth: 1 }];
   b.drip = 99;
-  const score = s.score, ev = until(s, (i) => ({ dir: -1, fire: i > 2 }), () => !s.below);
+  b.hat = false;
+  const score = s.score;
+  let ev = until(s, (i) => ({ dir: -1, fire: i > 2 }), () => b.rest > 0);
   assert.equal(has(ev, 'knock').length, 1);
-  assert.ok(s.score > score);
+  assert.ok(s.score > score && b.tally > 0);
+  assert.deepEqual(has(ev, 'wave').map((e) => e.n), [1]);
+  ev = until(s, STILL, () => b.wave > 1, 3);
+  assert.deepEqual([b.foes.length, b.hat, b.over], [32, true, null]); // your hat back, and a new wave
+  assert.ok(Math.min(...b.foes.map((f) => f.y)) > top);
+  b.hat = false;
+  b.beat = b.drip = 99;
+  b.drops = [{ x: b.x, y: FLOOR - 0.5 }];
+  ev = until(s, STILL, () => !s.below);
+  assert.deepEqual(has(ev, 'roomOver').map((e) => [e.won, e.waves]), [[true, 1]]); // beaten, but a wave was cleared
   assert.deepEqual(has(ev, 'climb').map((e) => e.won), [true]);
   assert.equal(s.picks, 2);
 });
@@ -899,7 +911,7 @@ test('in the ranks one bone takes your hat, the next sends you up, and neither t
   assert.deepEqual([s.hp, s.picks || 1, s.phase], [hp, 1, 'ready']);
 });
 
-test('in the ossuary the skull breaks bones and comes back off the lid; two misses end it, the last bone wins it', () => {
+test('in the ossuary the skull breaks bones and comes back off the lid; two misses end it, a bare wall brings the next', () => {
   const s = fallen('ossuary'), b = s.below, hp = s.hp, score = s.score;
   assert.equal(b.bricks.length, 24);
   for (let i = 0; i < 120; i++) tick(s, STILL);
@@ -927,7 +939,12 @@ test('in the ossuary the skull breaks bones and comes back off the lid; two miss
   c.wait = false;
   c.bricks = [c.bricks[5]];
   c.ball = { x: c.bricks[0].x, y: c.bricks[0].y + 2, vx: 0, vy: -1 };
-  ev = until(w, STILL, () => !w.below);
+  const lid = c.lid, speed = c.speed;
+  ev = until(w, STILL, () => c.wave > 1, 3);
+  assert.equal(has(ev, 'wave').length, 1);
+  assert.deepEqual([c.bricks.length, c.ball, c.over], [24, null, null]);
+  assert.ok(c.lid < lid && c.speed > speed && Math.min(...c.bricks.map((q) => q.y)) > 4); // a shorter lid, a quicker skull, and room above the wall
+  ev = until(w, STILL, () => !w.below, 30);
   assert.deepEqual(has(ev, 'climb').map((e) => e.won), [true]);
   assert.equal(w.picks, 2);
 });
@@ -962,11 +979,15 @@ test('the worm takes your hat first, ends it second, and is beaten when nothing 
   assert.equal(b.hat, false);
   assert.equal(has(touch(), 'struck')[0].out, true);
   assert.deepEqual(b.over, { won: false });
-  const t = fallen('worm');
+  const t = fallen('worm'), c = t.below;
   tick(t, { dir: -1, fire: true });
-  t.below.worms = [];
-  tick(t, STILL);
-  assert.deepEqual(t.below.over, { won: true });
+  const long = wormLeft(c);
+  c.worms = [];
+  c.hat = false;
+  assert.equal(has(tick(t, STILL), 'wave').length, 1);
+  until(t, STILL, () => c.wave > 1, 3);
+  assert.deepEqual([c.over, c.hat], [null, true]);
+  assert.ok(wormLeft(c) > long); // a longer worm
 });
 
 test('when the charms run out, dawn offers tempering and an omen, and past the tenth night the rewards are always there', () => {
@@ -1032,7 +1053,12 @@ test('the bone lock opens for the right four, and after five wrong tries shows y
   assert.equal(new Set(good.below.code).size, 4);
   for (let i = 0; i < 4; i++) { while (good.below.row[i] !== good.below.code[i]) tap(good, { dir: UP, fire: false }); tap(good, { dir: RIGHT, fire: false }); }
   tap(good, { dir: -1, fire: true });
-  assert.equal(good.below.over.won, true);
+  assert.ok(good.below.rest > 0 && good.below.tally > 0);
+  until(good, STILL, () => good.below.wave > 1, 3);
+  assert.equal(good.below.most, 4); // the next lock allows a try fewer
+  good.below.code = [5, 4, 3, 2];
+  for (let i = 0; i < 4; i++) { assert.equal(good.below.over, null); turn(good); }
+  assert.deepEqual(good.below.over, { won: true });
   until(good, STILL, () => !good.below);
   assert.equal(good.picks, 2);
   const bad = fallen('lock');

@@ -1,5 +1,5 @@
 import { DARES, PRIZES } from './dares.js';
-import { ROOMS, TRIES, wormLeft } from './below.js';
+import { ROOMS, wormLeft } from './below.js';
 import { newRun, tick, takeCharm, holdStill, MAX_LIVES, worth, lateGift, needsRoom, isOpen, REWARDS, CHARM_ROOM, unlock, keepVigil, bossFor, multOf, vigilMax, ammoMax, grainsPerShot, packSize, greatReady, unarmed, MAX_DARK, DARKNESS, SALTS, DT } from './engine.js';
 import { CHARMS, BONDS, count, bondsOf, wouldBind } from './charms.js';
 import { GHOSTS } from './ghosts.js';
@@ -78,8 +78,10 @@ function answer(ev, now) {
     if (e.type === 'pit') note('The ground gives way.');
     if (e.type === 'fall' && e.how === 'gate') note('The gate leads below.');
     if (e.type === 'fall') view.banner = null;
-    if (e.type === 'land') view.banner = { title: ROOMS[e.kind].name, sub: e.how === 'gate' ? 'Win: a full gun' : 'Win: an extra pick' };
-    if (e.type === 'roomOver') view.banner = e.won ? { title: 'Well played', sub: e.how === 'gate' ? 'A full gun' : 'An extra pick at dawn' } : { title: 'Up you go', sub: 'No harm done' };
+    if (e.type === 'land') view.banner = { title: ROOMS[e.kind].name, sub: `${e.how === 'gate' ? 'Win: a full gun' : 'Win: an extra pick'}${keep.rooms[e.kind] ? ` · best ${fmt(keep.rooms[e.kind])}` : ''}` };
+    if (e.type === 'wave') view.banner = { title: `Wave ${roman(e.n + 1)}`, sub: e.n === 1 ? 'Prize won. Keep going!' : fmt(e.tally) };
+    if (e.type === 'waveOn') view.banner = null;
+    if (e.type === 'roomOver') roomBest(e);
     if (e.type === 'climb') { controls.settle(); view.banner = null; }
     if (e.type === 'late') note('The dead quicken.');
     if (e.type === 'burst' && e.size === 3) meet('dread');
@@ -271,10 +273,10 @@ let lit = {}; // when each charm or bond last did something, in seconds of the n
 function hud() {
   const boss = s.boss, mult = multOf(s), cap = ammoMax(s);
   const party = s.feast;
-  put('night', party ? `feast ${party.n}` : s.night, (n) => { n.textContent = party ? `${party.n} of ${party.goal}` : `Night ${roman(s.night)}`; });
   const room = s.below?.age >= 0 ? s.below : null;
+  put('night', party ? `feast ${party.n}` : room ? `wave ${room.wave}` : s.night, (n) => { n.textContent = party ? `${party.n} of ${party.goal}` : room ? `Wave ${roman(room.wave)}` : `Night ${roman(s.night)}`; });
   if (room) {
-    const left = room.foes ? `${room.foes.length} standing` : room.worms ? `${wormLeft(room)} left of it` : room.bricks ? `${room.bricks.length} bones left` : `${TRIES - room.tries.length} ${TRIES - room.tries.length === 1 ? 'try' : 'tries'} left`;
+    const tries = room.most - room.tries?.length, left = room.foes ? `${room.foes.length} standing` : room.worms ? `${wormLeft(room)} left of it` : room.bricks ? `${room.bricks.length} bones left` : `${tries} ${tries === 1 ? 'try' : 'tries'} left`;
     put('quota', left, (n) => { n.textContent = left; });
   } else if (party) put('quota', `feast ${Math.ceil(party.t)}`, (n) => { n.textContent = `${Math.max(0, Math.ceil(party.t))} seconds`; });
   else put('quota', boss ? GHOSTS[boss.type].name : s.left, (n) => { n.textContent = boss ? GHOSTS[boss.type].name : `${s.left} salt`; });
@@ -373,6 +375,15 @@ function title() {
       keep.darkest || others() ? button(`Change ${[others() && 'keeper', keep.darkest && 'darkness'].filter(Boolean).join(' or ')}`, setup) : '',
       keep.best ? el('p', {}, `Best ${fmt(keep.best)}, night ${roman(keep.bestNight)}`) : ''));
   $('panel').className = 'title';
+}
+
+// A room's own high score, kept apart from the yard's.
+function roomBest({ kind, tally, won, how }) {
+  const best = tally > (keep.rooms[kind] || 0);
+  if (best) { keep.rooms[kind] = tally; save(keep); }
+  const prize = won ? (how === 'gate' ? 'A full gun' : 'An extra pick at dawn') : 'No harm done';
+  const score = tally && (best ? fmt(tally) : `${fmt(tally)}, best ${fmt(keep.rooms[kind])}`);
+  view.banner = { title: best ? 'New best!' : won ? 'Well played' : 'Up you go', sub: [won || !tally ? prize : '', score].filter(Boolean).join(' · ') };
 }
 
 const others = () => Object.keys(KEEPERS).some((who) => who !== 'keeper' && hired(who, keep.relics));

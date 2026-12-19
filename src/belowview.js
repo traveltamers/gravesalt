@@ -1,6 +1,6 @@
 // Draws the rooms under the yard. Called with the View, which keeps the sparks, the shaking and the scale.
 import { W, H, xOf, yOf } from './maze.js';
-import { FLOOR, SLOTS, BONES, TRIES, FALL, LOW, LID, LID_W, BRICK_W, BRICK_H, mark, piece, skullSize } from './below.js';
+import { FLOOR, SLOTS, BONES, FALL, LOW, LID, BRICK_W, BRICK_H, mark, piece, skullSize } from './below.js';
 import { drawGhost, drawKeeper, drawHat } from './sprites.js';
 
 const INK = '#0c0908', FLAME = '#f2a541', PALE = '#7fb4c9';
@@ -172,7 +172,7 @@ function drawWorm(v, s, b, now, dt) {
 
 // A wall of bones, three courses, each its own kind; a skull; and the keeper holding a coffin lid up.
 function drawOssuary(v, s, b, now, dt) {
-  const { g, u } = v;
+  const { g, u } = v, W = b.lid;
   for (const q of b.bricks) {
     const x = v.px(q.x), y = v.px(q.y);
     g.fillStyle = '#1a140e';
@@ -191,8 +191,8 @@ function drawOssuary(v, s, b, now, dt) {
   drawKeeper(g, v.px(b.x), v.px(FLOOR), u * 1.3, now, { who: s.who, dir: 0, walk: b.moving ? v.walk : 0 });
   g.fillStyle = '#5a3f28'; // the lid, held up over the head
   g.beginPath();
-  g.moveTo(v.px(b.x - LID_W), v.px(LID)); g.lineTo(v.px(b.x - LID_W + 0.3), v.px(LID - 0.2)); g.lineTo(v.px(b.x + LID_W - 0.3), v.px(LID - 0.2));
-  g.lineTo(v.px(b.x + LID_W), v.px(LID)); g.lineTo(v.px(b.x + LID_W - 0.3), v.px(LID + 0.2)); g.lineTo(v.px(b.x - LID_W + 0.3), v.px(LID + 0.2)); g.fill();
+  g.moveTo(v.px(b.x - W), v.px(LID)); g.lineTo(v.px(b.x - W + 0.3), v.px(LID - 0.2)); g.lineTo(v.px(b.x + W - 0.3), v.px(LID - 0.2));
+  g.lineTo(v.px(b.x + W), v.px(LID)); g.lineTo(v.px(b.x + W - 0.3), v.px(LID + 0.2)); g.lineTo(v.px(b.x - W + 0.3), v.px(LID + 0.2)); g.fill();
   g.fillStyle = FLAME; g.fillRect(v.px(b.x - 0.04), v.px(LID - 0.15), u * 0.08, u * 0.3); g.fillRect(v.px(b.x - 0.15), v.px(LID - 0.06), u * 0.3, u * 0.08); // a cross on it
   if (!b.hat) { g.fillStyle = '#4a3626'; dot(g, v.px(b.x), v.px(FLOOR - 0.34), u * 0.17, u * 0.13); drawHat(g, s.who, v.px(Math.min(14.8, b.x + 1.4)), v.px(FLOOR + 0.35), u * 0.7); }
 }
@@ -215,10 +215,10 @@ function drawCoach(g, x, y, u, way, now) { // a hearse, with its lamp lit
 const X = (i) => 2 + i * 3, Y = (r) => 4.6 + r * 2.05, BESIDE = 1.05, KEY = 14.3;
 
 function drawLock(v, s, b, now) {
-  const { g, u } = v, over = b.over, live = b.tries.length;
+  const { g, u } = v, over = b.over || b.rest > 0, live = b.tries.length;
   // The lid: what the lock wants, hidden until it is over.
   for (let i = 0; i < SLOTS; i++) {
-    socket(v, X(i), 2.1, over?.won ? FLAME : '#4b4256');
+    socket(v, X(i), 2.1, b.rest > 0 ? FLAME : '#4b4256');
     if (over) drawBone(g, b.code[i], v.px(X(i)), v.px(2.1), u * 1.35);
     else { g.fillStyle = '#6d6280'; g.font = `${u}px "Fell SC"`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', v.px(X(i)), v.px(2.1)); }
   }
@@ -229,7 +229,7 @@ function drawLock(v, s, b, now) {
   if (!over) { g.fillText('No two', v.px(KEY - 1.3), v.px(1.75)); g.fillText('alike', v.px(KEY - 1.3), v.px(2.45)); }
   g.fillStyle = '#4b4256';
   g.fillRect(v.px(1), v.px(3.1), 14 * u, u * 0.06);
-  for (let r = 0; r < TRIES; r++) {
+  for (let r = 0; r < b.most; r++) {
     const t = b.tries[r], mine = r === live && !over, marks = t && mark(b.code, t.row);
     for (let i = 0; i < SLOTS; i++) {
       socket(v, X(i), Y(r), t ? ['#2c2634', PALE, FLAME][marks[i]] : mine && i === b.at ? FLAME : mine ? '#6d6280' : '#2c2634');

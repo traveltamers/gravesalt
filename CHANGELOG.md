@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The rooms below go on in waves until you are beaten: each wave is harder, the first one cleared wins the prize, and your hat comes back between waves
+- Each room keeps its own best score, apart from the yard's, shown when you land and when you climb out
+- The Ossuary's bones are bigger and hang lower, and the lid moves faster
+
 ## 0.5.0 (2026-12-18)
 
 - A fourth room below, the Ossuary: keep a skull bouncing off a coffin lid and break a wall of bones

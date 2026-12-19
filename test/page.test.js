@@ -446,7 +446,7 @@ test('the name of a charm glows when it helps you, and then stops', async () => 
   clean(t);
 });
 
-test('a bot plays both rooms on the page, they say what to do, and a closed tab keeps your place', async () => {
+test('a bot plays every room on the page, they say what to do, a closed tab keeps your place, and each keeps its best', async () => {
   for (const kind of ['ranks', 'lock', 'worm', 'ossuary']) {
     const t = await start(), s = t.game.s, bot = new Bot('expert', 2);
     quiet(s);
@@ -454,9 +454,12 @@ test('a bot plays both rooms on the page, they say what to do, and a closed tab 
     t.run(0.9);
     assert.match(t.ids.whisper.textContent, { ranks: /Let none reach you/, lock: /change a bone/, worm: /Cut the worm to nothing/, ossuary: /Keep the skull up/ }[kind]);
     const open = waysOut(s)[0];
-    const play = (u) => { let held = -1, space = false; u.run(150, () => {
-      const y = u.game.s;
-      const { dir, fire } = y.below && !y.below.over ? bot.look(y) : { dir: -1, fire: false };
+    // The bot clears one wave, then gives up: still in the others, guessing blind at the lock.
+    let cleared = false;
+    const play = (u) => { let held = -1, space = false; u.run(150, (i) => {
+      const y = u.game.s, b = y.below;
+      cleared ||= b?.wave > 1;
+      const { dir, fire } = !b || b.over ? { dir: -1, fire: false } : b.wave > 1 ? { dir: -1, fire: b.kind === 'lock' && i % 20 < 10 } : bot.look(y);
       if (dir !== held) { if (held >= 0) u.up(ARROWS[held]); if (dir >= 0) u.down(ARROWS[dir]); held = dir; }
       if (fire !== space) { if (fire) u.down('Space'); else u.up('Space'); space = fire; }
     }); };
@@ -471,6 +474,8 @@ test('a bot plays both rooms on the page, they say what to do, and a closed tab 
     play(again);
     assert.equal(again.game.s.below, null);
     assert.equal(again.game.s.phase, 'ready');
+    assert.equal(again.game.s.picks || 1, cleared ? 2 : 1); // a wave cleared wins the prize
+    if (cleared) assert.ok(JSON.parse(again.store['gravesalt.2']).rooms[kind] > 0);
     assert.ok(open >= 0);
     clean(t, again);
   }

@@ -197,6 +197,7 @@ const VOICE = {
   slot: () => hiss({ len: 0.025, vol: 0.14, freq: 2200, q: 8 }),
   bone: (e) => { tone(note(5 + e.n), { len: 0.07, vol: 0.06, type: 'triangle' }); hiss({ len: 0.02, vol: 0.1, freq: 1700, q: 6 }); },
   turn: (e) => { hiss({ len: 0.09, vol: 0.25, freq: 900, q: 4 }); e.marks.forEach((m, i) => { if (m) bell(note(m === 2 ? 10 + i : 3), 0.15 + i * 0.14, m === 2 ? 0.1 : 0.06, 0.8); }); },
+  wave: () => [3, 7, 10, 15].forEach((n, i) => bell(note(n), 0.1 + i * 0.08, 0.1, 1.2)),
   roomOver: (e) => (e.won ? [3, 5, 8, 10, 13, 15] : [7, 5, 3, 0]).forEach((n, i) => bell(note(n), 0.25 + i * 0.1, 0.12, 1.6)),
   late: () => { bell(98, 0, 0.3, 2.5); bell(98, 0.7, 0.3, 2.5); },
   hat: () => [4, 7, 9, 12, 16].forEach((n, i) => bell(note(n), i * 0.09, 0.13, 1.4)),
