@@ -136,6 +136,9 @@ button:focus-visible { text-decoration: underline; text-underline-offset: 5px; }
 .shelf .person b { position: absolute; right: 5px; bottom: 5px; font: 400 15px/1 "Fell SC"; color: var(--flame); text-shadow: 0 0 4px var(--ink), 0 0 3px var(--ink); }
 .shelf .away canvas { filter: brightness(0) opacity(.55); }
 .shelf .on { border-color: var(--flame) !important; box-shadow: 0 0 9px #f2a54188; }
+.shelf.badges { grid-template-columns: repeat(6, auto); }
+.won-badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; }
+.won-badges span { display: flex; align-items: center; gap: 4px; color: var(--flame); }
 .shelf button { padding: 6px; background: #1a2725; border: 1px solid #31433f; border-radius: 3px; line-height: 0; }
 .shelf button:hover, .shelf button:focus-visible { border-color: var(--flame); }
 #panel .note { min-height: 2.7em; color: var(--bone); font-style: italic; }

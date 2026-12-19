@@ -88,6 +88,21 @@ test('winning opens the next darkness, which the title then offers and new runs 
 const SHELF = (...ids) => Object.fromEntries(ids.map((id) => [id, 1]));
 const with_ = (keep) => ({ store: { 'gravesalt.2': JSON.stringify(keep) } });
 
+test('badges: older saves get what they already did, the first dawn earns one out loud, and the shelf shows them', async () => {
+  const t = await new Tab(with_({ best: 5000, bestNight: 21 })).boot();
+  t.run(0.3);
+  assert.match(t.ids.panel.textContent, /Badges 3\/17/); // first light, fifteen and twenty nights
+  t.click('Badges');
+  t.run(0.8);
+  assert.match(t.panel, /^Badges 3\/17/);
+  const u = await start(), said = [];
+  pickClean(u);
+  u.run(4, () => said.push(u.ids.whisper.textContent));
+  assert.ok(said.some((w) => /Badge: First Light!/.test(w)));
+  assert.deepEqual(u.game.keep.badges, ['dawn']);
+  clean(t, u);
+});
+
 test('somebody who won before there was a darkness has the first one open, and the fifth opens nothing more', async () => {
   const t = await new Tab(with_({ wins: 2, best: 9 })).boot();
   t.run(0.3);

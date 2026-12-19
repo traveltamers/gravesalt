@@ -8,6 +8,7 @@ import { CHARMS, BONDS, bondsOf, wouldBind } from '../src/charms.js';
 import { rand } from '../src/rng.js';
 import { RELICS, WAKES } from '../src/relics.js';
 import { daring } from '../src/dares.js';
+import { BADGES, award } from '../src/badges.js';
 
 const STILL = { dir: -1, fire: false };
 
@@ -1104,4 +1105,19 @@ test('a gleaner runs off eating salt, cannot catch you, and gives the salt back 
   const ev = run(s, 0.05, STILL);
   assert.equal(s.hunters.length, 0);
   assert.ok(has(ev, 'gleaned').length === 1 && s.souls.length >= 4);
+});
+
+test('badges are earned once, from what happened or what was kept', () => {
+  const keep = { badges: [], waves: {}, deepest: 0, relics: {} };
+  assert.deepEqual(award([{ type: 'gleaned' }], null, keep), ['thief']);
+  assert.deepEqual(award([{ type: 'gleaned' }], null, keep), []); // once only
+  keep.waves = { ranks: 2, worm: 1, ossuary: 1 };
+  assert.deepEqual(award([], null, keep), ['ranks']);
+  keep.waves.lock = 1;
+  keep.deepest = 16;
+  assert.deepEqual(award([{ type: 'dawn', night: 16, unhurt: true }], null, keep), ['dawn', 'clean', 'n15', 'holes']);
+  const s = newRun(3);
+  s.chain = 40;
+  assert.deepEqual(award([], s, keep), ['streak']);
+  assert.ok(Object.values(BADGES).every((b) => b.name && b.text && [0, 1, 2].includes(b.tier)));
 });

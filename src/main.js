@@ -6,6 +6,8 @@ import { GHOSTS } from './ghosts.js';
 import { RELICS, WAKES } from './relics.js';
 import { KEEPERS, shelfOf, hired, known } from './keepers.js';
 import { DEEDS, deckFor, tally, nextDeed } from './deeds.js';
+import { BADGES, award } from './badges.js';
+import { drawBadge } from './badgeart.js';
 import { Bot, chooseCharm, chooseDrop } from './bot.js';
 import { hashSeed } from './rng.js';
 import { View, STRANGE } from './view.js';
@@ -98,13 +100,23 @@ function answer(ev, now) {
     if (e.type === 'last') tell('last', 'Last grain. Take it and the yard goes up.');
     if (e.type === 'dareLost') note('Caught. Dare lost.');
     if (e.type === 'dawn' && e.dare) note(e.dare === 'life' ? 'Dare won: a life.' : 'Dare won: pick twice.');
-    if (e.type === 'dawn') { view.banner = { title: 'Dawn', sub: `+${fmt(e.bonus)}` }; standing = pace(e.night); }
+    if (e.type === 'dawn') { view.banner = { title: 'Dawn', sub: `+${fmt(e.bonus)}` }; standing = pace(e.night); keep.deepest = Math.max(keep.deepest, e.night); }
+    if (e.type === 'wave') keep.waves[e.kind] = Math.max(keep.waves[e.kind] || 0, e.n);
   }
   const won = tally(ev, s, keep);
   if (won.length) {
     run.deeds.push(...won);
     if (!run.daily) won.forEach((id) => unlock(s, id)); // tonight's yard is the same for everyone
     note(`Unlocked: ${CHARMS[won[0]].name}.`);
+  }
+  const marks = award(ev, s, keep);
+  if (marks.length) { // said out loud: a badge is rare
+    run.badges.push(...marks);
+    for (const id of marks) note(`Badge: ${BADGES[id].name}!`);
+    const shout = [{ type: 'badge', tier: Math.max(...marks.map((id) => BADGES[id].tier)) }];
+    audio.play(shout);
+    view.react(shout, s);
+    save(keep);
   }
   teach(ev);
   if (['dead', 'won', 'charm'].includes(s.phase)) {
@@ -145,7 +157,7 @@ const grudge = () => (keep.grudge && Object.hasOwn(GHOSTS, keep.grudge.type) && 
 const chosen = () => (hired(keep.who, keep.relics) ? keep.who : 'keeper');
 function begin(seed, day = null, dark = day ? 0 : keep.dark, who = day ? 'keeper' : chosen()) {
   bury(slot(day));
-  run = { daily: day, target: day ? keep.daily[day]?.score || 0 : keep.best, deeds: [], finds: [], counted: 0 };
+  run = { daily: day, target: day ? keep.daily[day]?.score || 0 : keep.best, deeds: [], finds: [], badges: [], counted: 0 };
   s = newRun(seed, day ? undefined : deckFor(keep), dark, who, day ? [] : Object.keys(RELICS).filter((id) => !keep.relics[id]), day ? null : grudge()); // tonight's yard is the same for everyone
   enter();
   announce();
@@ -163,7 +175,7 @@ function resume(where) {
   try {
     if (!Array.isArray(state.wall) || !state.player || !Number.isFinite(state.score)) throw new Error('not a run');
     s = state;
-    run = { daily: null, target: 0, counted: 0, ...rest, deeds: rest.deeds || [], finds: rest.finds || [] };
+    run = { daily: null, target: 0, counted: 0, ...rest, deeds: rest.deeds || [], finds: rest.finds || [], badges: rest.badges || [] };
     if (s.phase === 'play' || s.phase === 'ready') { if (s.below) { s.below.wait = true; s.below.was = null; s.below.held = true; } else holdStill(s); }
     s.drift ??= 20; // runs saved before dreads blew in, before there were other keepers, and so on
     if (!known(s.who)) s.who = 'keeper';
@@ -363,6 +375,7 @@ function title() {
   notes = [];
   current = null;
   write('');
+  if (award([], null, keep).length) save(keep); // what older saves had already done
   const d = keep.daily[today()], go = keep.run ? () => resume('run') : fresh, tonight = keep.nightly?.daily === today();
   demo = newDemo();
   view.reset();
@@ -371,7 +384,7 @@ function title() {
     el('div', {},
       button(keep.run ? `Continue night ${roman(keep.run.state?.night || 1)}` : 'Begin', go, 'go'),
       row(keep.run ? button('New run', replace) : '', button(tonight ? `Tonight’s yard, night ${roman(keep.nightly.state?.night || 1)}` : d ? `Tonight’s yard: ${fmt(d.score)}` : 'Tonight’s yard', playDaily)),
-      row(button(`Reliquary ${found().length}/${Object.keys(RELICS).length}`, () => reliquary(title)), button('Deeds', () => deeds(title)), button('The dead', () => spirits(title))),
+      row(button(`Reliquary ${found().length}/${Object.keys(RELICS).length}`, () => reliquary(title)), button(`Badges ${keep.badges.length}/${Object.keys(BADGES).length}`, () => badges(title)), button('Deeds', () => deeds(title)), button('The dead', () => spirits(title))),
       keep.darkest || others() ? button(`Change ${[others() && 'keeper', keep.darkest && 'darkness'].filter(Boolean).join(' or ')}`, setup) : '',
       keep.best ? el('p', {}, `Best ${fmt(keep.best)}, night ${roman(keep.bestNight)}`) : ''));
   $('panel').className = 'title';
@@ -533,6 +546,7 @@ function spoils() {
   const next = nextDeed(keep);
   return [
     run.finds.length ? relicRow(run.finds) : '',
+    run.badges.length ? el('div', { className: 'won-badges' }, ...run.badges.map((id) => el('span', {}, badgePic(id, 40), BADGES[id].name))) : '',
     run.deeds.length ? el('p', { className: 'earned' }, `New charm${run.deeds.length > 1 ? 's' : ''} unlocked: ${run.deeds.map((id) => CHARMS[id].name).join(', ')}. From now on you may be offered ${run.deeds.length > 1 ? 'them' : 'it'} at dawn.`) : '',
     next ? el('p', {}, `Next charm: ${CHARMS[next].name}. ${DEEDS[next].text}${DEEDS[next].so ? ` (${DEEDS[next].so({ s, keep })})` : ''}.`) : joined().length ? '' : el('p', {}, goal()),
   ];
@@ -622,6 +636,7 @@ function picture(size, paint) {
   return cv;
 }
 const charmPic = (id, pair, size = 40) => picture(size, (g, c) => drawCharm(g, id, c, c, size * 1.9, pair));
+const badgePic = (id, size = 48) => picture(size, (g, c) => drawBadge(g, id, c, c, size * 1.9));
 const relicPic = (id, size = 56) => picture(size, (g, c) => drawRelic(g, id, c, c, size * 1.7, !keep.relics[id]));
 const relicRow = (ids) => el('div', { className: 'row finds' }, ...ids.map((id) => el('figure', {}, relicPic(id, 48), el('figcaption', {}, RELICS[id].name))));
 
@@ -657,6 +672,19 @@ function reliquary(back) {
   shelf.append(home);
   mark();
   panel({ Escape: back }, el('h2', {}, 'Reliquary'), shelf, note, button('Back', back, 'go'));
+  $('panel').className = 'reliquary';
+}
+
+function badges(back) {
+  const note = el('p', { className: 'note' }, keep.badges.length ? 'Touch a badge to read it.' : 'Badges are for things done. Touch one to see how to earn it.');
+  const shelf = el('div', { className: 'shelf badges' }, ...Object.keys(BADGES).map((id) => {
+    const have = keep.badges.includes(id), { name, text } = BADGES[id];
+    const b = el('button', { type: 'button', onclick: () => { note.textContent = `${have ? name : 'Not yet'}. ${text}.`; } }, badgePic(id, 46));
+    b.setAttribute('aria-label', have ? name : `${text}, not earned yet`);
+    b.classList.toggle('away', !have);
+    return b;
+  }));
+  panel({ Escape: back }, el('h2', {}, `Badges ${keep.badges.length}/${Object.keys(BADGES).length}`), shelf, note, button('Back', back, 'go'));
   $('panel').className = 'reliquary';
 }
 
