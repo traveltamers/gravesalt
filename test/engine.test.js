@@ -1295,3 +1295,12 @@ test('past night ten some of the dead wear charms: warded ones shrug off blasts 
   const hit = has(run(s, 0.2), 'burst');
   assert.deepEqual([hit.length, hit[0].good, hit[0].points], [1, 'ward', 300]);
 });
+
+test('the second night always has a sinkhole waiting', () => {
+  for (let seed = 0; seed < 50; seed++) {
+    const s = newRun(seed);
+    s.phase = 'charm'; takeCharm(s, null);
+    assert.equal(s.night, 2);
+    assert.ok(s.pitDue, `seed ${seed}`);
+  }
+});

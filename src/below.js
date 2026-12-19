@@ -20,8 +20,8 @@ const COLS = 8, ROWS = 4;
 
 // ---------------------------------------------------------------- the hole
 
-// Settled at dusk: whether tonight has a sinkhole. By the fourth night there has always been one.
-export const pitTonight = (s) => s.night > 1 && !bossFor(s.night) && (rand(s) < 0.4 || (s.night >= 3 && !s.pits));
+// Settled at dusk: whether tonight has a sinkhole. The second night always has one, so a new player meets the rooms below early.
+export const pitTonight = (s) => s.night > 1 && !bossFor(s.night) && (rand(s) < 0.4 || !s.pits);
 
 // Settled at dusk too: on some nights one walk through a side gate (the first, second or third)
 // ends somewhere else. 0 for none.

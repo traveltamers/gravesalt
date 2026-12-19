@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Night II always opens a sinkhole, so the rooms below are found early
 - Past night X some of the dead rise wearing charms of their own: warded (blasts, shards and bells pass them by, so only a direct shot works), swift, or shrouded (unseen until close). Each pays three times as much
 - The jackdaw: from night VI it sometimes flies in and steals your newest charm. Shoot it to win the charm back; let it leave the yard and the charm is gone. A badge for catching one
 - A fifth room below, the Ferry: hop over a road of hearses and wisps, ride coffins across the black river, and fill three moorings; with its own badge, Ferryman
