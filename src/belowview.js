@@ -2,6 +2,7 @@
 import { W, H, xOf, yOf } from './maze.js';
 import { FLOOR, SLOTS, BONES, FALL, LOW, LID, BRICK_W, BRICK_H, mark, piece, skullSize, lidOf } from './below.js';
 import { drawGhost, drawKeeper, drawHat } from './sprites.js';
+import { drawBadge } from './badgeart.js';
 
 const INK = '#0c0908', FLAME = '#f2a541', PALE = '#7fb4c9';
 const TINT = ['#efe7d2', '#dc5a48', '#7fc98a', '#f3c552', '#6fa8dc', '#b493ff'];
@@ -96,6 +97,7 @@ export function drawPit(v, pit, now) {
     g.beginPath(); g.ellipse(x, y, r * (0.8 - i * 0.2), r * (0.66 - i * 0.17), 0, a, a + 1.5); g.stroke();
   }
   g.globalAlpha = 1;
+  if (open >= 1) drawBadge(g, pit.kind, x, y - u * (1.25 + 0.12 * Math.sin(now * 3)), u * 1.05); // which room is down there
 }
 
 export function drawFalling(v, s, now) {

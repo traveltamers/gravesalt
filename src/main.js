@@ -1,5 +1,5 @@
 import { DARES, PRIZES } from './dares.js';
-import { ROOMS, wormLeft } from './below.js';
+import { ROOMS, LADDER, wormLeft } from './below.js';
 import { newRun, tick, takeCharm, holdStill, MAX_LIVES, worth, lateGift, needsRoom, isOpen, REWARDS, CHARM_ROOM, unlock, keepVigil, bossFor, multOf, vigilMax, ammoMax, grainsPerShot, packSize, greatReady, unarmed, MAX_DARK, DARKNESS, SALTS, DT } from './engine.js';
 import { CHARMS, BONDS, count, bondsOf, wouldBind } from './charms.js';
 import { GHOSTS } from './ghosts.js';
@@ -81,7 +81,7 @@ function answer(ev, now) {
     if (e.type === 'fall' && e.how === 'gate') note('The gate leads below.');
     if (e.type === 'fall') view.banner = null;
     if (e.type === 'land') view.banner = { title: ROOMS[e.kind].name, sub: `${e.how === 'gate' ? 'Win: a full gun' : 'Win: an extra pick'}${keep.rooms[e.kind] ? ` · best ${fmt(keep.rooms[e.kind])}` : ''}` };
-    if (e.type === 'wave') view.banner = { title: `Wave ${roman(e.n + 1)}`, sub: e.n === 1 ? 'Prize won. Keep going!' : fmt(e.tally) };
+    if (e.type === 'wave') view.banner = { title: `Wave ${roman(e.n + 1)}`, sub: ladder(e) };
     if (e.type === 'waveOn') view.banner = null;
     if (e.type === 'roomOver') roomBest(e);
     if (e.type === 'climb') { controls.settle(); view.banner = null; }
@@ -422,6 +422,14 @@ function stamps() {
     card.style.animationDelay = `${0.35 + i * 0.25}s`;
     return card;
   }));
+}
+
+// Between waves: what was just won, or what the wave ahead pays.
+function ladder({ n, how }) {
+  const prize = how === 'gate' ? 'points' : 'another pick', won = LADDER[n], next = LADDER[n + 1];
+  if (won === 'life') return 'A life! Keep going';
+  if (won === 'prize') return n === 1 ? 'Prize won. Keep going!' : `${how === 'gate' ? 'Points' : 'Another pick'}!`;
+  return next ? `Clear it for ${next === 'life' ? 'a life' : prize}` : 'For glory';
 }
 
 // A room's own high score, kept apart from the yard's.

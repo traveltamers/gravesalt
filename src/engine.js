@@ -909,7 +909,7 @@ function bang(s, ev) {
 }
 
 // One more life, or once there are MAX_LIVES, its worth in points.
-function life(s, ev) {
+export function life(s, ev) {
   if (s.hp < MAX_LIVES) { s.hp++; return; }
   const points = worth(s, 2500 * Math.max(1, s.night));
   s.score += points;

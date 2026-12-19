@@ -857,9 +857,20 @@ test('on some nights a side gate leads below instead, on the walk through it the
   assert.equal(s.gateDue, 0);
   until(s, STILL, () => s.below.age >= 0, 2);
   const score = s.score;
-  Object.assign(s.below, { over: { won: true }, clock: 0 });
+  Object.assign(s.below, { over: { won: true }, clock: 0, wave: 2 });
   until(s, STILL, () => !s.below, 2);
   assert.deepEqual([s.picks || 1, s.score > score, s.ammo], [1, true, ammoMax(s)]); // a gate pays salt and points, not a charm
+});
+
+test('deep in a room the prizes climb: a pick for the first wave, a life for the third, a pick again for the fifth', () => {
+  const pays = (waves) => {
+    const s = fallen('worm');
+    s.hp = 2;
+    Object.assign(s.below, { over: { won: waves > 0 }, clock: 0, wave: waves + 1 });
+    until(s, STILL, () => !s.below, 2);
+    return [s.picks || 1, s.hp];
+  };
+  assert.deepEqual([pays(0), pays(1), pays(2), pays(3), pays(5)], [[1, 2], [2, 2], [2, 2], [2, 3], [3, 3]]);
 });
 
 test('the yard holds still while you are below, and you climb out safe where you fell', () => {

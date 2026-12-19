@@ -1,9 +1,9 @@
 // What is under the yard. Now and then the ground gives way, and whoever steps in plays an older game
-// for a prize. Clear it and another, harder wave comes, until the keeper is beaten; the first clear
-// wins the prize, the rest only points. The yard holds still until they climb out. Losing costs nothing.
+// for a prize. Clear it and another, harder wave comes, until the keeper is beaten. The first clear
+// wins the prize, the third a life, the fifth the prize again. The yard holds still until they climb out. Losing costs nothing.
 import { UP, RIGHT, DOWN, LEFT, xOf, yOf, flood } from './maze.js';
 import { rand, randInt, pick, shuffle } from './rng.js';
-import { DT, at, worth, holdStill, ammoMax, bossFor } from './engine.js';
+import { DT, at, worth, holdStill, ammoMax, bossFor, life } from './engine.js';
 
 export const ROOMS = {
   ranks: { name: 'The Ranks', rule: 'Move, fire. Let none reach you.' },
@@ -67,7 +67,7 @@ const hardOf = (s, b) => Math.min(s.night, 12) + 2 * (b.wave - 1);
 // The wall, the ranks, the worm or the lock is gone: a breath, your hat back, then the next.
 function cleared(b, ev) {
   b.rest = 1.6;
-  ev.push({ type: 'wave', kind: b.kind, n: b.wave, tally: b.tally });
+  ev.push({ type: 'wave', kind: b.kind, how: b.how, n: b.wave, tally: b.tally });
 }
 
 // One sixtieth of a second underground.
@@ -112,14 +112,19 @@ function finish(b, ev, wait = 1.8) {
   ev.push({ type: 'roomOver', kind: b.kind, how: b.how, won, tally: b.tally, waves: b.wave - 1 });
 }
 
+// What each number of waves cleared pays, on the way out.
+export const LADDER = { 1: 'prize', 3: 'life', 5: 'prize' };
+
 function climb(s, ev) {
-  const { kind, over, how } = s.below;
+  const { kind, over, how, wave } = s.below;
   s.below = null;
-  if (over.won) { // a sinkhole pays a charm; a gate, only salt and points
-    if (how === 'gate') s.score += worth(s, 300 * s.night);
+  for (let n = 1; n < wave; n++) {
+    if (LADDER[n] === 'life') life(s, ev);
+    else if (LADDER[n] !== 'prize') continue;
+    else if (how === 'gate') s.score += worth(s, 300 * s.night * n); // a sinkhole pays a charm; a gate, only salt and points
     else s.picks = (s.picks || 1) + 1;
-    s.ammo = Math.max(s.ammo, ammoMax(s));
   }
+  if (over.won) s.ammo = Math.max(s.ammo, ammoMax(s));
   holdStill(s);
   s.player.safe = 2.5;
   ev.push({ type: 'climb', kind, won: over.won });
