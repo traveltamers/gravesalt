@@ -1304,3 +1304,10 @@ test('the second night always has a sinkhole waiting', () => {
     assert.ok(s.pitDue, `seed ${seed}`);
   }
 });
+
+test('every hat but the first comes with a real badge, and is owned once that badge is', async () => {
+  const { HATS, owned, hatFor } = await import('../src/hats.js');
+  for (const [id, h] of Object.entries(HATS)) if (h.from) { assert.ok(BADGES[h.from], id); assert.equal(hatFor(h.from), id); }
+  assert.deepEqual(owned({ badges: [] }), ['topper']);
+  assert.deepEqual(owned({ badges: ['daw', 'n15'] }), ['topper', 'feather', 'cowl']);
+});

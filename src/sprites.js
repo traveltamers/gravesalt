@@ -1,5 +1,6 @@
 // Every figure is drawn from code, in a box one unit wide centred on the origin.
 import { KEEPERS } from './keepers.js';
+import { hatShape, look } from './hats.js';
 
 export const HUE = {
   shade: '#c9d3df', wisp: '#6fd0e8', gnawer: '#a9c65a', hound: '#e06a52',
@@ -160,9 +161,8 @@ export function drawHat(g, who, x, y, size) {
   g.save();
   g.translate(x, y);
   g.rotate(-0.14);
-  g.scale(size, size);
-  g.fillStyle = felt; dot(g, 0, 0, 0.3, 0.07); g.fillRect(-0.16, -0.26, 0.32, 0.26);
-  g.fillStyle = band; g.fillRect(-0.16, -0.11, 0.32, 0.08);
+  g.scale(size * 1.2, size * 1.2);
+  hatShape(g, look.hat, felt, band);
   g.restore();
 }
 
@@ -183,8 +183,7 @@ export function drawKeeper(g, x, y, size, t, o = {}) {
   g.fillStyle = up ? '#4a3626' : SKIN; dot(g, down || up ? 0 : 0.03, -0.16, 0.12, 0.12);
   g.fillStyle = INK;
   if (down) { dot(g, -0.045, -0.14, 0.018); dot(g, 0.045, -0.14, 0.018); } else if (!up) dot(g, 0.085, -0.15, 0.018);
-  g.fillStyle = HAT; dot(g, 0, -0.23, 0.25, 0.055); g.fillRect(-0.13, -0.42, 0.26, 0.2);
-  g.fillStyle = BAND; g.fillRect(-0.13, -0.29, 0.26, 0.05);
+  g.save(); g.translate(0, -0.23); hatShape(g, o.hat || look.hat, HAT, BAND); g.restore();
   if (down) gun(g, 0.1, 0.06, Math.PI / 2, o.empty);
   else if (!up && !o.out) gun(g, 0.06, 0.07, 0, o.empty);
   g.restore();

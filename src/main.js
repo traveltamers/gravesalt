@@ -9,6 +9,7 @@ import { KEEPERS, shelfOf, hired, known } from './keepers.js';
 import { DEEDS, deckFor, tally, nextDeed } from './deeds.js';
 import { BADGES, award, closest } from './badges.js';
 import { drawBadge } from './badgeart.js';
+import { HATS, hatFor, owned, look, hatShape, hatSvg } from './hats.js';
 import { Bot, chooseCharm, chooseDrop } from './bot.js';
 import { hashSeed } from './rng.js';
 import { View, STRANGE } from './view.js';
@@ -35,6 +36,7 @@ const today = () => {
 const found = () => Object.keys(RELICS).filter((id) => keep.relics[id]);
 
 const keep = load();
+look.hat = HATS[keep.hat] && owned(keep).includes(keep.hat) ? keep.hat : 'topper';
 const view = new View($('yard'));
 let s = null;          // the run in hand, or null
 let demo = null;       // the yard that plays itself behind the title
@@ -121,6 +123,9 @@ function answer(ev, now) {
     run.badges.push(...marks);
     keep.unseen = [...new Set([...keep.unseen, ...marks])];
     for (const id of marks) earned({ kind: 'badge', id, kicker: 'Badge earned', title: BADGES[id].name, color: TIER[BADGES[id].tier] });
+    const hats = marks.map(hatFor).filter(Boolean);
+    for (const h of hats) earned({ kind: 'hat', id: h, kicker: 'New hat! Worn now', title: HATS[h].name, color: '#f2a541' });
+    if (hats.length) { keep.hat = look.hat = hats.at(-1); save(keep); } // put on at once, so it is seen
     if (inView()) { // otherwise it chimes when its panel shows it
       const shout = [{ type: 'badge', tier: Math.max(...marks.map((id) => BADGES[id].tier)) }];
       audio.play(shout);
@@ -286,7 +291,7 @@ const meet = (type) => { if (keep.learned.includes('burst')) tell(type, `${GHOST
 
 const hat = (who) => {
   const { felt, band } = KEEPERS[who] || KEEPERS.keeper;
-  return `<svg viewBox="0 0 30 24" aria-hidden="true"><path d="M8 18V5q7-4 14 0v13z" fill="${felt}"/><path d="M8 12h14v4H8z" fill="${band}"/><ellipse cx="15" cy="18.5" rx="14" ry="3.5" fill="${felt}"/></svg>`;
+  return hatSvg(look.hat, felt, band);
 };
 const shown = {};
 const put = (id, key, set) => { if (shown[id] !== key) { shown[id] = key; set($(id)); } }; // touch the page only when it changes
@@ -306,7 +311,7 @@ function hud() {
     put('quota', left, (n) => { n.textContent = left; });
   } else if (party) put('quota', `feast ${Math.ceil(party.t)}`, (n) => { n.textContent = `${Math.max(0, Math.ceil(party.t))} seconds`; });
   else put('quota', boss ? GHOSTS[boss.type].name : s.left, (n) => { n.textContent = boss ? GHOSTS[boss.type].name : `${s.left} salt`; });
-  put('candles', `${s.who}${s.hp}`, (n) => { n.innerHTML = s.hp > 5 ? `${hat(s.who)}<b>×${s.hp}</b>` : hat(s.who).repeat(Math.max(0, s.hp)); n.setAttribute('aria-label', `${s.hp} lives`); });
+  put('candles', `${s.who}${s.hp}${look.hat}`, (n) => { n.innerHTML = s.hp > 5 ? `${hat(s.who)}<b>×${s.hp}</b>` : hat(s.who).repeat(Math.max(0, s.hp)); n.setAttribute('aria-label', `${s.hp} lives`); });
   put('vigil', s.vigil > 0 && mult > 1 ? Math.ceil(60 * s.vigil) : 0, (n) => {
     n.classList.toggle('on', s.vigil > 0 && mult > 1);
     n.firstElementChild.style.setProperty('--left', `${(100 * s.vigil) / vigilMax(s)}%`);
@@ -419,6 +424,7 @@ function paintEarned(g, { kind, id }, x, y, size) {
   else if (kind === 'charm') drawCharm(g, id, x, y, size * 0.9);
   else if (kind === 'ghost') drawGhost(g, id, x, y + size * 0.08, size * 0.8, 0, { still: true, awake: true });
   else if (kind === 'keeper') drawKeeper(g, x, y + size * 0.3, size * 0.8, 0, { who: id, dir: 0 });
+  else if (kind === 'hat') { const { felt, band } = KEEPERS[s?.who] || KEEPERS.keeper; g.save(); g.translate(x, y + size * 0.14); g.scale(size * 1.35, size * 1.35); hatShape(g, id, felt, band); g.restore(); }
 }
 // What was earned while a panel was up, stamped in at its top, with the chime once the panel settles.
 function stamps() {
@@ -733,7 +739,19 @@ function reliquary(back) {
 }
 
 function badges(back) {
-  const note = el('p', { className: 'note' }, keep.badges.length ? 'Touch a badge to read it.' : 'Badges are for things done. Touch one to see how to earn it.');
+  const note = el('p', { className: 'note' }, keep.badges.length ? 'Touch a badge to read it, a hat to wear it.' : 'Badges are for things done. Touch one to see how to earn it.');
+  const mine = owned(keep), { felt, band } = KEEPERS[keep.who] || KEEPERS.keeper;
+  const rack = el('div', { className: 'shelf hats' }, ...Object.keys(HATS).map((h) => {
+    const have = mine.includes(h), from = HATS[h].from;
+    const b = el('button', { type: 'button', onclick: () => {
+      if (!have) { note.textContent = `${HATS[h].name}: comes with ${BADGES[from].name}. ${BADGES[from].text}.`; return; }
+      keep.hat = look.hat = h; save(keep); badges(back);
+    } }, picture(52, (g, c) => { g.save(); g.translate(c, c + 20); g.scale(205, 205); hatShape(g, h, felt, band); g.restore(); }));
+    b.setAttribute('aria-label', have ? `Wear the ${HATS[h].name}` : `${HATS[h].name}, not yet`);
+    b.classList.toggle('away', !have);
+    b.classList.toggle('worn', look.hat === h);
+    return b;
+  }));
   const shelf = el('div', { className: 'shelf badges' }, ...Object.keys(BADGES).map((id) => {
     const have = keep.badges.includes(id), { name, text } = BADGES[id];
     const b = el('button', { type: 'button', onclick: () => { note.textContent = `${have ? name : 'Not yet'}. ${text}.`; } }, badgePic(id, 46));
@@ -743,7 +761,7 @@ function badges(back) {
     return b;
   }));
   if (keep.unseen.length) { keep.unseen = []; save(keep); }
-  panel({ Escape: back }, el('h2', {}, `Badges ${keep.badges.length}/${Object.keys(BADGES).length}`), shelf, note, button('Back', back, 'go'));
+  panel({ Escape: back }, el('h2', {}, `Badges ${keep.badges.length}/${Object.keys(BADGES).length}`), shelf, el('h3', {}, `Hats ${mine.length}/${Object.keys(HATS).length}`), rack, note, button('Back', back, 'go'));
   $('panel').className = 'reliquary';
 }
 

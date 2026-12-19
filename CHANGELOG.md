@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Hats to collect: seven come with badges and are put on the moment they are won. Swap them on the Badges shelf; the lives at the top wear the same hat
 - Night II always opens a sinkhole, so the rooms below are found early
 - Past night X some of the dead rise wearing charms of their own: warded (blasts, shards and bells pass them by, so only a direct shot works), swift, or shrouded (unseen until close). Each pays three times as much
 - The jackdaw: from night VI it sometimes flies in and steals your newest charm. Shoot it to win the charm back; let it leave the yard and the charm is gone. A badge for catching one

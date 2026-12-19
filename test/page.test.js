@@ -98,8 +98,8 @@ test('badges: older saves get what they already did, the first dawn stamps one o
   const u = await start();
   pickClean(u);
   u.run(4);
-  assert.match(u.ids.panel.textContent, /^Dawn\s*Badge earned\s*First Light/); // held while the dawn panel covered the yard, then stamped at its top
-  assert.deepEqual([u.game.keep.badges, u.game.keep.unseen], [['dawn'], ['dawn']]);
+  assert.match(u.ids.panel.textContent, /^Dawn\s*Badge earned\s*First Light\s*New hat! Worn now\s*Pilgrim Hat/); // held while the dawn panel covered the yard, then stamped at its top
+  assert.deepEqual([u.game.keep.badges, u.game.keep.unseen, u.game.keep.hat], [['dawn'], ['dawn'], 'pilgrim']);
   u.game.title();
   u.run(0.2);
   assert.match(u.ids.panel.textContent, /Badges 1\/19 new/);

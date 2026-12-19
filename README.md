@@ -22,7 +22,7 @@ A maze chase that shoots back. Free, in your browser, on a phone or a desktop.<b
 - Take a dare for a nastier night, and win a life if nothing catches you.
 - Fall into a sinkhole and play an old game underground for a prize: the marching dead, a grave-worm, a bone lock, a wall of bones, a river crossing. Each comes back in harder waves until you are beaten, and keeps its own high score.
 - Ten nights, two bosses, five keepers, five levels of darkness. Then stay on as long as you last.
-- Collect relics, badges and charms that stay with you from run to run.
+- Collect relics, badges, hats and charms that stay with you from run to run.
 - One shared yard a day, the same for everyone.
 
 | Fog nights | All Souls |
