@@ -53,8 +53,9 @@ test('every night opens the charm panel, the tenth opens the victory, and the vi
     assert.equal(allSouls(t), [3, 7].includes(night));
     t.run(1);
     if (night === 10) {
-      assert.match(t.panel, /The yard is quiet/);
-      t.click('Stay for night');
+      assert.match(t.panel, /The Hollow King falls/);
+      assert.match(t.panel, /Run won!/);
+      t.press('Space'); // a win is not an ending: one key carries on
       t.run(1);
     }
     assert.match(t.panel ?? 'no panel', /Dawn/);
@@ -115,7 +116,7 @@ test('somebody who won before there was a darkness has the first one open, and t
   u.game.s.night = 10;
   pickClean(u);
   u.run(4);
-  assert.match(u.panel, /The yard is quiet/);
+  assert.match(u.panel, /The Hollow King falls/);
   assert.doesNotMatch(u.panel, /is open to you/);
   clean(t, u);
 });
@@ -125,7 +126,7 @@ test('one press goes from a win into the new darkness, and from a full shelf int
   t.game.s.night = 10;
   pickClean(t);
   t.run(4);
-  t.click('Begin again in darkness I');
+  t.click('New run in darkness I');
   t.run(3);
   assert.deepEqual([t.game.s.dark, t.game.s.night, t.saved.laurels], [1, 1, { keeper: 1 }]);
   const u = await start(with_({ relics: SHELF('button', 'thimble', 'penny') })), s = quiet(u.game.s);
@@ -357,7 +358,7 @@ test('a bot plays the page through forty nights without one bad frame', async ()
     for (let i = 0; i < 40 && ['ready', 'dying', 'clear'].includes(s.phase); i++) { if (s.phase === 'ready') setOff(t); else t.run(0.1); } // the bot may have beaten the night itself
     if (s.phase === 'play' && !s.feast) { s.below = null; pickClean(t); t.run(4); }
     allSouls(t, () => { if (s.phase === 'play' && bot.look(s).fire) t.press('Space'); });
-    if (s.phase === 'won') { t.run(1); t.click('Stay for night'); }
+    if (s.phase === 'won') { t.run(1); t.click('On to night'); }
     assert.equal(s.phase, 'charm', `night ${night}`);
     t.run(1);
     const id = s.offer.length ? chooseCharm(s, 'expert', s) : null;

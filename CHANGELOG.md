@@ -4,6 +4,8 @@
 
 - Every dawn offers a life (Mend) and points (a Purse) below the charms. Neither is worn, so nobody is forced to give up a charm. Beeswax is gone: a life is never a charm now, and Candle in the Window binds Long Wick with the Rosary
 - Taking a life or a purse at dawn pops up a card saying what you got
+- Winning night X no longer feels like the end: the screen says the run is won, and Space (or Enter) carries straight on to dawn and night XI. A new run is one button down
+- The end screens' last goal says plainly what is next, such as "Next: beat night X as The Seamstress"
 
 ## 0.6.0 (2026-12-19)
 

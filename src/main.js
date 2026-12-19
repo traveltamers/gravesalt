@@ -427,7 +427,7 @@ function paintEarned(g, { kind, id }, x, y, size) {
   else if (kind === 'relic') drawRelic(g, id, x, y, size * 0.95);
   else if (kind === 'charm') drawCharm(g, id, x, y, size * 0.9);
   else if (kind === 'ghost') drawGhost(g, id, x, y + size * 0.08, size * 0.8, 0, { still: true, awake: true });
-  else if (kind === 'keeper') drawKeeper(g, x, y + size * 0.3, size * 0.8, 0, { who: id, dir: 0 });
+  else if (kind === 'keeper') drawKeeper(g, x, y + size * 0.08, size * 1.15, 0, { who: id, dir: 2 });
   else if (kind === 'hat') { const { felt, band } = KEEPERS[s?.who] || KEEPERS.keeper; g.save(); g.translate(x, y + size * 0.14); g.scale(size * 1.35, size * 1.35); hatShape(g, id, felt, band); g.restore(); }
 }
 // What was earned while a panel was up, stamped in at its top, with the chime once the panel settles.
@@ -635,7 +635,7 @@ function goal() {
   const missing = Object.keys(RELICS).length - found().length;
   if (missing) return `${missing} relic${missing > 1 ? 's' : ''} still to find. Each full shelf brings a new keeper.`;
   for (let d = 0; d <= keep.darkest; d++) for (const who of Object.keys(KEEPERS)) {
-    if ((keep.laurels[who] || 0) <= d) return `${KEEPERS[who].name} has not yet won ${d ? `in darkness ${roman(d)}` : 'a run'}.`;
+    if ((keep.laurels[who] || 0) <= d) return `Next: beat night X as ${KEEPERS[who].name}${d ? ` in darkness ${roman(d)}` : ''}.`;
   }
   return 'Every keeper has won in every darkness. The dead have started telling stories about you.';
 }
@@ -654,19 +654,20 @@ const joined = () => hiredTonight().filter(known);
 const playAs = (who) => { keep.who = who; save(keep); fresh(); };
 const intoDark = (dark) => { keep.dark = dark; save(keep); fresh(); };
 
+// Night X won. Not an ending: Space carries straight on into dawn and night XI.
 function victory() {
   const stay = () => { keepVigil(s); keepRun(); offer(); };
   const on = () => (run.darker ? intoDark(run.darker) : fresh());
-  panel({ Enter: on, Escape: title },
-    el('h2', {}, 'The yard is quiet'),
+  run.pending.unshift({ kind: 'keeper', id: s.who, kicker: 'Run won!', title: KEEPERS[s.who].name, color: '#f3c552' });
+  panel({ Enter: stay, Space: stay, Escape: title },
+    el('h2', {}, 'The Hollow King falls'),
     stamps(),
     el('p', { className: 'big' }, fmt(s.score)),
-    el('p', {}, `The Hollow King is under the ground, and ${KEEPERS[s.who].name.replace('The', 'the')} has seen the sun come up${s.dark ? ` in darkness ${roman(s.dark)}` : ''}. ${s.banished} laid to rest, best streak ×${s.bestMult}.`),
+    el('p', {}, `Run won${s.dark ? ` in darkness ${roman(s.dark)}` : ''}. The night goes on.`),
     ...spoils(),
     ...invitations(),
-    button(run.darker ? `Begin again in darkness ${roman(run.darker)}` : 'Begin again', on, 'go'),
-    button(`Stay for night ${roman(s.night + 1)}`, stay),
-    row(button('Copy result', share), button('Title', title)));
+    button(`On to night ${roman(s.night + 1)}`, stay, 'go'),
+    row(button(run.darker ? `New run in darkness ${roman(run.darker)}` : 'New run', on), button('Copy result', share), button('Title', title)));
   $('panel').className = 'sunrise';
   settlePanel();
 }
