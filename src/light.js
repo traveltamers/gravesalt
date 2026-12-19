@@ -2,6 +2,7 @@
 // over the yard softens every edge. Hedges throw shadows away from the keeper.
 import { W, H, N, xOf, yOf } from './maze.js';
 import { at, lanterns, fearMax } from './engine.js';
+import { MOONS } from './moons.js';
 
 const K = 7, RAYS = 220, STEP = 0.15, INTO = 0.55; // pixels per tile; how far light soaks into a hedge
 
@@ -53,10 +54,10 @@ export class Light {
   draw(out, s, now, size, harmless) {
     const { g, cv } = this, [x, y] = at(s.player), warm = s.fear > 0 ? Math.min(1, s.fear / fearMax(s) + 0.35) : 0;
     const flicker = Math.sin(now * 9) * 0.06 + Math.sin(now * 23) * 0.04;
-    const far = (s.fog ? 4.6 : 9.5) + 4 * warm + flicker;
+    const far = (s.fog ? 4.6 : s.moon === 'black' ? 4.2 : 9.5) + 4 * warm + flicker, tint = MOONS[s.moon]?.dark;
     g.globalCompositeOperation = 'source-over';
     g.clearRect(0, 0, cv.width, cv.height);
-    g.fillStyle = s.fog ? `rgba(38,50,56,${0.95 - 0.3 * warm})` : `rgba(5,9,12,${0.4 - 0.18 * warm})`;
+    g.fillStyle = s.fog ? `rgba(38,50,56,${0.95 - 0.3 * warm})` : tint ? `rgba(${tint},${(s.moon === 'black' ? 0.9 : 0.62) - 0.2 * warm})` : `rgba(5,9,12,${0.4 - 0.18 * warm})`;
     g.fillRect(0, 0, cv.width, cv.height);
     if (s.fog) this.billow(now);
 

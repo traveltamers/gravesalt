@@ -1,4 +1,5 @@
 import { DARES, PRIZES } from './dares.js';
+import { MOONS } from './moons.js';
 import { ROOMS, LADDER, wormLeft } from './below.js';
 import { newRun, tick, takeCharm, holdStill, MAX_LIVES, worth, lateGift, needsRoom, isOpen, REWARDS, CHARM_ROOM, unlock, keepVigil, bossFor, multOf, vigilMax, ammoMax, grainsPerShot, packSize, greatReady, unarmed, MAX_DARK, DARKNESS, SALTS, DT } from './engine.js';
 import { CHARMS, BONDS, count, bondsOf, wouldBind } from './charms.js';
@@ -209,7 +210,8 @@ function announce() {
     return;
   }
   const boss = bossFor(s.night);
-  view.banner = { title: `Night ${roman(s.night)}`, sub: boss ? `${GHOSTS[boss].name} walks` : s.omen ? `Dared: ${lower(DARES[s.omen.id].name)}` : s.fog ? 'Fog' : s.dark && s.night === 1 ? `Darkness ${roman(s.dark)}` : '' };
+  view.banner = { title: `Night ${roman(s.night)}`, sub: boss ? `${GHOSTS[boss].name} walks` : s.moon ? MOONS[s.moon].name : s.omen ? `Dared: ${lower(DARES[s.omen.id].name)}` : s.fog ? 'Fog' : s.dark && s.night === 1 ? `Darkness ${roman(s.dark)}` : '' };
+  if (s.moon) tell(`moon ${s.moon}`, `${MOONS[s.moon].name}. ${MOONS[s.moon].text}`);
   if (s.fog && s.omen?.id !== 'blind') s.dark >= 2 ? tell('fog2', 'Fog. They can see; you cannot.') : tell('fog', 'Fog. Nobody sees far.');
   if (boss) tell(boss, `${GHOSTS[boss].name}. ${GHOSTS[boss].hint}`);
 }
@@ -290,7 +292,10 @@ function hud() {
   const boss = s.boss, mult = multOf(s), cap = ammoMax(s);
   const party = s.feast;
   const room = s.below?.age >= 0 ? s.below : null;
-  put('night', party ? `feast ${party.n}` : room ? `wave ${room.wave}` : s.night, (n) => { n.textContent = party ? `${party.n} of ${party.goal}` : room ? `Wave ${roman(room.wave)}` : `Night ${roman(s.night)}`; });
+  put('night', party ? `feast ${party.n}` : room ? `wave ${room.wave}` : `${s.night}${s.moon}`, (n) => {
+    n.textContent = party ? `${party.n} of ${party.goal}` : room ? `Wave ${roman(room.wave)}` : `Night ${roman(s.night)}`;
+    if (!party && !room && s.moon) n.append(el('small', { className: `moon ${s.moon}` }, MOONS[s.moon].name));
+  });
   if (room) {
     const tries = room.most - room.tries?.length, left = room.foes ? `${room.foes.length} standing` : room.worms ? `${wormLeft(room)} left of it` : room.bricks ? `${room.bricks.length} bones left` : `${tries} ${tries === 1 ? 'try' : 'tries'} left`;
     put('quota', left, (n) => { n.textContent = left; });

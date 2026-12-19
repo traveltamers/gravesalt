@@ -9,6 +9,8 @@ import { rand } from '../src/rng.js';
 import { RELICS, WAKES } from '../src/relics.js';
 import { daring } from '../src/dares.js';
 import { BADGES, award } from '../src/badges.js';
+import { MOONS } from '../src/moons.js';
+import { worth } from '../src/engine.js';
 
 const STILL = { dir: -1, fire: false };
 
@@ -1160,4 +1162,26 @@ test('badges are earned once, from what happened or what was kept', () => {
   s.chain = 40;
   assert.deepEqual(award([], s, keep), ['streak']);
   assert.ok(Object.values(BADGES).every((b) => b.name && b.text && [0, 1, 2].includes(b.tier)));
+});
+
+test('some nights have a moon: never the first, a boss night or fog; the same for the same seed; and it changes the night', () => {
+  const seen = {};
+  let nights = 0, moons = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    const s = newRun(seed), t = newRun(seed);
+    while (s.night < 9) {
+      if (s.night === 1 || s.night === 5 || s.fog) assert.equal(s.moon, null);
+      else { nights++; if (s.moon) { moons++; seen[s.moon] = 1; } }
+      assert.equal(s.moon, t.moon);
+      for (const r of [s, t]) { r.phase = 'charm'; takeCharm(r, null); }
+    }
+  }
+  assert.ok(moons > nights * 0.3 && moons < nights * 0.6, `${moons} of ${nights}`);
+  assert.deepEqual(Object.keys(seen).sort(), Object.keys(MOONS).sort());
+  const s = newRun(4);
+  const plain = [worth(s, 100), grainsPerShot(s)];
+  s.moon = 'blood';
+  assert.equal(worth(s, 100), plain[0] * 2);
+  s.moon = 'harvest';
+  assert.equal(grainsPerShot(s), plain[1] - 2);
 });

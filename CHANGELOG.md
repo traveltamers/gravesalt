@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Moons: from night two, some nights rise under a Blood, Harvest, Ghost or Black Moon that tints the yard and changes the rules for that night
 - Deeper in a room, bigger prizes: the first wave cleared wins the prize, the third a life, the fifth the prize again; the banner between waves says what the next one pays
 - A sinkhole shows the medal of the room it leads to
 - Earned things are hard to miss: a big card slides into the corner for badges, first relics, unlocked charms, new keepers, room bests and the Gleaner; anything earned behind a panel is stamped at the top of the next one; the title marks new badges; the end of a run says how close the next badge is

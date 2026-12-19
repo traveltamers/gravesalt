@@ -8,6 +8,7 @@ import { RELICS } from './relics.js';
 import { DARES, PRIZES, daring } from './dares.js';
 import { below, pitTonight, gateTonight, tendPit } from './below.js';
 import { KEEPERS } from './keepers.js';
+import { MOONS, MOON_ODDS, payOf } from './moons.js';
 
 export const DT = 1 / 60;
 export const LAST_NIGHT = 10;
@@ -19,10 +20,10 @@ const SHOT_SPEED = 17, RISE = 1.4, EXTRA = [10000, 50000, 200000, 500000, 100000
 
 const keeperOf = (s) => KEEPERS[s.who] || KEEPERS.keeper;
 export const ammoMax = (s) => keeperOf(s).pouch + 6 * count(s, 'pouch');
-export const grainsPerShot = (s) => Math.max(1, 5 - 2 * count(s, 'coarse')) + (daring(s, 'thin') ? 3 : 0);
+export const grainsPerShot = (s) => Math.max(1, 5 - 2 * count(s, 'coarse') - (s.moon === 'harvest' ? 2 : 0)) + (daring(s, 'thin') ? 3 : 0);
 export const packSize = (s) => (count(s, 'pouch') ? 14 : 22); // spare grains in a great shot
 export const vigilMax = (s) => 4 + 1.5 * count(s, 'rosary');
-export const fearMax = (s) => Math.max(3, 7.5 - 0.35 * s.night) * (s.dark >= 1 ? 0.5 : 1) + 3 * count(s, 'wick');
+export const fearMax = (s) => Math.max(3, 7.5 - 0.35 * s.night) * (s.dark >= 1 ? 0.5 : 1) + 3 * count(s, 'wick') + (s.moon === 'black' ? 3 : 0);
 // Strange salt: grains 3 and up. Each loads a handful of shots that cost nothing and do something else.
 export const SALTS = { ember: 3, moon: 4, storm: 5 };
 const SALT_OF = { 3: 'ember', 4: 'moon', 5: 'storm' };
@@ -92,10 +93,11 @@ function startNight(s) {
   s.last = -1; // where the last grain is, once there is only one
   const murk = s.dark >= 2; // fog on most nights
   s.fog = s.night === 4 || (s.night > (murk ? 1 : 5) && !bossFor(s.night) && rand(s) < (murk ? 0.6 : 0.35)) || daring(s, 'blind');
+  s.moon = moonFor(s);
   s.sweep = 0;
   s.ammo = Math.max(s.ammo, 6);
   cast(s).forEach((type, i) => bury(s, type, i * (s.night === 1 ? 14 : 1.5) + rand(s))); // the first night begins gently
-  const big = bossFor(s.night) ? 1 : Math.min(1 + Math.floor(s.night / 2), 5) + (daring(s, 'swarm') ? 2 : 0);
+  const big = bossFor(s.night) ? 1 : Math.min(1 + Math.floor(s.night / 2), 5) + (daring(s, 'swarm') ? 2 : 0) + (s.moon === 'ghost' ? 2 : 0);
   s.drift = driftWait(s);
   for (let i = 0; i < big; i++) addDread(s, 3, ...farEdge(s));
   if (bossFor(s.night)) raiseBoss(s, bossFor(s.night));
@@ -108,10 +110,20 @@ function startNight(s) {
   ready(s);
 }
 
+// Tonight's moon, if any: never on the first night, a boss night or a foggy one. Rolled apart from
+// the night's own dice, so a moon changes nothing else about the yard.
+function moonFor(s) {
+  if (s.night < 2 || s.fog || bossFor(s.night)) return null;
+  const roll = hashSeed(`${s.seed} moon ${s.night}`) >>> 0;
+  if ((roll % 1000) / 1000 >= MOON_ODDS) return null;
+  const all = Object.keys(MOONS);
+  return all[Math.floor(roll / 1000) % all.length];
+}
+
 function startFeast(s, ev) {
   reseed(s, 'feast');
   s.wall = s.wall.map((w, c) => (w && (xOf(c) % (W - 1) === 0 || yOf(c) % (H - 1) === 0) ? w : 0));
-  Object.assign(s, { hunters: [], dreads: [], graves: [], shots: [], souls: [], relic: null, gift: {}, last: -1, fog: false, sweep: 0, late: false, drift: 0.8 });
+  Object.assign(s, { hunters: [], dreads: [], graves: [], shots: [], souls: [], relic: null, gift: {}, last: -1, fog: false, moon: null, sweep: 0, late: false, drift: 0.8 });
   s.grain.fill(0);
   s.left = 0;
   s.feast = { t: FEAST, n: 0, goal: feastGoal(s), over: false };
@@ -147,9 +159,9 @@ function scatterStrange(s) {
 }
 
 // Fresh dreads keep blowing in over the fence, sooner on later nights.
-const driftWait = (s) => (s.night === 1 ? 45 : Math.max(9, 26 - 2 * s.night)) * (s.dark >= 4 ? 0.5 : 1) * (daring(s, 'swarm') ? 0.5 : 1);
+const driftWait = (s) => (s.night === 1 ? 45 : Math.max(9, 26 - 2 * s.night)) * (s.dark >= 4 ? 0.5 : 1) * (daring(s, 'swarm') ? 0.5 : 1) * (s.moon === 'ghost' ? 0.6 : 1);
 const darkOf = (s) => s.dark || 0;
-export const worth = (s, points) => Math.round(points * (1 + 0.2 * darkOf(s) + OMEN_WORTH * (s.curses?.length || 0)));
+export const worth = (s, points) => Math.round(points * (1 + 0.2 * darkOf(s) + OMEN_WORTH * (s.curses?.length || 0)) * payOf(s));
 const returnIn = (s) => (5 + rand(s) * 2) * (s.dark >= 3 ? 0.5 : 1);
 
 // Two hunters on the first night, rising to six, with each newcomer guaranteed on its first night.
@@ -627,7 +639,7 @@ export const lateAt = (s) => (s.boss?.type === 'sexton' ? 170 : 110);
 const haste = (s) => Math.min(1.7, 1 + 0.012 * Math.max(0, s.time - lateAt(s)));
 
 function moveHunters(s, ev) {
-  const base = Math.min(5.6, 2.75 + 0.33 * s.night) * haste(s) * (daring(s, 'fleet') ? 1.15 : 1), low = s.left < s.total * 0.25;
+  const base = Math.min(5.6, 2.75 + 0.33 * s.night) * haste(s) * (daring(s, 'fleet') ? 1.15 : 1) * (s.moon === 'blood' ? 1.12 : 1), low = s.left < s.total * 0.25;
   for (const g of s.hunters) {
     g.flash = Math.max(0, g.flash - DT);
     let v = base * GHOSTS[g.type].speed * (g.hat ? 1.08 : 1);
