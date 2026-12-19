@@ -168,6 +168,7 @@ function gain(id, wakes) {
   save(keep);
   if (full) { run.hired = hiredTonight().concat(full); note(`Full shelf! ${KEEPERS[full].name} joins you.`); earned({ kind: 'keeper', id: full, kicker: 'Joins you', title: KEEPERS[full].name, color: '#7ae8aa' }); }
   else note(first ? `${RELICS[id].name} is yours to keep.` : wakes ? `The ${RELICS[id].name} wakes. ${WAKES[wakes]}.` : `Another ${RELICS[id].name}.`);
+  if (!first && wakes) earned({ kind: 'relic', id, kicker: `${RELICS[id].name} wakes!`, title: WAKES[wakes], color: '#f3c552' });
 }
 
 const grudge = () => (keep.grudge && Object.hasOwn(GHOSTS, keep.grudge.type) && known(keep.grudge.who) ? { ...keep.grudge } : null);

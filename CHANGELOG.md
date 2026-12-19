@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Catching a relic you already own wakes it, and now it says so loudly: big gold words on the spot, rings, a flash, its own chime and a corner card
 - Every keeper stands on the title screen. Those still to come are shadows showing how many of their four relics are found; touch one that has come to play as them. Each relic caught says whose shelf it fills
 - Every dawn offers a life (Mend) and points (a Purse) below the charms. Neither is worn, so nobody is forced to give up a charm. Beeswax is gone: a life is never a charm now, and Candle in the Window binds Long Wick with the Rosary
 - Taking a life or a purse at dawn pops up a card saying what you got

@@ -6,6 +6,7 @@ import { Light } from './light.js';
 import { drawRelic } from './relicart.js';
 import { drawCharm } from './charmart.js';
 import { CHARMS } from './charms.js';
+import { WAKES } from './relics.js';
 import { drawRoom, drawIris, drawPit, drawFalling } from './belowview.js';
 import { BOONS } from './below.js';
 
@@ -105,7 +106,7 @@ export class View {
   }
 
   ring(x, y, r, color) { this.rings.push({ x, y, r, color, t: this.now }); }
-  say(text, x, y, size, color) { this.floats.push({ text, x, y, size, color, t: this.now }); }
+  say(text, x, y, size, color, life = 0.95) { this.floats.push({ text, x, y, size, color, life, t: this.now }); }
   flash(x, y, r, life) { this.light.flash(x, y, r, life, this.now); }
   jolt(n) { if (!this.calm) this.shake = Math.max(this.shake, n); }
 
@@ -523,12 +524,12 @@ export class View {
 
   drawFloats(now) {
     const { g, u } = this;
-    this.floats = this.floats.filter((f) => now - f.t < 0.95);
+    this.floats = this.floats.filter((f) => now - f.t < (f.life || 0.95));
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.lineJoin = 'round';
     for (const f of this.floats) {
-      const p = (now - f.t) / 0.95, pop = p < 0.12 ? 0.6 + (p / 0.12) * 0.6 : 1.2 - Math.min(0.2, (p - 0.12) * 1.5);
+      const p = (now - f.t) / (f.life || 0.95), pop = p < 0.12 ? 0.6 + (p / 0.12) * 0.6 : 1.2 - Math.min(0.2, (p - 0.12) * 1.5);
       g.font = `${f.size * u * pop}px "Fell SC"`;
       const half = g.measureText(f.text).width / 2 + u * 0.3;
       const x = Math.min(Math.max(this.px(f.x), half), this.canvas.width - half), y = Math.max(this.px(f.y - 0.3 - ease(p) * 0.8), u * 0.7);
@@ -652,6 +653,12 @@ const REACT = {
     this.ring(e.x, e.y, 4, '#ffe9a8');
     this.burst(e.x, e.y, 40, '#ffe9a8', 7);
     this.say(e.points.toLocaleString('en'), e.x, e.y, 0.95, '#ffe9a8');
+    if (e.wakes) { // a relic caught again wakes: said big, on the spot, so it is never missed
+      this.flash(e.x, e.y, 14, 1);
+      this.jolt(0.4);
+      for (const r of [2, 5, 9]) this.ring(e.x, e.y, r, '#f3c552');
+      this.say(WAKES[e.wakes], e.x, e.y - 1.3, 1.05, '#f3c552', 2.2);
+    }
   },
   last(e) { for (const r of [1.2, 2.4, 4]) this.ring(xOf(e.c), yOf(e.c), r, '#fff8e6'); this.say('the last grain', xOf(e.c), yOf(e.c) - 0.9, 0.6, '#fff8e6'); },
   bang(e) { const x = xOf(e.c), y = yOf(e.c); this.flash(x, y, 24, 1.6); for (const r of [3, 7, 12]) this.ring(x, y, r, '#fff3cf'); this.burst(x, y, 140, '#fff3cf', 14, 1.6); this.jolt(0.8); },

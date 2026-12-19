@@ -183,7 +183,7 @@ const VOICE = {
   keen: () => tone(330, { len: 1.1, vol: 0.06, type: 'sine', to: 880 }),
   wail: () => { tone(988, { len: 0.55, vol: 0.09, type: 'sawtooth', to: 740 }); tone(1480, { len: 0.5, vol: 0.05, type: 'triangle', to: 1175 }); hiss({ len: 0.5, vol: 0.05, freq: 3000 }); },
   relicOut: () => [12, 10, 12, 14].forEach((n, i) => bell(note(n), i * 0.09, 0.05, 0.7)),
-  relic: () => [5, 8, 10, 12, 15].forEach((n, i) => bell(note(n), i * 0.07, 0.12, 1.4)),
+  relic: (e) => { [5, 8, 10, 12, 15].forEach((n, i) => bell(note(n), i * 0.07, 0.12, 1.4)); if (e.wakes) [10, 12, 15, 17, 20].forEach((n, i) => bell(note(n), 0.45 + i * 0.05, 0.1, 2.2)); },
   bond: () => [0, 7, 12, 16, 19].forEach((n, i) => bell(note(n), i * 0.06, 0.11, 2)),
   spared: () => { hiss({ len: 0.35, vol: 0.2, freq: 1400, to: 300 }); [10, 7, 3].forEach((n, i) => bell(note(n), i * 0.1, 0.12, 1.4)); },
   singe: () => hiss({ len: 0.12, vol: 0.09, freq: 3200, to: 900 }),
