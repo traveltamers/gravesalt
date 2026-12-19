@@ -522,6 +522,7 @@ function strike(s, b, ev) {
     const [x, y] = 'size' in g ? [g.x, g.y] : at(g), r = 'size' in g ? g.r : 0.42;
     if (g.hp <= 0 || b.hit.includes(g.id) || !near(b.x, b.y, x, y, r + (b.kind === 'great' ? 0.8 : 0.18))) continue;
     b.hit.push(g.id);
+    if (warded(g) && b.why === 'shards') { ev.push({ type: 'warded', x, y }); continue; } // shards are not your own shot
     if (b.counts && b.hit.length === 1) s.shotsHit++;
     if (b.why) helped(ev, b.why);
     if (b.turned) helped(ev, 'bounce');
@@ -551,6 +552,7 @@ function blast(s, b, x, y, ev, r = b.why === 'shards' ? SHARD_BLAST : BLAST, gre
     const [gx, gy] = placeOf(g);
     if (g.hp <= 0 || g.id >= mark || b.hit.includes(g.id) || !near(x, y, gx, gy, r + (g.r || 0.3))) continue;
     b.hit.push(g.id);
+    if (warded(g)) { ev.push({ type: 'warded', x: gx, y: gy }); continue; }
     if (great) g.hp = Math.max(1, g.hp - 3);
     wound(s, g, ev, b.dir);
   }
@@ -563,7 +565,7 @@ function leap(s, b, x, y, ev) {
     let best = null, least = LEAP;
     for (const g of everyone(s)) {
       const [gx, gy] = placeOf(g), d = Math.hypot(gx - x, gy - y);
-      if (g.hp > 0 && g.id < mark && !b.hit.includes(g.id) && d < least) { least = d; best = g; }
+      if (g.hp > 0 && g.id < mark && !b.hit.includes(g.id) && !warded(g) && d < least) { least = d; best = g; }
     }
     if (!best) break;
     [x, y] = placeOf(best);
@@ -620,7 +622,7 @@ function wound(s, g, ev, dir = 0) {
   if ('size' in g) return splitDread(s, g, ev, dir);
   const [x, y] = at(g);
   s.hunters.splice(s.hunters.indexOf(g), 1);
-  reward(s, 100, x, y, ev, { ghost: g.type });
+  reward(s, g.good ? 300 : 100, x, y, ev, { ghost: g.type, good: g.good });
   giveHat(s, g, x, y, ev);
   spill(s, x, y, 3 + Math.min(6, Math.ceil((g.ate || 0) / 4))); // what a gleaner ate comes back as souls
   if (g.ate) { s.score += worth(s, 20 * g.ate); ev.push({ type: 'gleaned', x, y, n: g.ate }); }
@@ -666,7 +668,7 @@ function giveHat(s, g, x, y, ev) {
 
 function burstAll(s, ev) {
   echoing(true, () => {
-    for (const g of s.hunters.slice()) { g.hp = 1; wound(s, g, ev); }
+    for (const g of s.hunters.slice()) if (warded(g)) ev.push({ type: 'warded', x: at(g)[0], y: at(g)[1] }); else { g.hp = 1; wound(s, g, ev); }
     for (const g of s.dreads.slice()) { g.size = 1; g.hp = 1; wound(s, g, ev); }
     if (s.boss) { s.boss.hp = Math.max(1, s.boss.hp - 7); wound(s, s.boss, ev); }
   });
@@ -702,10 +704,18 @@ function tendGraves(s, ev) {
     s.graves.splice(s.graves.indexOf(g), 1);
     const dir = [0, 1, 2, 3].find((d) => openCell(s, NEXT[g.c][d]));
     s.hunters.push({ id: s.nextId++, type: g.type, c: g.c, dir, p: 0, hp: GHOSTS[g.type].hp + (s.night > 10 ? Math.floor((s.night - 8) / 3) : 0), flash: 0 }); // past the tenth night they come back harder
-    wearHat(s, s.hunters.at(-1), g.type);
-    ev.push({ type: 'rise', c: g.c, ghost: g.type });
+    const h = s.hunters.at(-1);
+    if (s.night > LAST_NIGHT && !GHOSTS[g.type].harmless && rand(s) < Math.min(0.55, 0.2 + 0.04 * (s.night - LAST_NIGHT - 1))) h.good = pick(s, GOODS);
+    wearHat(s, h, g.type);
+    ev.push({ type: 'rise', c: g.c, ghost: g.type, good: h.good });
   }
 }
+
+// Past the tenth night some of the dead rise wearing charms of their own. Warded: blasts, shards,
+// sparks and bells pass them by, so only a shot of yours will do. Swift: quicker. Shrouded: unseen
+// until close. Each is worth three times as much.
+export const GOODS = ['ward', 'swift', 'shroud'];
+const warded = (g) => g.good === 'ward';
 
 // Nobody may leave the last grain lying and live off the yard: long nights quicken the dead.
 export const lateAt = (s) => (s.boss?.type === 'sexton' ? 170 : 110);
@@ -715,7 +725,7 @@ function moveHunters(s, ev) {
   const base = Math.min(5.6, 2.75 + 0.33 * s.night) * haste(s) * (daring(s, 'fleet') ? 1.15 : 1) * (s.moon === 'blood' ? 1.12 : 1), low = s.left < s.total * 0.25;
   for (const g of s.hunters) {
     g.flash = Math.max(0, g.flash - DT);
-    let v = base * GHOSTS[g.type].speed * (g.hat ? 1.08 : 1);
+    let v = base * GHOSTS[g.type].speed * (g.hat ? 1.08 : 1) * (g.good === 'swift' ? 1.2 : 1);
     if (g.type === 'hound' && low) v *= 1.14;
     if (g.type === 'watcher') {
       const was = g.awake;

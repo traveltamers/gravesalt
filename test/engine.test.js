@@ -1268,3 +1268,30 @@ test('jackdaws come from night six, on about half the nights, never to a keeper 
   Object.assign(bare, { night: 7, time: 30, dawAt: 20 });
   assert.equal(has(run(bare, 1), 'jackdaw').length, 0);
 });
+
+test('past night ten some of the dead wear charms: warded ones shrug off blasts but not a shot, and pay three times', () => {
+  let risen = 0, worn = 0;
+  const kinds = new Set();
+  for (let seed = 0; seed < 30; seed++) {
+    const s = newRun(seed);
+    while (s.night < 14) { s.phase = 'charm'; takeCharm(s, null); }
+    const ev = [];
+    s.phase = 'play';
+    for (let i = 0; i < 1800 && s.phase === 'play'; i++) { s.player.safe = 9; ev.push(...tick(s, STILL)); }
+    for (const e of has(ev, 'rise')) { risen++; if (e.good) { worn++; kinds.add(e.good); } }
+  }
+  assert.ok(worn > risen * 0.15 && worn < risen * 0.6, `${worn} of ${risen}`);
+  assert.equal(kinds.size, 3);
+  const s = lane({});
+  s.night = 1;
+  s.hunters = [hunter('shade', cell(11, 9), { good: 'ward' }), hunter('shade', cell(12, 9))];
+  s.shots = [{ x: 11.6, y: 9, dir: RIGHT, t: 1, hit: [], kind: 'ember', why: null }];
+  const ev = run(s, DT * 3);
+  assert.deepEqual(s.hunters.map((h) => h.good), ['ward'], 'the blast took the plain one only');
+  assert.ok(has(ev, 'warded').length);
+  const before = s.score;
+  s.chain = 0;
+  s.shots = [{ x: 10.6, y: 9, dir: RIGHT, t: 1, hit: [], kind: null, counts: true }];
+  const hit = has(run(s, 0.2), 'burst');
+  assert.deepEqual([hit.length, hit[0].good, hit[0].points], [1, 'ward', 300]);
+});

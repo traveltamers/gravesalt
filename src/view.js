@@ -354,6 +354,23 @@ export class View {
 
   drawHunter(s, h, now) {
     const { g, u } = this, [x, y] = at(h);
+    if (h.good === 'shroud') { // unseen until close: only a pale glint of eyes further off
+      const [px, py] = at(s.player), far = Math.hypot(x - px, y - py);
+      if (far > 3.5 && !this.harmless(s, now)) {
+        const a = Math.max(0, 0.55 - (far - 3.5) * 0.12) * (0.6 + 0.4 * Math.sin(now * 3 + h.id));
+        g.fillStyle = `rgba(205,225,240,${a.toFixed(3)})`;
+        for (const side of [-1, 1]) { g.beginPath(); g.arc(this.px(x + side * 0.14), this.px(y - 0.1), u * 0.06, 0, 6.2832); g.fill(); }
+        return;
+      }
+    }
+    if (h.good === 'ward') { // a ring of salt-proof runes turning about it
+      g.strokeStyle = 'rgba(150,215,235,.95)'; g.lineWidth = u * 0.09;
+      for (let i = 0; i < 6; i++) { const a = now * 1.4 + i * 1.047; g.beginPath(); g.arc(this.px(x), this.px(y), u * 0.66, a, a + 0.6); g.stroke(); }
+    }
+    if (h.good === 'swift' && h.p > 0) { // streaks behind it
+      g.strokeStyle = 'rgba(232,201,90,.85)'; g.lineWidth = u * 0.07;
+      for (const o of [-0.2, 0, 0.2]) { g.beginPath(); g.moveTo(this.px(x - DX[h.dir] * 0.5 + DY[h.dir] * o), this.px(y - DY[h.dir] * 0.5 + DX[h.dir] * o)); g.lineTo(this.px(x - DX[h.dir] * 1.1 + DY[h.dir] * o), this.px(y - DY[h.dir] * 1.1 + DX[h.dir] * o)); g.stroke(); }
+    }
     this.twice(x, 0.6, (sx) => { this.underHat(h, sx, this.px(y)); drawGhost(g, h.type, sx, this.px(y - 0.08), u * 1.22, now, {
       seed: h.id, flip: h.dir === 3, white: h.flash > 0, lit: this.harmless(s, now), awake: h.awake || h.type !== 'watcher', dir: h.dir, ate: h.ate,
     }); this.hatOn(h, sx, this.px(y - 0.46), 1.3); });
@@ -615,6 +632,7 @@ const REACT = {
     const big = e.size === 3 || e.devoured, color = HUE[e.ghost];
     this.flash(e.x, e.y, big ? 4.5 : 3, 0.4);
     this.burst(e.x, e.y, big ? 34 : 20, color, big ? 8 : 5.5, big ? 1.4 : 1);
+    if (e.good) { this.ring(e.x, e.y, 2, '#f2a541'); this.burst(e.x, e.y, 24, '#f2a541', 6); }
     this.burst(e.x, e.y, 8, '#ffffff', 4);
     this.ring(e.x, e.y, big ? 2.6 : 1.5, color);
     this.jolt(big ? 0.34 : 0.18);
@@ -630,6 +648,7 @@ const REACT = {
   bang(e) { const x = xOf(e.c), y = yOf(e.c); this.flash(x, y, 24, 1.6); for (const r of [3, 7, 12]) this.ring(x, y, r, '#fff3cf'); this.burst(x, y, 140, '#fff3cf', 14, 1.6); this.jolt(0.8); },
   relicOut(e) { this.ring(xOf(e.c), yOf(e.c), 2, '#ffe9a8'); },
   relicGone(e) { this.burst(e.x, e.y, 10, '#8a8468', 2); },
+  warded(e) { this.ring(e.x, e.y, 0.9, '#7fc4d8'); },
   jackdaw(e) { this.say('a jackdaw!', Math.min(14, Math.max(2, e.x)), Math.min(17, Math.max(1, e.y)), 0.75, '#c9d3df'); },
   stolen(e) { this.jolt(0.4); this.burst(e.x, e.y, 26, '#f2a541', 5); this.say(`it took ${CHARMS[e.id]?.name || 'a charm'}! shoot it`, e.x, e.y - 0.9, 0.8, '#f2a541'); },
   recovered(e) { this.flash(e.x, e.y, 9, 0.8); this.ring(e.x, e.y, 3, '#f2a541'); this.burst(e.x, e.y, 60, '#f2a541', 8, 1.2); this.say(`${CHARMS[e.id]?.name || 'charm'} back! ${e.points.toLocaleString('en')}`, e.x, e.y - 0.9, 0.8, '#f2a541'); },
