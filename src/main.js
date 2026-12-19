@@ -108,7 +108,12 @@ function answer(ev, now) {
     if (e.type === 'last') tell('last', 'Last grain. Take it and the yard goes up.');
     if (e.type === 'dareLost') note('Caught. Dare lost.');
     if (e.type === 'dawn' && e.dare) note(e.dare === 'life' ? 'Dare won: a life.' : 'Dare won: pick twice.');
-    if (e.type === 'dawn') { view.banner = { title: 'Dawn', sub: `+${fmt(e.bonus)}` }; standing = pace(e.night); keep.deepest = Math.max(keep.deepest, e.night); }
+    if (e.type === 'dawn') {
+      view.banner = { title: 'Dawn', sub: `+${fmt(e.bonus)}` };
+      standing = pace(e.night);
+      if (e.night > keep.deepest && keep.deepest >= 10 && !run.daily) earned({ kind: 'charm', id: 'dare', kicker: 'Deeper than ever', title: `Night ${roman(e.night)}`, color: '#f3c552' }); // a record every night from here on
+      keep.deepest = Math.max(keep.deepest, e.night);
+    }
     if (e.type === 'wave') keep.waves[e.kind] = Math.max(keep.waves[e.kind] || 0, e.n);
   }
   const won = tally(ev, s, keep);

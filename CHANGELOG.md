@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Past night X, every dawn deeper than you have ever been is stamped big: "Deeper than ever, night XXVII"
 - Three more badges, Hush (lay the Banshee to rest), Forty Nights and Fifty Nights, and four more hats: a Bicorne for night XX, a Yew Wreath for XXV, a Mourning Veil for the Banshee and a Halo for night L
 - Catching a relic you already own wakes it, and now it says so loudly: big gold words on the spot, rings, a flash, its own chime and a corner card
 - Every keeper stands on the title screen. Those still to come are shadows showing how many of their four relics are found; touch one that has come to play as them. Each relic caught says whose shelf it fills

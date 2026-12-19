@@ -548,3 +548,16 @@ test('the title shows every keeper: shadows count their relics, and one already 
   assert.match(t.ids.panel.textContent, /Playing as The Seamstress/);
   clean(t);
 });
+
+test('a dawn deeper than ever before, past night X, is stamped loud; one not deeper is not', async () => {
+  for (const [deepest, loud] of [[11, true], [12, false], [5, false]]) {
+    const t = await start(with_({ deepest }));
+    t.game.s.night = 12;
+    pickClean(t);
+    t.run(4);
+    assert.match(t.panel, /^Dawn/);
+    assert.equal(/Deeper than ever\s*Night XII/.test(t.ids.panel.textContent), loud, `deepest ${deepest}`);
+    assert.equal(t.game.keep.deepest, 12);
+    clean(t);
+  }
+});
