@@ -29,7 +29,7 @@ class El {
   get firstElementChild() { return this.children[0]; } get lastElementChild() { return this.children.at(-1); }
   set textContent(t) { this._t = String(t); this.kids = []; } get textContent() { return this._t + this.kids.map((k) => (k instanceof El ? k.textContent : String(k))).join(' '); }
   set innerHTML(t) { this._t = t; } get innerHTML() { return this._t; }
-  setAttribute(k, v) { this.attrs[k] = v; } blur() {} closest(t) { for (let e = this; e; e = e.parentElement) if (e.tagName === t.toUpperCase()) return e; return null; }
+  setAttribute(k, v) { this.attrs[k] = v; } getAttribute(k) { return this.attrs[k] ?? null; } blur() {} closest(t) { for (let e = this; e; e = e.parentElement) if (e.tagName === t.toUpperCase()) return e; return null; }
   getContext() { return this.ctx ||= new Ctx(); }
   getBoundingClientRect() { return { width: 600, height: 680 }; }
   addEventListener(t, f) { (this.L[t] ||= []).push(f); }

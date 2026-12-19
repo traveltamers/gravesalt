@@ -193,8 +193,7 @@ test('the same yard again means the same keeper, whoever is chosen for new runs'
   t.press('Escape');
   t.run(1);
   t.click('Title');
-  t.click('Change keeper');
-  assert.match(t.panel, /The Seamstress\. Fires needles/);
+  assert.ok(t.buttons.some((b) => b.getAttribute('aria-label') === 'Play as The Seamstress')); // she stands on the title
   clean(t);
 });
 
@@ -534,4 +533,18 @@ test('a run saved wearing Beeswax, from before a life was a reward, still carrie
   b.run(1);
   assert.deepEqual([b.game.s.charms, b.game.s.deck.includes('wax')], [{ boots: 1 }, false]);
   clean(t, b);
+});
+
+test('the title shows every keeper: shadows count their relics, and one already come is chosen with a touch', async () => {
+  const t = await new Tab(with_({ relics: SHELF('button', 'thimble', 'penny', 'key', 'feather') })).boot();
+  t.run(0.3);
+  const cast = t.buttons.filter((b) => /Play as|of 4 relics/.test(b.getAttribute('aria-label') || ''));
+  assert.deepEqual(cast.map((b) => b.getAttribute('aria-label')), ['Play as The Keeper', 'Play as The Seamstress', 'The Gambler, 1 of 4 relics', 'The Widow, 0 of 4 relics', 'The Pale One, 0 of 4 relics']);
+  assert.match(t.ids.panel.textContent, /1\/4.*0\/4.*0\/4.*Playing as The Keeper/);
+  cast[2].onclick({ currentTarget: cast[2] });
+  assert.match(t.ids.panel.textContent, /The Gambler: catch 3 more of their relics/);
+  cast[1].onclick({ currentTarget: cast[1] });
+  assert.equal(t.game.keep.who, 'seamstress');
+  assert.match(t.ids.panel.textContent, /Playing as The Seamstress/);
+  clean(t);
 });

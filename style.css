@@ -84,6 +84,11 @@ button:focus-visible { text-decoration: underline; text-underline-offset: 5px; }
 .picks button { background: #1a2725; border: 1px solid #31433f; border-radius: 3px; }
 .picks button:has(canvas) { padding: 6px; line-height: 0; }
 .picks .on { border-color: var(--flame); box-shadow: 0 0 9px #f2a54188; color: var(--flame); }
+.cast-wrap { display: grid; justify-items: center; gap: 4px; }
+.cast button { position: relative; }
+.cast button.away canvas { filter: brightness(0) opacity(.6); }
+.cast button b { position: absolute; left: 0; right: 0; bottom: 3px; font: 400 15px/1 "Fell SC"; color: var(--flame); text-shadow: 0 0 4px var(--ink), 0 0 3px var(--ink); }
+#panel.title p.cast-say { margin: 0; color: var(--dim); font-size: 17px; }
 .hired { display: grid; justify-items: center; gap: 4px; max-width: 36ch; color: #7ae8aa; }
 .hired button { border: 1px solid var(--flame); border-radius: 3px; margin-top: 6px; }
 /* Ten nights done, and the sun comes up over the hedge. */

@@ -162,7 +162,9 @@ function gain(id, wakes) {
   const first = !keep.relics[id];
   keep.relics[id] = (keep.relics[id] || 0) + 1;
   const full = first && Object.keys(KEEPERS).find((who) => shelfOf(who).includes(id) && hired(who, keep.relics));
-  if (first) { run.finds.push(id); s.wanted = s.wanted?.filter((w) => w !== id); earned({ kind: 'relic', id, kicker: 'Relic found', title: RELICS[id].name, color: '#e9b64a' }); }
+  const owner = Object.keys(KEEPERS).find((who) => shelfOf(who).includes(id)), had = owner ? shelfOf(owner).filter((r) => keep.relics[r]).length : 0;
+  const kicker = owner && !full ? `Relic ${had}/4 to ${KEEPERS[owner].name.replace('The', 'the')}` : 'Relic found'; // says out loud that relics bring keepers
+  if (first) { run.finds.push(id); s.wanted = s.wanted?.filter((w) => w !== id); earned({ kind: 'relic', id, kicker, title: RELICS[id].name, color: '#e9b64a' }); }
   save(keep);
   if (full) { run.hired = hiredTonight().concat(full); note(`Full shelf! ${KEEPERS[full].name} joins you.`); earned({ kind: 'keeper', id: full, kicker: 'Joins you', title: KEEPERS[full].name, color: '#7ae8aa' }); }
   else note(first ? `${RELICS[id].name} is yours to keep.` : wakes ? `The ${RELICS[id].name} wakes. ${WAKES[wakes]}.` : `Another ${RELICS[id].name}.`);
@@ -407,10 +409,29 @@ function title() {
     el('div', {},
       button(keep.run ? `Continue night ${roman(keep.run.state?.night || 1)}` : 'Begin', go, 'go'),
       row(keep.run ? button('New run', replace) : '', button(tonight ? `Tonight’s yard, night ${roman(keep.nightly.state?.night || 1)}` : d ? `Tonight’s yard: ${fmt(d.score)}` : 'Tonight’s yard', playDaily)),
+      cast(),
       row(button(`Reliquary ${found().length}/${Object.keys(RELICS).length}`, () => reliquary(title)), el('button', { type: 'button', onclick: () => badges(title) }, `Badges ${keep.badges.length}/${Object.keys(BADGES).length}`, keep.unseen.length ? el('b', { className: 'new' }, 'new') : ''), button('Deeds', () => deeds(title)), button('The dead', () => spirits(title))),
-      keep.darkest || others() ? button(`Change ${[others() && 'keeper', keep.darkest && 'darkness'].filter(Boolean).join(' or ')}`, setup) : '',
+      keep.darkest ? button('Change darkness', setup) : '',
       keep.best ? el('p', {}, `Best ${fmt(keep.best)}, night ${roman(keep.bestNight)}`) : ''));
   $('panel').className = 'title';
+}
+
+// Every keeper on the title, so it is plain there are others: those still to come are shadows with
+// how many of their four relics are found. Touch one to play as them, or to hear how to bring them.
+function cast() {
+  const say = el('p', { className: 'cast-say' }, `${keep.run ? 'New runs as' : 'Playing as'} ${KEEPERS[chosen()].name}`);
+  const row = el('div', { className: 'picks cast' }, ...Object.keys(KEEPERS).map((who) => {
+    const have = hired(who, keep.relics), had = who === 'keeper' ? 4 : shelfOf(who).filter((r) => keep.relics[r]).length;
+    const b = el('button', { type: 'button', onclick: () => {
+      if (have) { keep.who = who; save(keep); title(); return; }
+      say.textContent = `${KEEPERS[who].name}: catch ${4 - had} more of their relic${4 - had > 1 ? 's' : ''}.`;
+    } }, portrait(who, 46), have ? '' : el('b', {}, `${had}/4`));
+    b.setAttribute('aria-label', have ? `Play as ${KEEPERS[who].name}` : `${KEEPERS[who].name}, ${had} of 4 relics`);
+    b.classList.toggle('away', !have);
+    b.classList.toggle('on', have && chosen() === who);
+    return b;
+  }));
+  return el('div', { className: 'cast-wrap' }, row, say);
 }
 
 // Something earned. With the yard in view it shows big in the corner for a moment; with a panel

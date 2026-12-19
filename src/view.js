@@ -51,7 +51,7 @@ export class View {
     t.paint(g, x + bw / 2, y + u * 2.5, u * 3.6 * pop);
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.font = `italic ${0.62 * u}px Fell`; g.fillStyle = '#a79fb0';
-    g.fillText(t.kicker, x + bw / 2, y + u * 4.75);
+    g.fillText(t.kicker, x + bw / 2, y + u * 4.75, bw - u * 0.4);
     g.font = `${0.82 * u}px "Fell SC"`; g.fillStyle = t.color;
     g.fillText(t.title, x + bw / 2, y + u * 5.5, bw - u * 0.4);
     g.restore();
