@@ -209,46 +209,84 @@ function gain(s, points, { x, y }, ev, what) {
 // ---------------------------------------------------------------- the ossuary
 
 // A skull bounces between the wall of bones and the coffin lid the keeper holds up. Break every bone.
-// The first time the skull gets past the lid it takes your hat; the second time, it is over.
+// The first time the last skull gets past the lid it takes your hat; the second time, it is over.
+// Now and then a broken bone lets fall a boon: catch it on the lid.
 export const LID = 14.5, LID_W = 1.15, SKULL = 0.3; // the lid's height and half its width; the skull's size
 export const BRICK_W = 0.95, BRICK_H = 0.44;         // half a bone's width and height
 const BRICK_ROWS = 3, BRICK_COLS = 8;
+export const BOONS = {
+  long:  { name: 'Long lid', secs: 12 },       // the lid grows
+  three: { name: 'Three skulls' },             // every skull in play becomes three
+  fire:  { name: 'Burning skull', secs: 7 },   // skulls go straight through bones
+  slow:  { name: 'Slow skull', secs: 10 },     // skulls slow right down
+  hat:   { name: 'Hat back' },                 // only falls when your hat is gone
+};
+const BOON_ODDS = 0.17, BOON_FALL = 4;
 
 // The skull swells as the bones thin out, so the last few are not a long hunt.
 export const skullSize = (b) => SKULL + 0.32 * (1 - b.bricks.length / (BRICK_ROWS * BRICK_COLS));
+export const lidOf = (b) => b.lid * (b.long > 0 ? 1.6 : 1);
+const skullsOf = (b) => (b.balls ??= b.ball ? [b.ball] : []); // a tab closed in an older version had one skull
 
 // The wall hangs well down from the top, so a skull that gets in behind it has room to rattle about.
 // Each wave the skull starts quicker and the lid is a little shorter.
 function newOssuary(s, b) {
   const bricks = [], n = b.wave - 1;
   for (let r = 0; r < BRICK_ROWS; r++) for (let i = 0; i < BRICK_COLS; i++) bricks.push({ x: 1.1 + i * 1.97, y: 4.4 + r * 1.04, row: r });
-  return { x: b.x ?? 8, hard: hardOf(s, b), lid: LID_W * Math.max(0.5, 1 - 0.1 * n), ball: null, serve: n ? 1 : 0.5, speed: 9.5 + 1.5 * n, top: 13.5 + 2 * n, since: 0, bricks };
+  return { x: b.x ?? 8, hard: hardOf(s, b), lid: LID_W * Math.max(0.5, 1 - 0.1 * n), balls: [], boons: [], long: 0, fire: 0, slow: 0, serve: n ? 1 : 0.5, speed: 9.5 + 1.5 * n, top: 13.5 + 2 * n, since: 0, bricks };
+}
+
+function letFall(s, b, { x, y }) {
+  if (b.boons.length >= 2 || rand(s) >= BOON_ODDS) return;
+  const kind = !b.hat && rand(s) < 0.4 ? 'hat' : pick(s, ['long', 'three', 'fire', 'slow']);
+  b.boons.push({ x, y, kind });
+}
+
+function boon(b, kind, ev) {
+  if (kind === 'three') b.balls = b.balls.flatMap((k) => [k, ...[-0.45, 0.45].map((a) => {
+    const vx = k.vx * Math.cos(a) - k.vy * Math.sin(a), vy = k.vx * Math.sin(a) + k.vy * Math.cos(a);
+    return { x: k.x, y: k.y, vx, vy: vy > -0.25 && vy < 0.25 ? -0.4 : vy };
+  })]).slice(0, 9);
+  else if (kind === 'hat') b.hat = true;
+  else b[kind] = BOONS[kind].secs;
+  ev.push({ type: 'boon', kind, x: b.x, y: LID });
 }
 
 function ossuary(s, b, input, ev) {
-  const hard = Math.min(b.hard, 12), run = (input.dir === RIGHT) - (input.dir === LEFT), W = b.lid;
-  const x = Math.min(16 - W, Math.max(W, b.x + run * 12.5 * DT + (input.slide || 0)));
+  const hard = Math.min(b.hard, 12), run = (input.dir === RIGHT) - (input.dir === LEFT);
+  skullsOf(b);
+  b.boons ??= [];
+  for (const k of ['long', 'fire', 'slow']) b[k] = Math.max(0, (b[k] || 0) - DT);
+  const W = lidOf(b), x = Math.min(16 - W, Math.max(W, b.x + run * 12.5 * DT + (input.slide || 0)));
   b.moving = x !== b.x;
   b.x = x;
-  if (!b.ball) { // the skull sits on the lid until you fire, or a moment passes
+  for (const d of b.boons) { // boons fall, and are caught on the lid or lost
+    d.y += BOON_FALL * DT;
+    if (d.y > LID - 0.4 && d.y < LID + 0.3 && Math.abs(d.x - b.x) < W + 0.3) { d.y = 99; boon(b, d.kind, ev); }
+  }
+  b.boons = b.boons.filter((d) => d.y < 16.6);
+  const balls = b.balls; // read after the boons: three skulls may have just become nine
+  if (!balls.length) { // the skull sits on the lid until you fire, or a moment passes
     if ((b.serve -= DT) > 0 && !input.fire) return;
     const a = (rand(s) < 0.5 ? -1 : 1) * (0.3 + rand(s) * 0.3);
-    b.ball = { x: b.x, y: LID - SKULL - 0.1, vx: Math.sin(a), vy: -Math.cos(a) };
+    balls.push({ x: b.x, y: LID - SKULL - 0.1, vx: Math.sin(a), vy: -Math.cos(a) });
     ev.push({ type: 'sling', x: b.x, y: LID });
   }
-  const k = b.ball, step = ((b.speed + 0.2 * hard) * DT) / 4, R = skullSize(b);
+  const step = (((b.slow > 0 ? 0.6 : 1) * b.speed + 0.2 * hard) * DT) / 4, R = skullSize(b);
   b.since += DT;
-  for (let i = 0; i < 4; i++) {
+  for (const k of balls) for (let i = 0; i < 4; i++) {
     k.x += k.vx * step;
     k.y += k.vy * step;
     if (k.x < R || k.x > 16 - R) { k.x = Math.min(16 - R, Math.max(R, k.x)); k.vx = -k.vx; }
     if (k.y < R) { k.y = R; k.vy = Math.abs(k.vy); }
     const hit = b.bricks.find((q) => Math.abs(k.x - q.x) < BRICK_W + R && Math.abs(k.y - q.y) < BRICK_H + R);
-    if (hit) { // off whichever face it went in least far
-      if (BRICK_W + R - Math.abs(k.x - hit.x) < BRICK_H + R - Math.abs(k.y - hit.y)) k.vx = Math.sign(k.x - hit.x) * Math.abs(k.vx);
+    if (hit) { // off whichever face it went in least far, unless it is burning
+      if (b.fire > 0) { /* straight through */ }
+      else if (BRICK_W + R - Math.abs(k.x - hit.x) < BRICK_H + R - Math.abs(k.y - hit.y)) k.vx = Math.sign(k.x - hit.x) * Math.abs(k.vx);
       else k.vy = Math.sign(k.y - hit.y) * Math.abs(k.vy);
       b.bricks.splice(b.bricks.indexOf(hit), 1);
       gain(s, 10 * (BRICK_ROWS - hit.row) * s.night, hit, ev, 'bone');
+      letFall(s, b, hit);
       b.speed = Math.min(b.top, b.speed + 0.15);
       b.since = 0;
     }
@@ -262,14 +300,16 @@ function ossuary(s, b, input, ev) {
       ev.push({ type: 'lid', x: k.x, y: LID });
     }
   }
-  if (k.y > 16.6) {
-    b.ball = null;
+  const lost = balls.filter((k) => k.y > 16.6);
+  b.balls = balls.filter((k) => k.y <= 16.6);
+  if (lost.length && !b.balls.length) { // the last skull gone
     b.serve = 1;
-    ev.push({ type: 'struck', x: k.x, y: LID, out: !b.hat });
+    b.fire = 0;
+    ev.push({ type: 'struck', x: lost[0].x, y: LID, out: !b.hat });
     if (!b.hat) { finish(b, ev); return; }
     b.hat = false;
   }
-  if (!b.bricks.length) { b.ball = null; cleared(b, ev); }
+  if (!b.bricks.length) { b.balls = []; b.boons = []; cleared(b, ev); }
 }
 
 // ---------------------------------------------------------------- the worm

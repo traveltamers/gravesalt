@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fallIn, mark, FLOOR, piece, wormLeft } from '../src/below.js';
+import { fallIn, mark, FLOOR, piece, wormLeft, LID, lidOf } from '../src/below.js';
 import { newRun, tick, takeCharm, unlock, keepVigil, at, waysOut, ammoMax, grainsPerShot, packSize, fearMax, DARKNESS, DT, feastAfter, lanterns, MAX_LIVES, isOpen } from '../src/engine.js';
 import { N, W, H, NEXT, START, UP, RIGHT, LEFT, cell, flood } from '../src/maze.js';
 import { choose } from '../src/ghosts.js';
@@ -916,38 +916,67 @@ test('in the ossuary the skull breaks bones and comes back off the lid; two miss
   const s = fallen('ossuary'), b = s.below, hp = s.hp, score = s.score;
   assert.equal(b.bricks.length, 24);
   for (let i = 0; i < 120; i++) tick(s, STILL);
-  assert.equal(b.ball, null); // nothing moves until you do
+  assert.deepEqual(b.balls, []); // nothing moves until you do
   b.wait = false;
   const [one, two] = b.bricks;
   b.bricks = [one, two];
   b.x = one.x;
-  b.ball = { x: one.x, y: one.y + 3, vx: 0, vy: -1 };
+  const k = { x: one.x, y: one.y + 3, vx: 0, vy: -1 };
+  b.balls = [k];
   let ev = until(s, STILL, () => b.bricks.length < 2, 2);
   assert.equal(has(ev, 'knock').length, 1);
-  assert.ok(s.score > score && b.ball.vy > 0);
-  ev = until(s, STILL, () => b.ball.vy < 0, 3);
+  assert.ok(s.score > score && k.vy > 0);
+  ev = until(s, STILL, () => k.vy < 0, 3);
   assert.equal(has(ev, 'lid').length, 1); // back up off the lid
   b.x = 12;
-  b.ball = { x: 2, y: 15.4, vx: 0, vy: 1 };
-  assert.equal(has(until(s, STILL, () => !b.ball, 1), 'struck')[0].out, false);
+  b.balls = [{ x: 2, y: 15.4, vx: 0, vy: 1 }];
+  assert.equal(has(until(s, STILL, () => !b.balls.length, 1), 'struck')[0].out, false);
   assert.equal(b.hat, false);
-  b.ball = { x: 2, y: 15.4, vx: 0, vy: 1 };
-  assert.equal(has(until(s, STILL, () => !b.ball || b.over, 1), 'struck')[0].out, true);
+  b.balls = [{ x: 2, y: 15.4, vx: 0, vy: 1 }];
+  assert.equal(has(until(s, STILL, () => !b.balls.length || b.over, 1), 'struck')[0].out, true);
   until(s, STILL, () => !s.below);
   assert.deepEqual([s.hp, s.picks || 1], [hp, 1]);
 
   const w = fallen('ossuary'), c = w.below;
   c.wait = false;
   c.bricks = [c.bricks[5]];
-  c.ball = { x: c.bricks[0].x, y: c.bricks[0].y + 2, vx: 0, vy: -1 };
+  c.balls = [{ x: c.bricks[0].x, y: c.bricks[0].y + 2, vx: 0, vy: -1 }];
   const lid = c.lid, speed = c.speed;
   ev = until(w, STILL, () => c.wave > 1, 3);
   assert.equal(has(ev, 'wave').length, 1);
-  assert.deepEqual([c.bricks.length, c.ball, c.over], [24, null, null]);
+  assert.deepEqual([c.bricks.length, c.balls, c.over], [24, [], null]);
   assert.ok(c.lid < lid && c.speed > speed && Math.min(...c.bricks.map((q) => q.y)) > 4); // a shorter lid, a quicker skull, and room above the wall
   ev = until(w, STILL, () => !w.below, 30);
   assert.deepEqual(has(ev, 'climb').map((e) => e.won), [true]);
   assert.equal(w.picks, 2);
+});
+
+test('in the ossuary boons fall from broken bones and are caught on the lid', () => {
+  const s = fallen('ossuary'), b = s.below;
+  b.wait = false;
+  b.balls = [{ x: 4, y: 10, vx: 0.6, vy: -0.8 }];
+  const catchIt = (kind) => { b.boons = [{ x: b.x, y: LID - 1, kind }]; return has(until(s, STILL, () => !b.boons.length, 1), 'boon').map((e) => e.kind); };
+  const wide = lidOf(b);
+  assert.deepEqual(catchIt('long'), ['long']);
+  assert.ok(lidOf(b) > wide);
+  b.balls = [{ x: 4, y: 10, vx: 0.6, vy: -0.8 }];
+  catchIt('three');
+  assert.equal(b.balls.length, 3);
+  assert.ok(b.balls.every((k) => Math.abs(Math.hypot(k.vx, k.vy) - 1) < 0.3));
+  b.hat = false;
+  catchIt('hat');
+  assert.equal(b.hat, true);
+  catchIt('fire');
+  b.balls = [{ x: b.bricks[0].x, y: b.bricks[0].y + 2.5, vx: 0, vy: -1 }];
+  const many = b.bricks.length;
+  until(s, STILL, () => b.balls[0].y < 2, 2);
+  assert.ok(many - b.bricks.length >= 3 && b.balls[0].vy < 0); // a burning skull goes straight through the courses
+  b.boons = [{ x: (b.x + 8) % 16, y: 10, kind: 'slow' }]; // one not caught is simply lost
+  const missed = until(s, STILL, () => !b.boons.length, 3);
+  assert.equal(has(missed, 'boon').length, 0);
+  let dropped = 0; // bones let boons fall now and then, never more than two at once
+  for (let i = 0; i < 400; i++) { const t = fallen('ossuary', i), q = t.below; q.wait = false; q.balls = [{ x: q.bricks[20].x, y: q.bricks[20].y + 1.2, vx: 0, vy: -1 }]; for (let k = 0; k < 8; k++) tick(t, STILL); dropped += q.boons.length; }
+  assert.ok(dropped > 30 && dropped < 120, `${dropped}`);
 });
 
 test('the worm turns at toadstools, and a cut leaves a toadstool and a second head', () => {

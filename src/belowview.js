@@ -1,6 +1,6 @@
 // Draws the rooms under the yard. Called with the View, which keeps the sparks, the shaking and the scale.
 import { W, H, xOf, yOf } from './maze.js';
-import { FLOOR, SLOTS, BONES, FALL, LOW, LID, BRICK_W, BRICK_H, mark, piece, skullSize } from './below.js';
+import { FLOOR, SLOTS, BONES, FALL, LOW, LID, BRICK_W, BRICK_H, mark, piece, skullSize, lidOf } from './below.js';
 import { drawGhost, drawKeeper, drawHat } from './sprites.js';
 
 const INK = '#0c0908', FLAME = '#f2a541', PALE = '#7fb4c9';
@@ -172,7 +172,7 @@ function drawWorm(v, s, b, now, dt) {
 
 // A wall of bones, three courses, each its own kind; a skull; and the keeper holding a coffin lid up.
 function drawOssuary(v, s, b, now, dt) {
-  const { g, u } = v, W = b.lid;
+  const { g, u } = v, W = lidOf(b), balls = b.balls || [];
   for (const q of b.bricks) {
     const x = v.px(q.x), y = v.px(q.y);
     g.fillStyle = '#1a140e';
@@ -181,20 +181,39 @@ function drawOssuary(v, s, b, now, dt) {
     g.fillRect(x - (BRICK_W - 0.05) * u, y - (BRICK_H - 0.05) * u, 2 * (BRICK_W - 0.05) * u, 2 * (BRICK_H - 0.05) * u);
     for (const dx of [-0.45, 0.45]) drawBone(g, [3, 0, 4][q.row], x + dx * u, y, u * 0.78);
   }
-  if (b.ball) {
-    const r = skullSize(b);
-    g.save(); g.translate(v.px(b.ball.x), v.px(b.ball.y)); g.rotate(v.calm ? 0 : now * 7 * Math.sign(b.ball.vx || 1)); drawBone(g, 1, 0, 0, u * r * 3.2, 1, '#efe7d2'); g.restore();
+  for (const d of b.boons || []) drawBoon(v, d, now);
+  const r = skullSize(b), burning = b.fire > 0;
+  for (const k of balls) {
+    if (burning) { g.fillStyle = `rgba(242,120,50,${0.35 + 0.15 * Math.sin(now * 20)})`; dot(g, v.px(k.x - k.vx * 0.25), v.px(k.y - k.vy * 0.25), u * r * 1.9, u * r * 1.9); }
+    g.save(); g.translate(v.px(k.x), v.px(k.y)); g.rotate(v.calm ? 0 : now * 7 * Math.sign(k.vx || 1)); drawBone(g, 1, 0, 0, u * r * 3.2, 1, burning ? '#ffd27a' : '#efe7d2'); g.restore();
   }
   if (b.over && !b.over.won) return;
   if (b.moving) v.walk += dt * 8;
-  if (!b.ball && !b.over) { g.save(); g.translate(v.px(b.x), v.px(LID - 0.5)); drawBone(g, 1, 0, 0, u * 0.96, 1, '#efe7d2'); g.restore(); } // waiting on the lid
+  if (!balls.length && !b.over && !(b.rest > 0)) { g.save(); g.translate(v.px(b.x), v.px(LID - 0.5)); drawBone(g, 1, 0, 0, u * 0.96, 1, '#efe7d2'); g.restore(); } // waiting on the lid
   drawKeeper(g, v.px(b.x), v.px(FLOOR), u * 1.3, now, { who: s.who, dir: 0, walk: b.moving ? v.walk : 0 });
-  g.fillStyle = '#5a3f28'; // the lid, held up over the head
+  g.fillStyle = b.long > 0 && (b.long > 2 || Math.sin(now * 18) > 0) ? '#7a5634' : '#5a3f28'; // the lid, held up over the head; a long lid blinks before it shrinks
   g.beginPath();
   g.moveTo(v.px(b.x - W), v.px(LID)); g.lineTo(v.px(b.x - W + 0.3), v.px(LID - 0.2)); g.lineTo(v.px(b.x + W - 0.3), v.px(LID - 0.2));
   g.lineTo(v.px(b.x + W), v.px(LID)); g.lineTo(v.px(b.x + W - 0.3), v.px(LID + 0.2)); g.lineTo(v.px(b.x - W + 0.3), v.px(LID + 0.2)); g.fill();
   g.fillStyle = FLAME; g.fillRect(v.px(b.x - 0.04), v.px(LID - 0.15), u * 0.08, u * 0.3); g.fillRect(v.px(b.x - 0.15), v.px(LID - 0.06), u * 0.3, u * 0.08); // a cross on it
   if (!b.hat) { g.fillStyle = '#4a3626'; dot(g, v.px(b.x), v.px(FLOOR - 0.34), u * 0.17, u * 0.13); drawHat(g, s.who, v.px(Math.min(14.8, b.x + 1.4)), v.px(FLOOR + 0.35), u * 0.7); }
+}
+
+// A boon falling from the wall: a little coffin-shaped plaque with its sign on it.
+const BOON_LOOK = { long: '#8a5a32', three: '#cfc6b0', fire: '#e0702f', slow: '#5b7fb0', hat: '#c2452f' };
+function drawBoon(v, d, now) {
+  const { g, u } = v, x = v.px(d.x), y = v.px(d.y), s = u * 0.56;
+  g.save(); g.translate(x, y); g.rotate(Math.sin(now * 5 + d.x) * 0.25);
+  g.fillStyle = 'rgba(255,220,150,.25)'; dot(g, 0, 0, s * 1.5, s * 1.5);
+  g.fillStyle = '#1a140e'; g.beginPath(); g.moveTo(-s * 0.55, -s); g.lineTo(s * 0.55, -s); g.lineTo(s * 0.8, -s * 0.3); g.lineTo(s * 0.5, s); g.lineTo(-s * 0.5, s); g.lineTo(-s * 0.8, -s * 0.3); g.fill();
+  g.fillStyle = BOON_LOOK[d.kind]; g.beginPath(); g.moveTo(-s * 0.45, -s * 0.88); g.lineTo(s * 0.45, -s * 0.88); g.lineTo(s * 0.68, -s * 0.3); g.lineTo(s * 0.42, s * 0.88); g.lineTo(-s * 0.42, s * 0.88); g.lineTo(-s * 0.68, -s * 0.3); g.fill();
+  g.fillStyle = '#1b1a18';
+  if (d.kind === 'long') g.fillRect(-s * 0.5, -s * 0.12, s, s * 0.24);
+  else if (d.kind === 'three') for (const [a, c] of [[-0.3, 0.25], [0.3, 0.25], [0, -0.3]]) dot(g, a * s, c * s, s * 0.17, s * 0.17);
+  else if (d.kind === 'fire') { g.fillStyle = '#ffe1a0'; dot(g, 0, s * 0.12, s * 0.22, s * 0.36); }
+  else if (d.kind === 'slow') { g.beginPath(); g.moveTo(-s * 0.3, -s * 0.5); g.lineTo(s * 0.3, -s * 0.5); g.lineTo(-s * 0.3, s * 0.5); g.lineTo(s * 0.3, s * 0.5); g.fill(); }
+  else { g.fillStyle = '#2c2018'; g.fillRect(-s * 0.25, -s * 0.45, s * 0.5, s * 0.6); g.fillRect(-s * 0.45, s * 0.1, s * 0.9, s * 0.16); }
+  g.restore();
 }
 
 function drawCoach(g, x, y, u, way, now) { // a hearse, with its lamp lit

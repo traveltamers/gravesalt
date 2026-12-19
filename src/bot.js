@@ -110,7 +110,14 @@ export class Bot {
   catchSkull(b) {
     if ((this.wait -= 1 / 60) > 0) return this.input;
     this.wait = this.k.react * 0.5;
-    const k = b.ball;
+    // The skull that will come down first; with none coming, a boon worth catching.
+    const balls = b.balls || [], down = balls.filter((k) => k.vy > 0).sort((p, q) => (LID - p.y) / p.vy - (LID - q.y) / q.vy);
+    const k = down[0] || balls.slice().sort((p, q) => q.y - p.y)[0];
+    const boon = (b.boons || []).filter((d) => d.y < LID).sort((p, q) => q.y - p.y)[0];
+    if (boon && (!down[0] || (LID - down[0].y) / (down[0].vy * b.speed) > (LID - boon.y) / 4 + 0.4)) {
+      const dir = Math.abs(boon.x - b.x) < 0.25 ? -1 : boon.x > b.x ? 1 : 3;
+      return (this.input = { dir, fire: false });
+    }
     if (!k) return (this.input = { dir: -1, fire: b.wait ? b.was !== null && !b.held : true });
     let x = k.x;
     if (k.vy > 0) { // follow it down past the walls

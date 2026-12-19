@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Ossuary boons: broken bones now and then let fall a long lid, three skulls, a burning skull that goes through bones, a slow skull, or your hat back
+- The grain of salt plays a lower note
 - Badges: seventeen medals, bronze to gold, for deep nights, the rooms below, the Gleaner, feasts, dares and more, on a shelf from the title screen and called out when earned
 - The rooms below go on in waves until you are beaten: each wave is harder, the first one cleared wins the prize, and your hat comes back between waves
 - Each room keeps its own best score, apart from the yard's, shown when you land and when you climb out
