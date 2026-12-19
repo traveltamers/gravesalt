@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (2026-12-19)
 
 - A new boss for nights XV, XXV and on: the Banshee. She lights up her row and column, then wails down them; get out of line
 - Hats to collect: seven come with badges and are put on the moment they are won. Swap them on the Badges shelf; the lives at the top wear the same hat
@@ -14,7 +14,7 @@
 - Earned things are hard to miss: a big card slides into the corner for badges, first relics, unlocked charms, new keepers, room bests and the Gleaner; anything earned behind a panel is stamped at the top of the next one; the title marks new badges; the end of a run says how close the next badge is
 - Ossuary boons: broken bones now and then let fall a long lid, three skulls, a burning skull that goes through bones, a slow skull, or your hat back
 - The grain of salt plays a lower note
-- Badges: seventeen medals, bronze to gold, for deep nights, the rooms below, the Gleaner, feasts, dares and more, on a shelf from the title screen and called out when earned
+- Badges: nineteen medals, bronze to gold, for deep nights, the rooms below, the Gleaner, feasts, dares and more, on a shelf from the title screen and called out when earned
 - The rooms below go on in waves until you are beaten: each wave is harder, the first one cleared wins the prize, and your hat comes back between waves
 - Each room keeps its own best score, apart from the yard's, shown when you land and when you climb out
 - The Ossuary's bones are bigger and hang lower, and the lid moves faster
