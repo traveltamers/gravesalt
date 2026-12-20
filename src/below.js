@@ -135,12 +135,33 @@ function climb(s, ev) {
 
 const DEAD = ['watcher', 'shade', 'gnawer', 'hound'];
 
+// Every fourth wave of the ranks is the Bone Captain's: one row of the dead under him, and him.
+export const CAPTAIN = { name: 'The Bone Captain', every: 4 };
+export const captainWave = (n) => n % CAPTAIN.every === 0;
+
 // Each new wave starts a little lower, behind whatever is left of the stones.
 function newRanks(s, b) {
-  const foes = [], stones = [], low = 0.55 * Math.min(b.wave - 1, 4);
-  for (let r = 0; r < ROWS; r++) for (let i = 0; i < COLS; i++) foes.push({ x: 2 + i * 1.45, y: 3 + low + r * 1.35, col: i, type: DEAD[r], worth: ROWS - r });
+  const foes = [], stones = [], low = 0.55 * Math.min(b.wave - 1, 4), hard = hardOf(s, b), chief = captainWave(b.wave);
+  for (let r = chief ? 3 : 0; r < ROWS; r++) for (let i = 0; i < COLS; i++) foes.push({ x: 2 + i * 1.45, y: 3 + low + r * 1.35, col: i, type: DEAD[r], worth: ROWS - r });
   for (const x of [2.6, 6.2, 9.8, 13.4]) for (const dx of [-0.6, 0, 0.6]) stones.push({ x: x + dx, y: 13.6, hp: 4 });
-  return { x: b.x ?? 8, hard: hardOf(s, b), dazed: 0, dir: 1, beat: 0.6, step: 0, cool: 0, drip: 1.6, foes, stones: b.stones || stones, shots: [], drops: [], coach: null, coachIn: 9 };
+  const hp = 6 + Math.floor(hard / 3);
+  return { x: b.x ?? 8, hard, dazed: 0, dir: 1, beat: 0.6, step: 0, cool: 0, drip: 1.6, foes, stones: chief ? stones : b.stones || stones, shots: [], drops: [], coach: null, coachIn: 9,
+    chief: chief ? { x: 8, y: 2.2, hp, max: hp, t: 0, flash: 0, volley: 2.4 } : null };
+}
+
+export const swayOf = (c, t) => 8 + Math.sin(t * (0.5 + 0.5 * (1 - c.hp / c.max))) * 5.5;
+// The Captain sways across the top, lower and quicker as he is hurt, and throws bones in a fan.
+function captain(s, b, ev) {
+  const c = b.chief, fury = 1 - c.hp / c.max;
+  c.t += DT;
+  c.flash -= DT;
+  c.x = swayOf(c, c.t);
+  c.y = 2.2 + fury * 2.6;
+  if ((c.volley -= DT) > 0) return;
+  const n = fury > 0.66 ? 5 : 3;
+  for (let i = 0; i < n; i++) b.drops.push({ x: c.x, y: c.y + 1, vx: (i - (n - 1) / 2) * 1.2 });
+  c.volley = Math.max(1.3, 2.4 - 0.02 * b.hard - 0.6 * fury);
+  ev.push({ type: 'volley', x: c.x, y: c.y });
 }
 
 const close = (a, b, r) => Math.abs(a.x - b.x) < r && Math.abs(a.y - b.y) < r;
@@ -165,17 +186,31 @@ function ranks(s, b, input, ev) {
     b.beat = (0.07 + 0.55 * (b.foes.length / (COLS * ROWS))) * Math.max(0.35, 1 - 0.025 * hard);
     ev.push({ type: 'march', n: b.step++ });
   }
-  if ((b.drip -= DT) <= 0 && b.foes.length) { // the lowest of a column lets go of a bone, half the time the one above you
+  if ((b.drip -= DT) <= 0 && b.foes.length && !b.chief) { // the lowest of a column lets go of a bone, half the time the one above you
     const cols = [...new Set(b.foes.map((f) => f.col))], low = (c) => b.foes.filter((f) => f.col === c).at(-1);
     const from = rand(s) < 0.5 ? cols.map(low).sort((p, q) => Math.abs(p.x - b.x) - Math.abs(q.x - b.x))[0] : low(pick(s, cols));
     if (b.drops.length < 4) b.drops.push({ x: from.x, y: from.y + 0.5 });
     b.drip = (0.55 + rand(s) * 0.9) * Math.max(0.3, 1 - 0.035 * hard);
   }
+  if (b.chief) captain(s, b, ev);
   if (b.coach) { if ((b.coach.x += b.coach.v * DT) < -2 || b.coach.x > 18) b.coach = null; }
   else if ((b.coachIn -= DT) <= 0) { const v = rand(s) < 0.5 ? 4 : -4; b.coach = { x: v > 0 ? -1.5 : 17.5, y: 1.2, v }; b.coachIn = 12; ev.push({ type: 'coach' }); }
 
   for (const shot of b.shots) {
     shot.y -= 17 * DT;
+    const c = b.chief;
+    if (c && Math.abs(c.x - shot.x) < 1.15 && Math.abs(c.y - shot.y) < 1.1) {
+      shot.y = -9;
+      c.flash = 0.12;
+      ev.push({ type: 'chiefHit', x: shot.x, y: c.y + 0.6, left: --c.hp });
+      if (c.hp > 0) continue;
+      gain(s, 500 * s.night, c, ev, 'chief');
+      ev.push({ type: 'chiefDown', x: c.x, y: c.y });
+      for (const f of b.foes) gain(s, 10 * f.worth * s.night, f, ev, f.type); // his ranks fall with him
+      b.foes = [];
+      b.chief = null;
+      continue;
+    }
     const foe = b.foes.find((f) => close(f, shot, 0.55)), stone = b.stones.find((k) => close(k, shot, 0.33)), drop = b.drops.find((d) => close(d, shot, 0.3));
     if (foe) { b.foes.splice(b.foes.indexOf(foe), 1); gain(s, 10 * foe.worth * s.night, foe, ev, foe.type); }
     else if (b.coach && Math.abs(b.coach.x - shot.x) < 1.1 && Math.abs(b.coach.y - shot.y) < 0.6) { gain(s, 150 * s.night, b.coach, ev, 'coach'); b.coach = null; }
@@ -186,6 +221,7 @@ function ranks(s, b, input, ev) {
   }
   for (const d of b.drops) {
     d.y += (5.5 + 0.12 * hard) * DT;
+    d.x += (d.vx || 0) * DT;
     const stone = b.stones.find((k) => close(k, d, 0.33));
     if (stone) { chip(b, stone, ev); d.y = 99; }
     else if (b.dazed <= 0 && Math.abs(d.x - b.x) < 0.38 && Math.abs(d.y - FLOOR) < 0.45) { // the first knocks your hat off, the second finishes it
@@ -199,7 +235,8 @@ function ranks(s, b, input, ev) {
   b.shots = b.shots.filter((k) => k.y > 0);
   b.drops = b.drops.filter((d) => d.y < FLOOR + 1);
   b.stones = b.stones.filter((k) => k.hp > 0 && !b.foes.some((f) => close(f, k, 0.7)));
-  if (!b.foes.length) cleared(b, ev);
+  b.drops = b.drops.filter((d) => d.x > -1 && d.x < 17);
+  if (!b.foes.length && !b.chief) cleared(b, ev);
   else if (b.foes.some((f) => f.y > REACH)) finish(b, ev);
 }
 

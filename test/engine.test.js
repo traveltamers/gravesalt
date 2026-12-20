@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fallIn, mark, FLOOR, piece, wormLeft, LID, lidOf, BANK, MOORED, MOORINGS, RIVER, under } from '../src/below.js';
+import { fallIn, mark, FLOOR, piece, wormLeft, LID, lidOf, BANK, MOORED, MOORINGS, RIVER, under, captainWave } from '../src/below.js';
 import { newRun, tick, takeCharm, unlock, keepVigil, at, waysOut, ammoMax, grainsPerShot, packSize, fearMax, DARKNESS, DT, feastAfter, lanterns, MAX_LIVES, isOpen, cleanPay } from '../src/engine.js';
 import { N, W, H, NEXT, START, UP, RIGHT, LEFT, cell, flood } from '../src/maze.js';
 import { choose } from '../src/ghosts.js';
@@ -1426,4 +1426,33 @@ test('nights in a row not caught raise the dawn pay, and being caught breaks the
   assert.equal(lane.clean, 0);
   const caught = dawn(lane, true);
   assert.deepEqual([caught.clean, caught.pay], [0, 1]);
+});
+
+test('every fourth wave of the ranks is the Bone Captain: he throws fans of bones, and his ranks fall with him', () => {
+  assert.deepEqual([3, 4, 5, 8].map(captainWave), [false, true, false, true]);
+  const s = fallen('ranks'), b = s.below;
+  b.wave = 3;
+  b.foes = [];
+  until(s, (i) => ({ dir: -1, fire: i === 1 }), () => b.wave === 4, 4);
+  const c = b.chief;
+  assert.ok(c && c.hp === c.max && c.max >= 6);
+  assert.equal(b.foes.length, 8);
+  b.hat = true;
+  b.dazed = 99; // bones pass through while he is watched
+  const fans = has(until(s, STILL, () => false, 3), 'volley');
+  assert.ok(fans.length >= 1);
+  assert.ok(b.drops.some((d) => d.vx), 'his bones fan out');
+  c.hp = 2;
+  b.foes = [{ x: 15.4, y: 3, col: 7, type: 'hound', worth: 1 }]; // one left, out of his way
+  b.beat = 99;
+  b.stones = [];
+  const score = s.score;
+  const ev = until(s, (i) => { c.t = 0; b.x = 8; b.drops = []; return { dir: -1, fire: i % 2 === 0 }; }, () => !b.chief, 5);
+  assert.deepEqual(has(ev, 'chiefHit').map((e) => e.left), [1, 0]);
+  assert.equal(has(ev, 'chiefDown').length, 1);
+  assert.equal(b.foes.length, 0);
+  assert.ok(s.score > score);
+  until(s, STILL, () => b.wave === 5, 3);
+  assert.equal(b.chief, null);
+  assert.equal(b.foes.length, 32);
 });

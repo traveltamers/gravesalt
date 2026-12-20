@@ -1,7 +1,8 @@
 // Draws the rooms under the yard. Called with the View, which keeps the sparks, the shaking and the scale.
 import { W, H, xOf, yOf } from './maze.js';
-import { FLOOR, SLOTS, BONES, FALL, LOW, LID, BRICK_W, BRICK_H, BANK, MIDDLE, MOORED, RIVER, ROAD, VERGES, MOORINGS, mark, piece, skullSize, lidOf } from './below.js';
+import { CAPTAIN, FLOOR, SLOTS, BONES, FALL, LOW, LID, BRICK_W, BRICK_H, BANK, MIDDLE, MOORED, RIVER, ROAD, VERGES, MOORINGS, mark, piece, skullSize, lidOf } from './below.js';
 import { drawGhost, drawKeeper, drawHat } from './sprites.js';
+import { hatShape } from './hats.js';
 import { drawBadge } from './badgeart.js';
 
 const INK = '#0c0908', FLAME = '#f2a541', PALE = '#7fb4c9';
@@ -139,6 +140,7 @@ function drawRanks(v, s, b, now, dt) {
   }
   for (const f of b.foes) drawGhost(g, f.type, v.px(f.x), v.px(f.y), u * 1.25 * (b.step % 2 ? 1 : 0.93), b.step * 0.9, { still: true, dir: b.dir > 0 ? 1 : 3, seed: f.col, awake: b.foes.length < 9 });
   if (b.coach) drawCoach(g, v.px(b.coach.x), v.px(b.coach.y), u, Math.sign(b.coach.v), now);
+  if (b.chief) drawCaptain(v, b.chief, now);
   g.lineCap = 'round';
   for (const k of b.shots) for (const [w, color] of [[0.3, 'rgba(255,217,138,.35)'], [0.12, '#fffaf0']]) { g.strokeStyle = color; g.lineWidth = u * w; g.beginPath(); g.moveTo(v.px(k.x), v.px(k.y)); g.lineTo(v.px(k.x), v.px(k.y + 0.5)); g.stroke(); }
   for (const d of b.drops) { g.save(); g.translate(v.px(d.x), v.px(d.y)); g.rotate(d.y * 2); drawBone(g, 0, 0, 0, u * 0.85); g.restore(); }
@@ -147,6 +149,18 @@ function drawRanks(v, s, b, now, dt) {
   if (b.moving) v.walk += dt * 8;
   drawKeeper(g, v.px(b.x), v.px(FLOOR), u * 1.3, now, { who: s.who, dir: 0, walk: b.moving ? v.walk : 0 });
   if (!b.hat) { g.fillStyle = '#4a3626'; dot(g, v.px(b.x), v.px(FLOOR - 0.34), u * 0.17, u * 0.13); drawHat(g, s.who, v.px(b.x + 1.1), v.px(FLOOR + 0.35), u * 0.7); }
+}
+
+// A shade four times over in a black bicorne, and how much of him is left across the top.
+function drawCaptain(v, c, now) {
+  const { g, u } = v, x = v.px(c.x), y = v.px(c.y), size = u * 4.2;
+  drawGhost(g, 'shade', x, y, size, now, { still: false, awake: true, dir: 2, white: c.flash > 0 });
+  g.save(); g.translate(x, y - size * 0.3); g.scale(size * 1.1, size * 1.1); hatShape(g, 'bicorne', '#15121a', '#b02a22'); g.restore();
+  const w = u * 9, left = v.px(8) - w / 2, top = v.px(0.35);
+  g.fillStyle = 'rgba(10,8,12,.8)'; g.fillRect(left - u * 0.08, top - u * 0.08, w + u * 0.16, u * 0.36);
+  g.fillStyle = '#b02a22'; g.fillRect(left, top, w * (c.hp / c.max), u * 0.2);
+  g.font = `${u * 0.5}px "Fell SC"`; g.textAlign = 'center'; g.textBaseline = 'top'; g.fillStyle = '#ece5d3';
+  g.fillText(CAPTAIN.name, v.px(8), top + u * 0.3);
 }
 
 function drawWorm(v, s, b, now, dt) {

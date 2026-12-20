@@ -1,7 +1,7 @@
 // Players for measuring balance, and for the title screen. They react late and aim badly on purpose.
 import { NEXT, N, DX, DY, xOf, yOf, flood } from './maze.js';
 import { at, tick, takeCharm, waysOut, needsRoom, isOpen, MAX_LIVES, WIND, CRY_REACH } from './engine.js';
-import { FLOOR, SLOTS, BONES, EDGE, LOW, LID, SKULL, MOORED, MOORINGS, MOOR_REACH, RIVER, MIDDLE, mark, piece } from './below.js';
+import { FLOOR, SLOTS, BONES, EDGE, LOW, LID, SKULL, MOORED, MOORINGS, MOOR_REACH, RIVER, MIDDLE, mark, piece, swayOf } from './below.js';
 import { rand } from './rng.js';
 import { GHOSTS } from './ghosts.js';
 const harms = (g) => !GHOSTS[g.type].harmless;
@@ -121,8 +121,8 @@ export class Bot {
     if ((this.wait -= 1 / 60) > 0) return this.input;
     this.wait = this.k.react * 0.6;
     const bone = b.drops.filter((d) => d.y < FLOOR && d.y > FLOOR - 4.5 && Math.abs(d.x - b.x) < 0.75).sort((p, q) => q.y - p.y)[0];
-    const mark = b.foes.slice().sort((p, q) => Math.abs(p.x - b.x) - 0.4 * p.y - Math.abs(q.x - b.x) + 0.4 * q.y)[0];
-    const lead = mark ? mark.x + b.dir * 0.4 - b.x : 0;
+    const mark = b.foes.slice().sort((p, q) => Math.abs(p.x - b.x) - 0.4 * p.y - Math.abs(q.x - b.x) + 0.4 * q.y)[0] || b.chief;
+    const lead = mark === b.chief && mark ? swayOf(mark, mark.t + (FLOOR - mark.y) / 17) - b.x : mark ? mark.x + b.dir * 0.4 - b.x : 0; // aim where he will be
     let dir = Math.abs(lead) < 0.3 ? -1 : lead > 0 ? 1 : 3;
     if (bone && rand(this.dice) > this.k.slip) dir = (bone.x > b.x && b.x > 1.2) || b.x > 14.8 ? 3 : 1;
     return (this.input = { dir, fire: b.wait ? b.was !== null && !b.held : true });

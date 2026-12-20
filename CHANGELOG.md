@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A boss below: every fourth wave of the Ranks is the Bone Captain, a giant shade in a bicorne with a health bar. He sways across the top, throws fans of bones, sinks lower and quicker as he is hurt, and his last row falls with him
 - The title's "Tonight's yard" is now "Daily yard", with a line under it: the same yard for everyone today, or your best on it so far. Its first night says "Daily yard"
 - Clean nights chain: each night in a row you are not caught raises the dawn's pay by half, up to four times at seven ("4 nights clean ×2.5" on the dawn banner). Getting caught breaks it, and says so in red: "Clean ×3 lost"
 - A moon night is loud: the moon rises behind the night's title with what it does and pays ("Charmed dead · ×3"), the corner keeps saying so all night, and the first time under each moon gets a card. Warded dead say "Warded!" when a blast passes them by

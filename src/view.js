@@ -612,6 +612,8 @@ const REACT = {
   turn() { this.jolt(0.12); },
   badge(e, s) { const [x, y] = s.below ? [8, 8] : at(s.player); this.ring(x, y, 6, ['#c67d45', '#e6ecec', '#f3c552'][e.tier]); this.ring(x, y, 9, '#f2a541'); this.burst(x, y, 40, ['#c67d45', '#e6ecec', '#f3c552'][e.tier], 7, 1.2); },
   boon(e) { this.ring(e.x, e.y, 3, '#ffd98a'); this.burst(e.x, e.y, 36, '#ffd98a', 7, 1); this.say(`${BOONS[e.kind].name}!`, e.x, e.y - 1.6, 0.9, '#ffd98a'); },
+  chiefHit(e) { this.burst(e.x, e.y, 10, '#ece5d3', 4, 0.5); },
+  chiefDown(e) { this.ring(e.x, e.y, 6, '#b02a22'); this.burst(e.x, e.y, 120, '#ece5d3', 12, 1.6); this.jolt(0.6); this.say('Captain down!', 8, 7, 1.4, '#f2a541', 2); },
   wave() { this.ring(8, 8, 10, '#f2a541'); this.burst(8, 8, 60, '#f2a541', 9, 1.2); },
   roomOver(e) { if (e.won) { this.ring(8, 8, 12, '#f2a541'); this.burst(8, 8, 90, '#f2a541', 11, 1.4); } },
   grain(e) { this.burst(xOf(e.c), yOf(e.c), 2, '#fbf7ea', 1.6, 0.6); },
