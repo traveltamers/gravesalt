@@ -162,7 +162,7 @@ export class Bot {
     if (near) {
       dir = near.x > b.x ? 3 : 1;
       if ((dir === 3 && b.x < 0.8) || (dir === 1 && b.x > EDGE - 0.8)) dir = b.y > LOW + 1 ? 0 : 2;
-    } else if (b.y < 15.4) dir = 2;
+    } else if (b.y < EDGE - 0.6) dir = 2;
     else {
       const mark = pieces.filter((p) => p.y < b.y - 1).sort((p, q) => q.y - p.y)[0];
       dir = !mark || Math.abs(mark.x - b.x) < 0.3 ? -1 : mark.x > b.x ? 1 : 3;

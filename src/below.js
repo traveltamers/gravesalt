@@ -360,13 +360,15 @@ function ossuary(s, b, input, ev) {
 // A grave-worm winds down through toadstools, one square at a time, and turns down a row at each
 // toadstool or wall. Cut it and the cut becomes a toadstool, and the part behind grows a head of its own.
 // Once among the keeper's rows it stays there, winding up and down.
-export const LOW = 13, EDGE = 16;   // the keeper's rows begin at LOW; squares run 0 to EDGE across
+// Its squares are three quarters of a tile, so worm, toadstools and keeper are small and the room is wide.
+export const SQ = 0.75, LOW = 17, EDGE = 21; // the keeper's rows begin at LOW; squares run 0 to EDGE across and down
+const big = ({ x, y }) => ({ x: x * SQ, y: y * SQ }); // where on the screen a square is, for what is drawn over the room
 // A new worm comes in among the toadstools the last one left, longer and quicker.
 function newWorm(s, b) {
   const hard = hardOf(s, b), caps = [];
-  for (let i = 0; i < 28; i++) { const c = randInt(s, EDGE + 1), r = 2 + randInt(s, LOW - 3); if (!capAt({ caps }, c, r)) caps.push({ c, r, hp: 3 }); }
-  const segs = Array.from({ length: 9 + (hard >> 1) }, (_, i) => ({ c: -i, r: 1 }));
-  return { x: b.x ?? EDGE / 2, y: b.y ?? 15.5, dazed: 0, cool: 0, shots: [], caps: b.caps || caps, worms: [{ segs, prev: segs.map((p) => ({ ...p })), dir: 1, vy: 1 }], t: 0, every: 1 / (6.5 + 0.3 * Math.min(hard, 24)), step: 0 };
+  for (let i = 0; i < 34; i++) { const c = randInt(s, EDGE + 1), r = 2 + randInt(s, LOW - 3); if (!capAt({ caps }, c, r)) caps.push({ c, r, hp: 3 }); }
+  const segs = Array.from({ length: 9 + Math.floor(hard / 3) }, (_, i) => ({ c: -i, r: 1 }));
+  return { x: b.x ?? EDGE / 2, y: b.y ?? EDGE - 0.5, dazed: 0, cool: 0, shots: [], caps: b.caps || caps, worms: [{ segs, prev: segs.map((p) => ({ ...p })), dir: 1, vy: 1 }], t: 0, every: 1 / (6.5 + 0.2 * Math.min(hard, 24)), step: 0 };
 }
 const capAt = (b, c, r) => b.caps.find((k) => k.c === c && k.r === r);
 // Where a piece of the worm is drawn and felt, part way between squares.
@@ -390,7 +392,7 @@ function crawl(b) {
 
 function cut(s, b, w, i, ev) {
   const seg = w.segs[i], { x, y } = piece(b, w, i);
-  gain(s, (i ? 10 : 40) * s.night, { x, y }, ev, 'worm');
+  gain(s, (i ? 10 : 40) * s.night, big({ x, y }), ev, 'worm');
   if (seg.c >= 0 && seg.c <= EDGE && seg.r >= 1 && !capAt(b, seg.c, seg.r)) b.caps.push({ c: seg.c, r: seg.r, hp: 3 });
   const parts = [];
   if (i > 0) parts.push({ ...w, segs: w.segs.slice(0, i), prev: w.prev.slice(0, i) });
@@ -400,7 +402,7 @@ function cut(s, b, w, i, ev) {
 
 function worm(s, b, input, ev) {
   const run = (input.dir === RIGHT) - (input.dir === LEFT), climbs = (input.dir === DOWN) - (input.dir === UP);
-  const x = Math.min(EDGE, Math.max(0, b.x + run * 7.5 * DT + (input.slide || 0))), y = Math.min(15.8, Math.max(LOW - 0.3, b.y + climbs * 6 * DT));
+  const x = Math.min(EDGE, Math.max(0, b.x + run * 10 * DT + (input.slide || 0) / SQ)), y = Math.min(EDGE - 0.2, Math.max(LOW - 0.3, b.y + climbs * 8 * DT));
   b.moving = x !== b.x || y !== b.y;
   b.x = x;
   b.y = y;
@@ -408,16 +410,16 @@ function worm(s, b, input, ev) {
   if ((b.cool -= DT) <= 0 && input.fire && !b.shots.length) {
     b.cool = 0.1;
     b.shots.push({ x: b.x, y: b.y - 0.6 });
-    ev.push({ type: 'sling', x: b.x, y: b.y - 0.6 });
+    ev.push({ type: 'sling', ...big({ x: b.x, y: b.y - 0.6 }) });
   }
   for (b.t += DT / b.every; b.t >= 1; b.t -= 1) { crawl(b); if (b.step++ % 3 === 0) ev.push({ type: 'creep', n: b.step }); }
 
   for (const shot of b.shots) for (let k = 0; k < 2 && shot.y > 0; k++) {
-    shot.y -= 13 * DT;
+    shot.y -= 17 * DT;
     const hit = b.worms.flatMap((w) => w.segs.map((_, i) => [w, i])).find(([w, i]) => close(piece(b, w, i), shot, 0.5));
     const cap = !hit && b.caps.find((c) => Math.abs(c.c - shot.x) < 0.45 && Math.abs(c.r - shot.y) < 0.45);
     if (hit) cut(s, b, ...hit, ev);
-    else if (cap) { cap.hp--; ev.push({ type: 'stone', x: cap.c, y: cap.r }); }
+    else if (cap) { cap.hp--; ev.push({ type: 'stone', ...big({ x: cap.c, y: cap.r }) }); }
     else continue;
     shot.y = -9;
   }
@@ -426,7 +428,7 @@ function worm(s, b, input, ev) {
   b.worms = b.worms.filter((w) => w.segs.length);
   if (!b.worms.length) { cleared(b, ev); return; }
   if (b.dazed <= 0 && b.worms.some((w) => w.segs.some((_, i) => close(piece(b, w, i), b, 0.6)))) { // as in the ranks: the hat first
-    ev.push({ type: 'struck', x: b.x, y: b.y, out: !b.hat });
+    ev.push({ type: 'struck', ...big(b), out: !b.hat });
     if (!b.hat) { finish(b, ev); return; }
     b.hat = false;
     b.dazed = 1.5;

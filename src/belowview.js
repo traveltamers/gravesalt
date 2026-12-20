@@ -1,6 +1,6 @@
 // Draws the rooms under the yard. Called with the View, which keeps the sparks, the shaking and the scale.
 import { W, H, xOf, yOf } from './maze.js';
-import { CAPTAIN, FLOOR, SLOTS, BONES, FALL, LOW, LID, BRICK_W, BRICK_H, BANK, MIDDLE, MOORED, RIVER, ROAD, VERGES, MOORINGS, mark, piece, skullSize, lidOf } from './below.js';
+import { CAPTAIN, SQ, EDGE, FLOOR, SLOTS, BONES, FALL, LOW, LID, BRICK_W, BRICK_H, BANK, MIDDLE, MOORED, RIVER, ROAD, VERGES, MOORINGS, mark, piece, skullSize, lidOf } from './below.js';
 import { drawGhost, drawKeeper, drawHat } from './sprites.js';
 import { hatShape } from './hats.js';
 import { drawBadge } from './badgeart.js';
@@ -46,8 +46,8 @@ function paintRoom(v, kind) {
   }
   if (kind === 'worm') { // the keeper's rows are bare earth
     g.fillStyle = '#17130d';
-    g.fillRect(0, v.px(LOW - 0.6), w, h);
-    for (let i = 0; i < 90; i++) { g.fillStyle = '#2e261a'; g.fillRect(speck(i, 5) * w, v.px(LOW - 0.5 + speck(i, 6) * 4), u * 0.09, u * 0.05); }
+    g.fillRect(0, v.px((LOW - 0.6) * SQ), w, h);
+    for (let i = 0; i < 90; i++) { g.fillStyle = '#2e261a'; g.fillRect(speck(i, 5) * w, v.px((LOW - 0.5) * SQ + speck(i, 6) * 3.5), u * 0.09, u * 0.05); }
   }
   if (kind === 'ranks' || kind === 'ossuary') {
     g.fillStyle = '#1d1410';
@@ -163,7 +163,15 @@ function drawCaptain(v, c, now) {
   g.fillText(CAPTAIN.name, v.px(8), top + u * 0.3);
 }
 
+// The worm's room is drawn in its own small squares: everything in it three quarters size.
 function drawWorm(v, s, b, now, dt) {
+  const { g } = v, o = v.px(0);
+  g.save(); g.translate(o, o); g.scale(SQ, SQ); g.translate(-o, -o);
+  wormRoom(v, s, b, now, dt);
+  g.restore();
+}
+
+function wormRoom(v, s, b, now, dt) {
   const { g, u } = v;
   for (const k of b.caps) { // toadstools, smaller for every shot they take
     const x = v.px(k.c), y = v.px(k.r), z = u * (0.32 + 0.11 * k.hp);
@@ -180,7 +188,7 @@ function drawWorm(v, s, b, now, dt) {
   }
   for (const w of b.worms) for (let i = w.segs.length - 1; i >= 0; i--) {
     const p = piece(b, w, i), x = v.px(p.x), y = v.px(p.y) + (v.calm ? 0 : Math.sin(now * 12 + i * 0.9) * u * 0.05);
-    if (p.x < -1 || p.x > 17) continue;
+    if (p.x < -1 || p.x > EDGE + 1) continue;
     const head = i === 0, r = u * (head ? 0.48 : 0.42 - 0.012 * Math.min(i, 8));
     g.fillStyle = head ? '#a8736a' : i % 2 ? '#cfa9a0' : '#c49b92';
     dot(g, x, y, r);

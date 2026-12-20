@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The Worm is roomier and fairer: worm, toadstools and keeper are drawn three quarters size on a wider, deeper field, and later worms grow longer and quicker more slowly
 - A boss below: every fourth wave of the Ranks is the Bone Captain, a giant shade in a bicorne with a health bar. He sways across the top, throws fans of bones, sinks lower and quicker as he is hurt, and his last row falls with him
 - The title's "Tonight's yard" is now "Daily yard", with a line under it: the same yard for everyone today, or your best on it so far. Its first night says "Daily yard"
 - Clean nights chain: each night in a row you are not caught raises the dawn's pay by half, up to four times at seven ("4 nights clean ×2.5" on the dawn banner). Getting caught breaks it, and says so in red: "Clean ×3 lost"
