@@ -20,7 +20,7 @@ A maze chase that shoots back. Free, in your browser, on a phone or a desktop.<b
 - Hunters run the paths. Dreads drift through hedges, and split when shot.
 - Choose a charm each dawn, or a purse of points, or a life when you run low. Some pairs of charms bind into something stronger.
 - Take a dare for a nastier night, and win a life if nothing catches you.
-- Fall into a sinkhole and play an old game underground for a prize: the marching dead, a grave-worm, a bone lock, a wall of bones, a river crossing. Each comes back in harder waves until you are beaten, and keeps its own high score.
+- Fall into a sinkhole and play an old game underground for a prize: the marching dead, a grave-worm, a bone lock, a wall of bones, a river crossing. Each has its own power-ups and comes back in harder waves until you are beaten (the marching dead bring a Bone Captain), and keeps its own high score and badges.
 - Ten nights, two bosses, five keepers, five levels of darkness. Then stay on as long as you last.
 - Collect relics, badges, hats and charms that stay with you from run to run.
 - One shared yard a day, the same for everyone.
@@ -34,7 +34,8 @@ A maze chase that shoots back. Free, in your browser, on a phone or a desktop.<b
 - [ ] clear the tenth night and see the sun come up?
 - [ ] find all eight charm bonds?
 - [ ] win your hat back from whatever took it?
-- [ ] beat a friend in tonight's yard? Press **Copy result** and send it to them.
+- [ ] sink the Bone Captain?
+- [ ] beat a friend in the daily yard? Press **Copy result** and send it to them.
 
 **[Find out →](https://traveltamers.github.io/gravesalt/)**
 

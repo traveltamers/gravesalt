@@ -141,6 +141,7 @@ function drawRanks(v, s, b, now, dt) {
   for (const f of b.foes) drawGhost(g, f.type, v.px(f.x), v.px(f.y), u * 1.25 * (b.step % 2 ? 1 : 0.93), b.step * 0.9, { still: true, dir: b.dir > 0 ? 1 : 3, seed: f.col, awake: b.foes.length < 9 });
   if (b.coach) drawCoach(g, v.px(b.coach.x), v.px(b.coach.y), u, Math.sign(b.coach.v), now);
   if (b.chief) drawCaptain(v, b.chief, now);
+  for (const d of b.boons || []) drawBoon(v, d, now);
   g.lineCap = 'round';
   for (const k of b.shots) for (const [w, color] of [[0.3, 'rgba(255,217,138,.35)'], [0.12, '#fffaf0']]) { g.strokeStyle = color; g.lineWidth = u * w; g.beginPath(); g.moveTo(v.px(k.x), v.px(k.y)); g.lineTo(v.px(k.x), v.px(k.y + 0.5)); g.stroke(); }
   for (const d of b.drops) { g.save(); g.translate(v.px(d.x), v.px(d.y)); g.rotate(d.y * 2); drawBone(g, 0, 0, 0, u * 0.85); g.restore(); }
@@ -173,6 +174,7 @@ function drawWorm(v, s, b, now, dt) {
 
 function wormRoom(v, s, b, now, dt) {
   const { g, u } = v;
+  for (const d of b.boons || []) drawBoon(v, d, now);
   for (const k of b.caps) { // toadstools, smaller for every shot they take
     const x = v.px(k.c), y = v.px(k.r), z = u * (0.32 + 0.11 * k.hp);
     g.fillStyle = '#d9ccb0'; g.fillRect(x - z * 0.22, y - z * 0.1, z * 0.44, z * 0.62);
@@ -239,7 +241,7 @@ function drawOssuary(v, s, b, now, dt) {
 }
 
 // A boon falling from the wall: a little coffin-shaped plaque with its sign on it.
-const BOON_LOOK = { long: '#8a5a32', three: '#cfc6b0', fire: '#e0702f', slow: '#5b7fb0', hat: '#c2452f' };
+const BOON_LOOK = { long: '#8a5a32', three: '#cfc6b0', fire: '#e0702f', slow: '#5b7fb0', hat: '#c2452f', spread: '#f2a541', rapid: '#e9c46a', mend: '#9aa5a8', still: '#7fc4d8', calm: '#5b7fb0', goods: '#e9b64a' };
 function drawBoon(v, d, now) {
   const { g, u } = v, x = v.px(d.x), y = v.px(d.y), s = u * 0.56;
   g.save(); g.translate(x, y); g.rotate(Math.sin(now * 5 + d.x) * 0.25);
@@ -250,7 +252,12 @@ function drawBoon(v, d, now) {
   if (d.kind === 'long') g.fillRect(-s * 0.5, -s * 0.12, s, s * 0.24);
   else if (d.kind === 'three') for (const [a, c] of [[-0.3, 0.25], [0.3, 0.25], [0, -0.3]]) dot(g, a * s, c * s, s * 0.17, s * 0.17);
   else if (d.kind === 'fire') { g.fillStyle = '#ffe1a0'; dot(g, 0, s * 0.12, s * 0.22, s * 0.36); }
-  else if (d.kind === 'slow') { g.beginPath(); g.moveTo(-s * 0.3, -s * 0.5); g.lineTo(s * 0.3, -s * 0.5); g.lineTo(-s * 0.3, s * 0.5); g.lineTo(s * 0.3, s * 0.5); g.fill(); }
+  else if (d.kind === 'spread') { g.strokeStyle = '#1b1a18'; g.lineWidth = s * 0.16; for (const a of [-0.5, 0, 0.5]) { g.beginPath(); g.moveTo(0, s * 0.5); g.lineTo(Math.sin(a) * s * 0.6, s * 0.5 - Math.cos(a) * s * 0.95); g.stroke(); } }
+  else if (d.kind === 'rapid') for (const y of [-0.3, 0.15]) { g.beginPath(); g.moveTo(-s * 0.35, (y + 0.3) * s); g.lineTo(0, y * s); g.lineTo(s * 0.35, (y + 0.3) * s); g.lineTo(s * 0.35, (y + 0.48) * s); g.lineTo(0, (y + 0.18) * s); g.lineTo(-s * 0.35, (y + 0.48) * s); g.fill(); }
+  else if (d.kind === 'mend') { g.beginPath(); g.moveTo(-s * 0.3, s * 0.5); g.lineTo(-s * 0.3, -s * 0.2); g.arc(0, -s * 0.2, s * 0.3, Math.PI, 0); g.lineTo(s * 0.3, s * 0.5); g.fill(); }
+  else if (d.kind === 'still') { g.fillRect(-s * 0.32, -s * 0.42, s * 0.2, s * 0.84); g.fillRect(s * 0.12, -s * 0.42, s * 0.2, s * 0.84); }
+  else if (d.kind === 'goods') { g.fillStyle = '#7a5410'; dot(g, 0, 0, s * 0.38, s * 0.38); g.fillStyle = '#f3d27a'; dot(g, 0, 0, s * 0.26, s * 0.26); }
+  else if (d.kind === 'slow' || d.kind === 'calm') { g.beginPath(); g.moveTo(-s * 0.3, -s * 0.5); g.lineTo(s * 0.3, -s * 0.5); g.lineTo(-s * 0.3, s * 0.5); g.lineTo(s * 0.3, s * 0.5); g.fill(); }
   else { g.fillStyle = '#2c2018'; g.fillRect(-s * 0.25, -s * 0.45, s * 0.5, s * 0.6); g.fillRect(-s * 0.45, s * 0.1, s * 0.9, s * 0.16); }
   g.restore();
 }
@@ -277,6 +284,7 @@ function drawFerry(v, s, b, now, dt) {
     g.fillStyle = b.moored[i] ? FLAME : '#4a3a2a'; dot(g, v.px(m + 0.95), v.px(MOORED - 0.25), u * 0.12);
     if (b.moored[i]) drawHat(g, s.who, v.px(m), v.px(MOORED + 0.25), u * 0.9);
   });
+  for (const d of b.boons || []) drawBoon(v, d, now);
   if (b.over && !b.over.won) return;
   if (b.dazed > 0 && Math.sin(now * 26) < -0.2) return;
   const glow = g.createRadialGradient(v.px(b.x), v.px(b.y), 0, v.px(b.x), v.px(b.y), u * 1.1); // the keeper's lantern, so they stand out
@@ -307,8 +315,9 @@ function drawLock(v, s, b, now) {
   const { g, u } = v, over = b.over || b.rest > 0, live = b.tries.length;
   // The lid: what the lock wants, hidden until it is over.
   for (let i = 0; i < SLOTS; i++) {
-    socket(v, X(i), 2.1, b.rest > 0 ? FLAME : '#4b4256');
-    if (over) drawBone(g, b.code[i], v.px(X(i)), v.px(2.1), u * 1.35);
+    const shown = b.shown?.includes(i);
+    socket(v, X(i), 2.1, b.rest > 0 || shown ? FLAME : '#4b4256');
+    if (over || shown) drawBone(g, b.code[i], v.px(X(i)), v.px(2.1), u * 1.35);
     else { g.fillStyle = '#6d6280'; g.font = `${u}px "Fell SC"`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', v.px(X(i)), v.px(2.1)); }
   }
   g.font = `italic ${0.72 * u}px Fell`;

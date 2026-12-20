@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fallIn, mark, FLOOR, piece, wormLeft, LID, lidOf, BANK, MOORED, MOORINGS, RIVER, under, captainWave } from '../src/below.js';
+import { fallIn, mark, FLOOR, piece, wormLeft, LID, lidOf, BANK, MOORED, MOORINGS, RIVER, under, captainWave, MIDDLE, SLOTS } from '../src/below.js';
 import { newRun, tick, takeCharm, unlock, keepVigil, at, waysOut, ammoMax, grainsPerShot, packSize, fearMax, DARKNESS, DT, feastAfter, lanterns, MAX_LIVES, isOpen, cleanPay } from '../src/engine.js';
 import { N, W, H, NEXT, START, UP, RIGHT, LEFT, cell, flood } from '../src/maze.js';
 import { choose } from '../src/ghosts.js';
@@ -1458,4 +1458,47 @@ test('every fourth wave of the ranks is the Bone Captain: he throws fans of bone
   until(s, STILL, () => b.wave === 5, 3);
   assert.equal(b.chief, null);
   assert.equal(b.foes.length, 32);
+});
+
+test('every room below has boons: caught in the ranks and the worm, hopped onto in the ferry, earned in the lock', () => {
+  // The ranks: walk under it, and every sling fans out three ways.
+  const r = fallen('ranks'), rb = r.below;
+  tick(r, { dir: -1, fire: true });
+  rb.drip = rb.beat = 99;
+  rb.boons = [{ x: rb.x, y: FLOOR - 0.6, kind: 'spread' }];
+  let ev = until(r, STILL, () => rb.spread > 0, 1);
+  assert.deepEqual(has(ev, 'boon').map((e) => e.kind), ['spread']);
+  rb.shots = [];
+  rb.cool = 0;
+  tick(r, { dir: -1, fire: true });
+  assert.equal(rb.shots.length, 3);
+  rb.stones = [];
+  rb.boons = [{ x: rb.x, y: FLOOR - 0.2, kind: 'mend' }];
+  tick(r, STILL);
+  assert.equal(rb.stones.length, 12); // the headstones stand again
+  // The worm: Worm stills stops it where it is.
+  const w = fallen('worm'), wb = w.below;
+  tick(w, { dir: -1, fire: true });
+  wb.boons = [{ x: wb.x, y: wb.y, kind: 'still' }];
+  tick(w, STILL);
+  const head = { ...wb.worms[0].segs[0] };
+  until(w, STILL, () => false, 2);
+  assert.deepEqual(wb.worms[0].segs[0], head);
+  // The ferry: hop onto it, and the road slows.
+  const f = fallen('ferry'), fb = f.below;
+  fb.boons = [{ x: fb.x, y: BANK - 1, kind: 'calm' }];
+  fb.lanes = [];
+  tick(f, { dir: -1, fire: true });
+  ev = [...tick(f, { dir: 0, fire: false })];
+  assert.deepEqual(has(ev, 'boon').map((e) => e.kind), ['calm']);
+  assert.ok(fb.calm > 0 && !fb.boons.length);
+  // The lock: a try with a bone in its place sometimes shows a bone of the answer.
+  let shown = 0;
+  for (let seed = 1; seed <= 12 && !shown; seed++) {
+    const l = fallen('lock', seed), lb = l.below;
+    lb.row = [lb.code[0], ...[...Array(6).keys()].filter((n) => !lb.code.includes(n)).slice(0, 2), lb.code[0] === 0 ? 1 : 0].slice(0, SLOTS);
+    lb.at = SLOTS;
+    for (const e of tick(l, { dir: -1, fire: true })) if (e.type === 'boon') shown += lb.shown.length;
+  }
+  assert.ok(shown > 0);
 });

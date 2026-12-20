@@ -135,6 +135,8 @@ function climb(s, ev) {
 
 const DEAD = ['watcher', 'shade', 'gnawer', 'hound'];
 
+const headstones = () => [2.6, 6.2, 9.8, 13.4].flatMap((x) => [-0.6, 0, 0.6].map((dx) => ({ x: x + dx, y: 13.6, hp: 4 })));
+
 // Every fourth wave of the ranks is the Bone Captain's: one row of the dead under him, and him.
 export const CAPTAIN = { name: 'The Bone Captain', every: 4 };
 export const captainWave = (n) => n % CAPTAIN.every === 0;
@@ -143,9 +145,9 @@ export const captainWave = (n) => n % CAPTAIN.every === 0;
 function newRanks(s, b) {
   const foes = [], stones = [], low = 0.55 * Math.min(b.wave - 1, 4), hard = hardOf(s, b), chief = captainWave(b.wave);
   for (let r = chief ? 3 : 0; r < ROWS; r++) for (let i = 0; i < COLS; i++) foes.push({ x: 2 + i * 1.45, y: 3 + low + r * 1.35, col: i, type: DEAD[r], worth: ROWS - r });
-  for (const x of [2.6, 6.2, 9.8, 13.4]) for (const dx of [-0.6, 0, 0.6]) stones.push({ x: x + dx, y: 13.6, hp: 4 });
+  stones.push(...headstones());
   const hp = 6 + Math.floor(hard / 3);
-  return { x: b.x ?? 8, hard, dazed: 0, dir: 1, beat: 0.6, step: 0, cool: 0, drip: 1.6, foes, stones: chief ? stones : b.stones || stones, shots: [], drops: [], coach: null, coachIn: 9,
+  return { x: b.x ?? 8, hard, dazed: 0, dir: 1, beat: 0.6, step: 0, cool: 0, drip: 1.6, foes, stones: chief ? stones : b.stones || stones, shots: [], drops: [], boons: [], coach: null, coachIn: 9, spread: b.spread || 0, rapid: b.rapid || 0,
     chief: chief ? { x: 8, y: 2.2, hp, max: hp, t: 0, flash: 0, volley: 2.4 } : null };
 }
 
@@ -172,11 +174,18 @@ function ranks(s, b, input, ev) {
   b.dazed -= DT;
   b.moving = x !== b.x;
   b.x = x;
-  if ((b.cool -= DT) <= 0 && input.fire && b.shots.length < 2) {
-    b.cool = 0.3;
-    b.shots.push({ x: b.x, y: FLOOR - 0.7 });
+  ticking(b, 'spread', 'rapid');
+  if ((b.cool -= DT) <= 0 && input.fire && b.shots.length < (b.rapid > 0 ? 4 : 2) * (b.spread > 0 ? 3 : 1)) {
+    b.cool = b.rapid > 0 ? 0.14 : 0.3;
+    sling(b, b.x, FLOOR - 0.7, 3.5);
     ev.push({ type: 'sling', x: b.x, y: FLOOR - 0.7 });
   }
+  b.boons ??= [];
+  for (const d of b.boons) { // boons fall from the ranks, and are caught by walking under them
+    d.y += BOON_FALL * DT;
+    if (Math.abs(d.y - FLOOR) < 0.5 && Math.abs(d.x - b.x) < 0.75) { d.y = 99; boon(b, d.kind, ev, { x: b.x, y: FLOOR - 1 }); }
+  }
+  b.boons = b.boons.filter((d) => d.y < FLOOR + 1);
 
   // They step together, faster as they thin out, and come lower at each side.
   if ((b.beat -= DT) <= 0) {
@@ -198,6 +207,7 @@ function ranks(s, b, input, ev) {
 
   for (const shot of b.shots) {
     shot.y -= 17 * DT;
+    shot.x += (shot.vx || 0) * DT;
     const c = b.chief;
     if (c && Math.abs(c.x - shot.x) < 1.15 && Math.abs(c.y - shot.y) < 1.1) {
       shot.y = -9;
@@ -212,7 +222,7 @@ function ranks(s, b, input, ev) {
       continue;
     }
     const foe = b.foes.find((f) => close(f, shot, 0.55)), stone = b.stones.find((k) => close(k, shot, 0.33)), drop = b.drops.find((d) => close(d, shot, 0.3));
-    if (foe) { b.foes.splice(b.foes.indexOf(foe), 1); gain(s, 10 * foe.worth * s.night, foe, ev, foe.type); }
+    if (foe) { b.foes.splice(b.foes.indexOf(foe), 1); gain(s, 10 * foe.worth * s.night, foe, ev, foe.type); shake(s, b, foe); }
     else if (b.coach && Math.abs(b.coach.x - shot.x) < 1.1 && Math.abs(b.coach.y - shot.y) < 0.6) { gain(s, 150 * s.night, b.coach, ev, 'coach'); b.coach = null; }
     else if (stone) chip(b, stone, ev);
     else if (drop) drop.y = 99;
@@ -232,7 +242,7 @@ function ranks(s, b, input, ev) {
       b.dazed = 1.5;
     }
   }
-  b.shots = b.shots.filter((k) => k.y > 0);
+  b.shots = b.shots.filter((k) => k.y > 0 && k.x > -1 && k.x < 17);
   b.drops = b.drops.filter((d) => d.y < FLOOR + 1);
   b.stones = b.stones.filter((k) => k.hp > 0 && !b.foes.some((f) => close(f, k, 0.7)));
   b.drops = b.drops.filter((d) => d.x > -1 && d.x < 17);
@@ -263,8 +273,27 @@ export const BOONS = {
   fire:  { name: 'Burning skull', secs: 7 },   // skulls go straight through bones
   slow:  { name: 'Slow skull', secs: 10 },     // skulls slow right down
   hat:   { name: 'Hat back' },                 // only falls when your hat is gone
+  spread: { name: 'Three shots', secs: 9 },    // the ranks and the worm: every shot fans out three ways
+  rapid: { name: 'Quick sling', secs: 9 },     // the ranks and the worm: shots come quicker and more at once
+  mend:  { name: 'Stones mended' },            // the ranks: the headstones stand whole again
+  still: { name: 'Worm stills', secs: 5 },     // the worm: it stops where it is
+  calm:  { name: 'Slow road', secs: 8 },       // the ferry: road and river slow right down
+  goods: { name: 'Grave goods' },              // the ferry: points
+  shown: { name: 'A bone shown' },             // the lock: one bone of the answer is shown
+  more:  { name: 'One more try' },             // the lock: a try more on this lock
 };
 const BOON_ODDS = 0.17, BOON_FALL = 4;
+// What may fall in the rooms with a sling, and how often a hit shakes one loose.
+const SHAKEN = { ranks: { kinds: ['spread', 'rapid', 'mend'], odds: 0.06 }, worm: { kinds: ['spread', 'rapid', 'still'], odds: 0.12 } };
+function shake(s, b, { x, y }) {
+  b.boons ??= [];
+  const { kinds, odds } = SHAKEN[b.kind];
+  if (b.boons.length >= 2 || rand(s) >= odds) return;
+  b.boons.push({ x, y, kind: !b.hat && rand(s) < 0.4 ? 'hat' : pick(s, kinds) });
+}
+const ticking = (b, ...kinds) => { for (const k of kinds) b[k] = Math.max(0, (b[k] || 0) - DT); };
+// A sling shot, or three in a fan while Three shots lasts.
+const sling = (b, x, y, fan) => { for (const vx of b.spread > 0 ? [-fan, 0, fan] : [0]) b.shots.push({ x, y, vx }); };
 
 // The skull swells as the bones thin out, so the last few are not a long hunt.
 export const skullSize = (b) => SKULL + 0.32 * (1 - b.bricks.length / (BRICK_ROWS * BRICK_COLS));
@@ -285,14 +314,17 @@ function letFall(s, b, { x, y }) {
   b.boons.push({ x, y, kind });
 }
 
-function boon(b, kind, ev) {
+function boon(b, kind, ev, at = { x: b.x, y: LID }) {
   if (kind === 'three') b.balls = b.balls.flatMap((k) => [k, ...[-0.45, 0.45].map((a) => {
     const vx = k.vx * Math.cos(a) - k.vy * Math.sin(a), vy = k.vx * Math.sin(a) + k.vy * Math.cos(a);
     return { x: k.x, y: k.y, vx, vy: vy > -0.25 && vy < 0.25 ? -0.4 : vy };
   })]).slice(0, 9);
   else if (kind === 'hat') b.hat = true;
-  else b[kind] = BOONS[kind].secs;
-  ev.push({ type: 'boon', kind, x: b.x, y: LID });
+  else if (kind === 'mend') b.stones = headstones();
+  else if (kind === 'shown') b.shown = [...(b.shown || []), [...Array(SLOTS).keys()].find((i) => !(b.shown || []).includes(i))];
+  else if (kind === 'more') b.most++;
+  else if (kind !== 'goods') b[kind] = BOONS[kind].secs;
+  ev.push({ type: 'boon', kind, ...at });
 }
 
 function ossuary(s, b, input, ev) {
@@ -368,7 +400,7 @@ function newWorm(s, b) {
   const hard = hardOf(s, b), caps = [];
   for (let i = 0; i < 34; i++) { const c = randInt(s, EDGE + 1), r = 2 + randInt(s, LOW - 3); if (!capAt({ caps }, c, r)) caps.push({ c, r, hp: 3 }); }
   const segs = Array.from({ length: 9 + Math.floor(hard / 3) }, (_, i) => ({ c: -i, r: 1 }));
-  return { x: b.x ?? EDGE / 2, y: b.y ?? EDGE - 0.5, dazed: 0, cool: 0, shots: [], caps: b.caps || caps, worms: [{ segs, prev: segs.map((p) => ({ ...p })), dir: 1, vy: 1 }], t: 0, every: 1 / (6.5 + 0.2 * Math.min(hard, 24)), step: 0 };
+  return { x: b.x ?? EDGE / 2, y: b.y ?? EDGE - 0.5, dazed: 0, cool: 0, shots: [], caps: b.caps || caps, worms: [{ segs, prev: segs.map((p) => ({ ...p })), dir: 1, vy: 1 }], t: 0, every: 1 / (6.5 + 0.2 * Math.min(hard, 24)), step: 0, boons: [], spread: b.spread || 0, rapid: b.rapid || 0, still: 0 };
 }
 const capAt = (b, c, r) => b.caps.find((k) => k.c === c && k.r === r);
 // Where a piece of the worm is drawn and felt, part way between squares.
@@ -393,6 +425,7 @@ function crawl(b) {
 function cut(s, b, w, i, ev) {
   const seg = w.segs[i], { x, y } = piece(b, w, i);
   gain(s, (i ? 10 : 40) * s.night, big({ x, y }), ev, 'worm');
+  shake(s, b, { x, y });
   if (seg.c >= 0 && seg.c <= EDGE && seg.r >= 1 && !capAt(b, seg.c, seg.r)) b.caps.push({ c: seg.c, r: seg.r, hp: 3 });
   const parts = [];
   if (i > 0) parts.push({ ...w, segs: w.segs.slice(0, i), prev: w.prev.slice(0, i) });
@@ -407,15 +440,23 @@ function worm(s, b, input, ev) {
   b.x = x;
   b.y = y;
   b.dazed -= DT;
-  if ((b.cool -= DT) <= 0 && input.fire && !b.shots.length) {
-    b.cool = 0.1;
-    b.shots.push({ x: b.x, y: b.y - 0.6 });
+  ticking(b, 'spread', 'rapid', 'still');
+  if ((b.cool -= DT) <= 0 && input.fire && b.shots.length < (b.rapid > 0 ? 3 : 1) * (b.spread > 0 ? 3 : 1)) {
+    b.cool = b.rapid > 0 ? 0.12 : 0.1;
+    sling(b, b.x, b.y - 0.6, 5);
     ev.push({ type: 'sling', ...big({ x: b.x, y: b.y - 0.6 }) });
   }
-  for (b.t += DT / b.every; b.t >= 1; b.t -= 1) { crawl(b); if (b.step++ % 3 === 0) ev.push({ type: 'creep', n: b.step }); }
+  b.boons ??= [];
+  for (const d of b.boons) { // boons fall from the cuts, and are caught by walking into them
+    d.y += (BOON_FALL / SQ) * DT;
+    if (Math.abs(d.y - b.y) < 0.9 && Math.abs(d.x - b.x) < 0.9) { d.y = 99; boon(b, d.kind, ev, big({ x: b.x, y: b.y - 1.4 })); }
+  }
+  b.boons = b.boons.filter((d) => d.y < EDGE + 0.6);
+  for (b.t += b.still > 0 ? 0 : DT / b.every; b.t >= 1; b.t -= 1) { crawl(b); if (b.step++ % 3 === 0) ev.push({ type: 'creep', n: b.step }); }
 
   for (const shot of b.shots) for (let k = 0; k < 2 && shot.y > 0; k++) {
     shot.y -= 17 * DT;
+    shot.x += (shot.vx || 0) * DT;
     const hit = b.worms.flatMap((w) => w.segs.map((_, i) => [w, i])).find(([w, i]) => close(piece(b, w, i), shot, 0.5));
     const cap = !hit && b.caps.find((c) => Math.abs(c.c - shot.x) < 0.45 && Math.abs(c.r - shot.y) < 0.45);
     if (hit) cut(s, b, ...hit, ev);
@@ -423,7 +464,7 @@ function worm(s, b, input, ev) {
     else continue;
     shot.y = -9;
   }
-  b.shots = b.shots.filter((k) => k.y > 0);
+  b.shots = b.shots.filter((k) => k.y > 0 && k.x > -1 && k.x < EDGE + 1);
   b.caps = b.caps.filter((k) => k.hp > 0);
   b.worms = b.worms.filter((w) => w.segs.length);
   if (!b.worms.length) { cleared(b, ev); return; }
@@ -457,16 +498,25 @@ function newFerry(s, b) {
     for (let x = LEFT_END + rand(s) * 3; x < LEFT_END + SPAN - len; x += len + gap) items.push({ x, len });
     lanes.push({ r, dir: r % 2 ? -1 : 1, v: (wisp ? 2.8 : 1.2 + 0.3 * ((r * 5) % 3)) * (1 + 0.04 * hard) * quick, kind: wisp ? 'wisp' : 'hearse', items });
   }
-  return { x: 8.5, y: BANK, hard, lanes, moored: MOORINGS.map(() => false), far: BANK, dazed: 0 };
+  return { x: 8.5, y: BANK, hard, lanes, moored: MOORINGS.map(() => false), far: BANK, dazed: 0, calm: 0, boons: [lay(s, b)] };
+}
+
+// A boon lies on the middle bank or a verge, to be hopped onto: a slow road, grave goods, or your hat.
+function lay(s, b) {
+  return { x: 0.5 + randInt(s, 16), y: pick(s, [MIDDLE, ...VERGES]), kind: !b.hat && rand(s) < 0.5 ? 'hat' : pick(s, ['calm', 'calm', 'goods']) };
 }
 
 const laneAt = (b, r) => b.lanes.find((l) => l.r === r);
 // What in a lane is under the keeper at x, if anything.
 export const under = (lane, x, pad = 0) => lane.items.find((k) => x > k.x - pad && x < k.x + k.len + pad);
 
+const pace = (b) => (b.calm > 0 ? 0.45 : 1);
+
 function ferry(s, b, press, ev) {
+  b.boons ??= [];
+  ticking(b, 'calm');
   for (const l of b.lanes) for (const k of l.items) { // everything goes round its lane
-    k.x += l.dir * l.v * DT;
+    k.x += l.dir * l.v * pace(b) * DT;
     if (k.x > LEFT_END + SPAN) k.x -= SPAN; else if (k.x < LEFT_END) k.x += SPAN;
   }
   if ((b.dazed -= DT) > 0) return;
@@ -478,6 +528,12 @@ function ferry(s, b, press, ev) {
       b.y = y;
       ev.push({ type: 'hop', x: b.x, y: b.y });
       if (b.y < b.far) { b.far = b.y; gain(s, 10 * s.night, b, ev, 'hop'); }
+      const got = b.boons.find((d) => d.y === b.y && Math.abs(d.x - b.x) < 0.6);
+      if (got) {
+        b.boons.splice(b.boons.indexOf(got), 1);
+        if (got.kind === 'goods') gain(s, 200 * s.night, got, ev, 'goods');
+        boon(b, got.kind, ev, { x: got.x, y: got.y - 1 });
+      }
     }
   }
   const lane = laneAt(b, b.y);
@@ -488,10 +544,11 @@ function ferry(s, b, press, ev) {
     gain(s, 100 * s.night, { x: MOORINGS[i], y: MOORED }, ev, 'moor');
     ev.push({ type: 'moor', x: MOORINGS[i], y: MOORED });
     Object.assign(b, { x: 8.5, y: BANK, far: BANK });
+    if (!b.boons.length && rand(s) < 0.6) b.boons.push(lay(s, b));
     if (b.moored.every(Boolean)) cleared(b, ev);
   } else if (lane?.kind === 'coffin') {
     if (!under(lane, b.x)) { struck(s, b, ev, true); return; }
-    b.x += lane.dir * lane.v * DT; // carried along
+    b.x += lane.dir * lane.v * pace(b) * DT; // carried along
     if (b.x < 0.1 || b.x > 15.9) struck(s, b, ev, true);
   } else if (lane && under(lane, b.x, 0.3)) struck(s, b, ev);
 }
@@ -509,7 +566,7 @@ function struck(s, b, ev, wet = false) {
 // 2 for a bone in its place, 1 for a bone that belongs in another, 0 for a bone the lock has no use for.
 // Each lock after the first allows one try fewer.
 function newLock(s, b) {
-  return { code: shuffle(s, [...Array(BONES).keys()]).slice(0, SLOTS), row: [...Array(SLOTS).keys()], at: 0, tries: [], most: Math.max(1, TRIES + 1 - b.wave) };
+  return { code: shuffle(s, [...Array(BONES).keys()]).slice(0, SLOTS), row: [...Array(SLOTS).keys()], at: 0, tries: [], most: Math.max(1, TRIES + 1 - b.wave), shown: [] };
 }
 
 export const mark = (code, row) => row.map((b, i) => (b === code[i] ? 2 : code.includes(b) ? 1 : 0));
@@ -533,5 +590,10 @@ function lock(s, b, press, ev) {
     b.tally += points;
     s.score += worth(s, points);
     cleared(b, ev);
-  } else if (b.tries.length >= b.most) finish(b, ev, 3.4);
+  } else {
+    // A try with a bone in its right place may earn a boon: a bone of the answer shown, or a try more.
+    b.shown ||= []; // a tab closed in an older version had none
+    if (marks.includes(2) && b.shown.length < SLOTS - 1 && rand(s) < 0.4) boon(b, b.most >= TRIES || rand(s) < 0.6 ? 'shown' : 'more', ev, { x: 8, y: 2.1 });
+    if (b.tries.length >= b.most) finish(b, ev, 3.4);
+  }
 }
