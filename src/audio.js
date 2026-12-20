@@ -188,6 +188,7 @@ const VOICE = {
   spared: () => { hiss({ len: 0.35, vol: 0.2, freq: 1400, to: 300 }); [10, 7, 3].forEach((n, i) => bell(note(n), i * 0.1, 0.12, 1.4)); },
   singe: () => hiss({ len: 0.12, vol: 0.09, freq: 3200, to: 900 }),
   toll: () => bell(98, 0.05, 0.4, 3),
+  chainLost: () => { [5, 1, -2].forEach((n, i) => bell(note(n), 0.32 + i * 0.14, 0.1, 1)); },
   dareLost: () => { [7, 3, 0].forEach((n, i) => bell(note(n), 0.2 + i * 0.16, 0.12, 1.2)); },
   pit: () => { hiss({ len: 0.7, vol: 0.3, freq: 420, q: 0.5, to: 110 }); tone(70, { len: 0.7, vol: 0.25, to: 34 }); },
   fall: () => { tone(620, { len: 0.6, vol: 0.14, type: 'triangle', to: 70 }); hiss({ len: 0.6, vol: 0.12, freq: 2400, to: 300 }); },

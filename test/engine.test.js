@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fallIn, mark, FLOOR, piece, wormLeft, LID, lidOf, BANK, MOORED, MOORINGS, RIVER, under } from '../src/below.js';
-import { newRun, tick, takeCharm, unlock, keepVigil, at, waysOut, ammoMax, grainsPerShot, packSize, fearMax, DARKNESS, DT, feastAfter, lanterns, MAX_LIVES, isOpen } from '../src/engine.js';
+import { newRun, tick, takeCharm, unlock, keepVigil, at, waysOut, ammoMax, grainsPerShot, packSize, fearMax, DARKNESS, DT, feastAfter, lanterns, MAX_LIVES, isOpen, cleanPay } from '../src/engine.js';
 import { N, W, H, NEXT, START, UP, RIGHT, LEFT, cell, flood } from '../src/maze.js';
 import { choose } from '../src/ghosts.js';
 import { CHARMS, BONDS, bondsOf, wouldBind } from '../src/charms.js';
@@ -1401,4 +1401,29 @@ test('Moonwatcher wants a dawn under every moon', () => {
   assert.ok(!award([], null, keep).includes('moons'));
   keep.moons[Object.keys(MOONS)[0]] = 1;
   assert.ok(award([], null, keep).includes('moons'));
+});
+
+test('nights in a row not caught raise the dawn pay, and being caught breaks the chain loudly', () => {
+  const dawn = (s, hurt) => {
+    Object.assign(s, { night: 4, phase: 'play', hurtTonight: hurt, hunters: [], dreads: [], relicDue: 0, omen: null });
+    s.player.safe = 99;
+    s.grain.fill(0);
+    s.left = 0;
+    return run(s, 0.2).find((e) => e.type === 'dawn');
+  };
+  assert.deepEqual([1, 2, 3, 7, 12].map(cleanPay), [1, 1.5, 2, 4, 4]);
+  const s = newRun(5);
+  assert.equal(dawn(s, false).clean, 1);
+  const second = dawn(s, false);
+  assert.deepEqual([second.clean, second.pay], [2, 1.5]);
+  const third = dawn(s, false);
+  assert.ok(third.bonus > second.bonus);
+  const lane = newRun(5);
+  Object.assign(lane, { phase: 'play', clean: 3, hp: 3 });
+  lane.player.safe = 0;
+  lane.dreads = [mist(900, ...at(lane.player))];
+  assert.deepEqual(has(tick(lane, STILL), 'chainLost').map((e) => e.pay), [2.5]);
+  assert.equal(lane.clean, 0);
+  const caught = dawn(lane, true);
+  assert.deepEqual([caught.clean, caught.pay], [0, 1]);
 });

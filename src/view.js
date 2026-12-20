@@ -676,6 +676,7 @@ const REACT = {
   bang(e) { const x = xOf(e.c), y = yOf(e.c); this.flash(x, y, 24, 1.6); for (const r of [3, 7, 12]) this.ring(x, y, r, '#fff3cf'); this.burst(x, y, 140, '#fff3cf', 14, 1.6); this.jolt(0.8); },
   relicOut(e) { this.ring(xOf(e.c), yOf(e.c), 2, '#ffe9a8'); },
   relicGone(e) { this.burst(e.x, e.y, 10, '#8a8468', 2); },
+  chainLost(e, s) { const [x, y] = at(s.player); this.say(`Clean ×${e.pay} lost`, x, y - 2.3, 0.9, '#d8503f', 1.8); },
   dareLost(e, s) { const [x, y] = at(s.player); this.say('Dare lost', x, y - 1.2, 0.9, '#d8503f', 1.6); },
   warded(e) { this.ring(e.x, e.y, 0.9, '#7fc4d8'); if (this.now - (this.wardSaid || -9) > 2.5) { this.wardSaid = this.now; this.say('Warded!', e.x, e.y - 1, 0.75, '#7fc4d8', 1.2); } },
   jackdaw(e) { this.say('a jackdaw!', Math.min(14, Math.max(2, e.x)), Math.min(17, Math.max(1, e.y)), 0.75, '#c9d3df'); },

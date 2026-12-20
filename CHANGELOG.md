@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Clean nights chain: each night in a row you are not caught raises the dawn's pay by half, up to four times at seven ("4 nights clean ×2.5" on the dawn banner). Getting caught breaks it, and says so in red: "Clean ×3 lost"
 - A moon night is loud: the moon rises behind the night's title with what it does and pays ("Charmed dead · ×3"), the corner keeps saying so all night, and the first time under each moon gets a card. Warded dead say "Warded!" when a blast passes them by
 - The dawn banner says what the night's bonus paid for: candles left unlit, and not being caught
 - Moons rise more often the deeper you go (most nights past XX), and two late moons join them after night XX: the Red Moon, when every one of the dead wears a charm and everything pays triple, and the Eclipse, with no corner candles and two and a half times the pay. A badge, Moonwatcher, for a dawn under every moon

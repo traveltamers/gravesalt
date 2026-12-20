@@ -51,7 +51,7 @@ export const DARKNESS = [
 export const MAX_DARK = DARKNESS.length;
 export function newRun(seed, deck = Object.keys(CHARMS), dark = 0, who = 'keeper', wanted = [], grudge = null) {
   const s = {
-    seed, dark, who, wanted, grudge, rng: seed | 0, night: 0, phase: 'ready', clock: 0, time: 0, hp: KEEPERS[who].hp, score: 0, extras: 0,
+    seed, dark, who, wanted, grudge, rng: seed | 0, night: 0, phase: 'ready', clock: 0, time: 0, hp: KEEPERS[who].hp, score: 0, extras: 0, clean: 0,
     chain: 0, vigil: 0, bestMult: 1, banished: 0, shotsFired: 0, shotsHit: 0, ammo: 6, loose: 0, scraped: 0, strange: null, packed: 0, charms: { ...KEEPERS[who].charms }, deck: [...deck], fresh: [], offer: [],
     relics: [], nextId: 1, killer: null, endless: false,
   };
@@ -962,6 +962,8 @@ function caught(s, type, ev) {
   }
   s.hp--;
   if (s.omen && !s.hurtTonight) ev.push({ type: 'dareLost' });
+  if (s.clean >= 2) ev.push({ type: 'chainLost', n: s.clean, pay: cleanPay(s.clean + 1) });
+  s.clean = 0;
   s.hurtTonight = true;
   s.killer = type;
   s.phase = 'dying';
@@ -1045,13 +1047,15 @@ function endNight(s, ev) {
   const won = s.omen && !s.hurtTonight ? s.omen.prize : null;
   if (won === 'life') life(s, ev);
   if (won === 'charm') s.picks = (s.picks || 1) + 1;
-  const bonus = worth(s, 200 * s.night + (s.hurtTonight ? 0 : 500) + 10 * s.ammo + 250 * unlit);
+  if (!s.hurtTonight) s.clean = (s.clean || 0) + 1;
+  const pay = s.hurtTonight ? 1 : cleanPay(s.clean);
+  const bonus = worth(s, (200 * s.night + (s.hurtTonight ? 0 : 500) + 10 * s.ammo + 250 * unlit) * pay);
   s.grain = s.grain.map(() => 0);
   s.score += bonus;
   s.phase = 'clear';
   s.clock = 1.6;
   s.shots = [];
-  ev.push({ type: 'dawn', night: s.night, bonus, unlit, unhurt: !s.hurtTonight, dare: won });
+  ev.push({ type: 'dawn', night: s.night, bonus, unlit, unhurt: !s.hurtTonight, clean: s.hurtTonight ? 0 : s.clean, pay, dare: won });
 }
 
 function passOn(s, ev) {
@@ -1082,6 +1086,8 @@ export const PAST = 2;
 // Rewards sit below the charms at every dawn and are never worn, so taking one never costs a charm.
 // Taking one never uses it up. Salt joins them after the tenth night.
 export const REWARDS = ['mend', 'purse', 'salt'];
+// Nights in a row not caught: each one raises the dawn's pay by half, up to four times at seven.
+export const cleanPay = (n) => 1 + 0.5 * (Math.min(Math.max(n, 1), 7) - 1);
 export const purse = (s) => worth(s, 1000 * Math.max(1, s.night));
 // Mending is offered only when lives run low: taken every time it costs the charms a run needs
 // (bots that mended whenever hurt won a tenth as often).
