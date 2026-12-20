@@ -42,7 +42,7 @@ export class Tab {
     this.store = store; this.date = date; this.refuse = refuse; this.now = 1000; this.timers = []; this.tid = 1; this.raf = null; this.L = {}; this.DL = {}; this.ids = {}; this.errors = []; this.pads = []; this.hash = hash; tabs.push(this);
     const mk = (id, tag, parent) => { const e = new El(tag, this); e.id = id; this.ids[id] = e; parent?.append(e); return e; };
     const app = mk('app', 'main'); const stage = mk('stage', 'div', app); mk('yard', 'canvas', stage); mk('whisper', 'p', stage);
-    for (const i of ['night', 'quota', 'score', 'candles', 'shots', 'worn']) mk(i, 'div', app);
+    for (const i of ['night', 'quota', 'score', 'best', 'candles', 'shots', 'worn']) mk(i, 'div', app);
     const v = mk('vigil', 'div', app); v.append(new El('i', this), new El('b', this));
     for (const i of ['b-pause', 'b-mute', 'b-fire']) mk(i, 'button', app);
     mk('panel', 'section', app).hidden = true;

@@ -604,3 +604,22 @@ test('a moon night shows the moon, what it does and what it pays, and carries it
   assert.match(moonLine('red'), /×3$/);
   clean(t);
 });
+
+test('below, the big number is the room score, with its best under it, and passing the best says so', async () => {
+  const t = await start(with_({ rooms: { worm: 500 } })), s = t.game.s;
+  quiet(s);
+  s.score = 99999;
+  fallIn(s, 'worm', []);
+  t.run(0.9);
+  assert.equal(t.ids.score.textContent, '0');
+  assert.match(t.ids.best.textContent, /The Worm best 500/);
+  s.below.tally = 800;
+  t.run(0.5);
+  assert.equal(t.ids.score.textContent, '800');
+  assert.equal(t.ids.best.textContent, 'New best!');
+  s.below = null;
+  t.run(0.5);
+  assert.equal(t.ids.best.textContent, '');
+  assert.ok(Number(t.ids.score.textContent.replace(/,/g, '')) >= 99999);
+  clean(t);
+});

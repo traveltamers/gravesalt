@@ -41,7 +41,7 @@ const view = new View($('yard'));
 let s = null;          // the run in hand, or null
 let demo = null;       // the yard that plays itself behind the title
 let run = {};          // what belongs to the run but not to the rules: daily, target, deeds, finds, counted
-let after = 0, owed = 0, freeze = 0, lastFrame = 0, shownScore = 0, panelKeys = {};
+let after = 0, owed = 0, freeze = 0, lastFrame = 0, shownScore = 0, shownRoom = false, panelKeys = {};
 
 // ---------------------------------------------------------------- playing
 
@@ -347,10 +347,14 @@ function hud() {
     stack();
   });
   for (const { node, ids } of names) node.classList.toggle('lit', ids.some((id) => s.time >= lit[id] && s.time < lit[id] + 0.7)); // it glows when it helps you
-  if (shownScore !== s.score) {
-    shownScore = shownScore < 0 ? s.score : shownScore + Math.ceil((s.score - shownScore) / 5);
+  const target = room ? room.tally : s.score; // below, the room's own score, against its own best
+  if (shownRoom !== Boolean(room)) { shownRoom = Boolean(room); shownScore = -1; }
+  if (shownScore !== target) {
+    shownScore = shownScore < 0 ? target : shownScore + Math.ceil((target - shownScore) / 5);
     $('score').textContent = fmt(shownScore);
   }
+  const best = room && (keep.rooms[room.kind] || 0), beat = room && best && room.tally > best;
+  put('best', room ? `${room.kind} ${beat ? 'beat' : best}` : '', (n) => { n.textContent = !room ? '' : beat ? 'New best!' : best ? `${ROOMS[room.kind].name} best ${fmt(best)}` : ROOMS[room.kind].name; n.className = beat ? 'beat' : ''; if (beat) { view.say('New best!', 8, 6.5, 1.3, '#f2a541', 1.8); audio.play([{ type: 'wave' }]); } });
 }
 const lower = (text) => text[0].toLowerCase() + text.slice(1);
 // A bond stands in for the two charms that made it.

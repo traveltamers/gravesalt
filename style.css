@@ -15,6 +15,9 @@ body { font: 18px/1.35 Fell, Georgia, serif; touch-action: none; user-select: no
 #night { font-family: "Fell SC"; font-size: 20px; }
 #quota { color: var(--dim); font-size: 16px; }
 #score { font-size: 40px; line-height: 1; font-variant-numeric: lining-nums tabular-nums; }
+#hud .mid { display: grid; justify-items: center; }
+#best { font: italic 15px/1.1 Fell; color: #a79fb0; min-height: 0; }
+#best.beat { color: var(--flame); font-style: normal; font-family: "Fell SC"; }
 #score.bump { animation: bump .28s ease-out; }
 @keyframes bump { 35% { transform: scale(1.22); color: var(--flame); } }
 #candles { justify-self: end; display: flex; gap: 5px; }

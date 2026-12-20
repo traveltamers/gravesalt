@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Every room below shows its own score: the big number at the top becomes the room's score while you are down there, with the room's best under it, and "New best!" the moment you pass it
 - The Worm is roomier and fairer: worm, toadstools and keeper are drawn three quarters size on a wider, deeper field, and later worms grow longer and quicker more slowly
 - A boss below: every fourth wave of the Ranks is the Bone Captain, a giant shade in a bicorne with a health bar. He sways across the top, throws fans of bones, sinks lower and quicker as he is hurt, and his last row falls with him
 - The title's "Tonight's yard" is now "Daily yard", with a line under it: the same yard for everyone today, or your best on it so far. Its first night says "Daily yard"
