@@ -174,7 +174,7 @@ test('the dread that ends your run has your hat in the next one, until you win i
   kill(t);
   t.run(5);
   t.click('Title');
-  t.click('Tonight');
+  t.click('Daily yard');
   t.run(1);
   assert.ok(t.game.s.dreads.every((d) => !d.hat));
   clean(t);

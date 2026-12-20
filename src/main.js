@@ -233,7 +233,7 @@ function announce() {
     return;
   }
   const boss = bossFor(s.night);
-  view.banner = { title: `Night ${roman(s.night)}`, sub: boss ? `${GHOSTS[boss].name} walks` : s.moon ? MOONS[s.moon].name : s.omen ? `Dared: ${lower(DARES[s.omen.id].name)}` : s.fog ? 'Fog' : s.dark && s.night === 1 ? `Darkness ${roman(s.dark)}` : '', moon: !boss && s.moon };
+  view.banner = { title: `Night ${roman(s.night)}`, sub: boss ? `${GHOSTS[boss].name} walks` : s.moon ? MOONS[s.moon].name : s.omen ? `Dared: ${lower(DARES[s.omen.id].name)}` : s.fog ? 'Fog' : run.daily && s.night === 1 ? 'Daily yard' : s.dark && s.night === 1 ? `Darkness ${roman(s.dark)}` : '', moon: !boss && s.moon };
   const firstMoon = s.moon && !keep.moons[s.moon] && !keep.seen.includes(`moon ${s.moon}`) && !run.daily;
   if (s.moon) tell(`moon ${s.moon}`, `${MOONS[s.moon].name}. ${MOONS[s.moon].text}`);
   if (firstMoon) earned({ kind: 'moon', id: s.moon, kicker: 'First time under', title: MOONS[s.moon].name, color: MOONS[s.moon].color });
@@ -417,7 +417,7 @@ function title() {
     el('div', {}, el('h1', {}, 'Gravesalt'), el('p', {}, 'Gather the salt. Shoot the dead.')),
     el('div', {},
       button(keep.run ? `Continue night ${roman(keep.run.state?.night || 1)}` : 'Begin', go, 'go'),
-      row(keep.run ? button('New run', replace) : '', button(tonight ? `Tonight’s yard, night ${roman(keep.nightly.state?.night || 1)}` : d ? `Tonight’s yard: ${fmt(d.score)}` : 'Tonight’s yard', playDaily)),
+      row(keep.run ? button('New run', replace) : '', el('button', { type: 'button', className: 'daily', onclick: playDaily }, tonight ? `Daily yard, night ${roman(keep.nightly.state?.night || 1)}` : 'Daily yard', el('small', {}, d ? `Your best today ${fmt(d.score)}` : 'Same yard for everyone today'))),
       cast(),
       row(button(`Reliquary ${found().length}/${Object.keys(RELICS).length}`, () => reliquary(title)), el('button', { type: 'button', onclick: () => badges(title) }, `Badges ${keep.badges.length}/${Object.keys(BADGES).length}`, keep.unseen.length ? el('b', { className: 'new' }, 'new') : ''), button('Deeds', () => deeds(title)), button('The dead', () => spirits(title))),
       keep.darkest ? button('Change darkness', setup) : '',
