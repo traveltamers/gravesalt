@@ -582,3 +582,25 @@ test('the dawn banner says what the dawn paid for', async () => {
   assert.match(t.game.view.banner.sub, /^\+[\d,]+ · 2 candles unlit · not caught$/);
   clean(t);
 });
+
+test('a moon night shows the moon, what it does and what it pays, and carries it in the corner', async () => {
+  const t = await start(), s = t.game.s;
+  let moon = null;
+  for (let i = 0; i < 6 && !moon; i++) { // past night XX most nights have a moon
+    s.night = 22 + i * 2;
+    pickClean(t);
+    t.run(4);
+    assert.match(t.panel, /^Dawn/);
+    t.press('Digit1');
+    if (/Let one go/.test(t.panel ?? '')) { t.run(0.8); t.press('Digit1'); }
+    t.run(2);
+    moon = s.moon;
+    if (s.phase === 'ready' && !moon) setOff(t);
+  }
+  assert.ok(moon, 'a moon rose');
+  assert.equal(t.game.view.banner.moon, moon);
+  const { moonLine } = await import('../src/moons.js');
+  assert.ok(t.ids.night.textContent.includes(moonLine(moon)), t.ids.night.textContent);
+  assert.match(moonLine('red'), /×3$/);
+  clean(t);
+});

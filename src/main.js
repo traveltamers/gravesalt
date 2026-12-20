@@ -1,5 +1,5 @@
 import { DARES, PRIZES } from './dares.js';
-import { MOONS } from './moons.js';
+import { MOONS, moonLine, drawMoon } from './moons.js';
 import { ROOMS, LADDER, wormLeft } from './below.js';
 import { newRun, tick, takeCharm, holdStill, MAX_LIVES, worth, lateGift, needsRoom, isOpen, REWARDS, purse, CHARM_ROOM, unlock, keepVigil, bossFor, multOf, vigilMax, ammoMax, grainsPerShot, packSize, greatReady, unarmed, MAX_DARK, DARKNESS, SALTS, DT } from './engine.js';
 import { CHARMS, BONDS, count, bondsOf, wouldBind } from './charms.js';
@@ -233,8 +233,10 @@ function announce() {
     return;
   }
   const boss = bossFor(s.night);
-  view.banner = { title: `Night ${roman(s.night)}`, sub: boss ? `${GHOSTS[boss].name} walks` : s.moon ? MOONS[s.moon].name : s.omen ? `Dared: ${lower(DARES[s.omen.id].name)}` : s.fog ? 'Fog' : s.dark && s.night === 1 ? `Darkness ${roman(s.dark)}` : '' };
+  view.banner = { title: `Night ${roman(s.night)}`, sub: boss ? `${GHOSTS[boss].name} walks` : s.moon ? MOONS[s.moon].name : s.omen ? `Dared: ${lower(DARES[s.omen.id].name)}` : s.fog ? 'Fog' : s.dark && s.night === 1 ? `Darkness ${roman(s.dark)}` : '', moon: !boss && s.moon };
+  const firstMoon = s.moon && !keep.moons[s.moon] && !keep.seen.includes(`moon ${s.moon}`) && !run.daily;
   if (s.moon) tell(`moon ${s.moon}`, `${MOONS[s.moon].name}. ${MOONS[s.moon].text}`);
+  if (firstMoon) earned({ kind: 'moon', id: s.moon, kicker: 'First time under', title: MOONS[s.moon].name, color: MOONS[s.moon].color });
   if (s.fog && s.omen?.id !== 'blind') s.dark >= 2 ? tell('fog2', 'Fog. They can see; you cannot.') : tell('fog', 'Fog. Nobody sees far.');
   if (boss) tell(boss, `${GHOSTS[boss].name}. ${GHOSTS[boss].hint}`);
 }
@@ -317,7 +319,7 @@ function hud() {
   const room = s.below?.age >= 0 ? s.below : null;
   put('night', party ? `feast ${party.n}` : room ? `wave ${room.wave}` : `${s.night}${s.moon}`, (n) => {
     n.textContent = party ? `${party.n} of ${party.goal}` : room ? `Wave ${roman(room.wave)}` : `Night ${roman(s.night)}`;
-    if (!party && !room && s.moon) n.append(el('small', { className: `moon ${s.moon}` }, MOONS[s.moon].name));
+    if (!party && !room && s.moon) n.append(el('small', { className: `moon ${s.moon}`, style: `color:${MOONS[s.moon].color}` }, `${MOONS[s.moon].name}: ${moonLine(s.moon)}`));
   });
   if (room) {
     const tries = room.most - room.tries?.length, left = room.foes ? `${room.foes.length} standing` : room.worms ? `${wormLeft(room)} left of it` : room.bricks ? `${room.bricks.length} bones left` : room.moored ? `${room.moored.filter((m) => !m).length} moorings left` : `${tries} ${tries === 1 ? 'try' : 'tries'} left`;
@@ -456,6 +458,7 @@ function paintEarned(g, { kind, id }, x, y, size) {
   else if (kind === 'charm') drawCharm(g, id, x, y, size * 0.9);
   else if (kind === 'bond') drawCharm(g, null, x, y, size * 0.9, BONDS[id].of);
   else if (kind === 'ghost') drawGhost(g, id, x, y + size * 0.08, size * 0.8, 0, { still: true, awake: true });
+  else if (kind === 'moon') drawMoon(g, id, x, y, size * 0.32);
   else if (kind === 'keeper') drawKeeper(g, x, y + size * 0.08, size * 1.15, 0, { who: id, dir: 2 });
   else if (kind === 'hat') { const { felt, band } = KEEPERS[s?.who] || KEEPERS.keeper; g.save(); g.translate(x, y + size * 0.14); g.scale(size * 1.35, size * 1.35); hatShape(g, id, felt, band); g.restore(); }
 }

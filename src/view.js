@@ -9,6 +9,7 @@ import { CHARMS } from './charms.js';
 import { WAKES } from './relics.js';
 import { drawRoom, drawIris, drawPit, drawFalling } from './belowview.js';
 import { BOONS } from './below.js';
+import { MOONS, moonLine, drawMoon } from './moons.js';
 
 const PAD = 0.3; // tiles of border either side of the maze
 const ease = (p) => 1 - (1 - Math.min(1, Math.max(0, p))) ** 3;
@@ -566,7 +567,12 @@ export class View {
     g.textBaseline = 'middle';
     g.lineJoin = 'round';
     g.strokeStyle = '#0a0f12';
-    for (const [text, size, at, color] of [[this.banner.title, 2.5, y, '#ece5d3'], [this.banner.sub, 0.85, y + u * 1.75, '#f2a541']]) {
+    const moon = this.banner.moon && MOONS[this.banner.moon], lines = [[this.banner.title, 2.5, y, '#ece5d3'], [this.banner.sub, moon ? 1.3 : 0.85, y + u * (moon ? 2 : 1.75), moon ? moon.color : '#f2a541']];
+    if (moon) { // a moon night: the moon rises behind the title and says what it does
+      drawMoon(g, this.banner.moon, x, y - u * 0.4, u * 2.6 * (1 + 0.03 * Math.sin(this.now * 2)));
+      lines.push([moonLine(this.banner.moon), 0.95, y + u * 3.3, '#ece5d3']);
+    }
+    for (const [text, size, at, color] of lines) {
       g.font = `${size * u}px "Fell SC"`;
       g.lineWidth = u * 0.35;
       g.strokeText(text, x, at);
@@ -671,7 +677,7 @@ const REACT = {
   relicOut(e) { this.ring(xOf(e.c), yOf(e.c), 2, '#ffe9a8'); },
   relicGone(e) { this.burst(e.x, e.y, 10, '#8a8468', 2); },
   dareLost(e, s) { const [x, y] = at(s.player); this.say('Dare lost', x, y - 1.2, 0.9, '#d8503f', 1.6); },
-  warded(e) { this.ring(e.x, e.y, 0.9, '#7fc4d8'); },
+  warded(e) { this.ring(e.x, e.y, 0.9, '#7fc4d8'); if (this.now - (this.wardSaid || -9) > 2.5) { this.wardSaid = this.now; this.say('Warded!', e.x, e.y - 1, 0.75, '#7fc4d8', 1.2); } },
   jackdaw(e) { this.say('a jackdaw!', Math.min(14, Math.max(2, e.x)), Math.min(17, Math.max(1, e.y)), 0.75, '#c9d3df'); },
   stolen(e) { this.jolt(0.4); this.burst(e.x, e.y, 26, '#f2a541', 5); this.say(`it took ${CHARMS[e.id]?.name || 'a charm'}! shoot it`, e.x, e.y - 0.9, 0.8, '#f2a541'); },
   recovered(e) { this.flash(e.x, e.y, 9, 0.8); this.ring(e.x, e.y, 3, '#f2a541'); this.burst(e.x, e.y, 60, '#f2a541', 8, 1.2); this.say(`${CHARMS[e.id]?.name || 'charm'} back! ${e.points.toLocaleString('en')}`, e.x, e.y - 0.9, 0.8, '#f2a541'); },
