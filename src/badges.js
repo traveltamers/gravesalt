@@ -7,7 +7,7 @@ import { MOONS } from './moons.js';
 
 const any = (ev, type, test = () => true) => ev.some((e) => e.type === type && test(e));
 const deep = (n) => ({ keep }) => keep.deepest >= n;
-const room = (kind) => ({ keep }) => (keep.waves[kind] || 0) >= 2;
+const room = (kind, n = 2) => ({ keep }) => (keep.waves[kind] || 0) >= n;
 
 export const BADGES = {
   dawn:    { name: 'First Light',       text: 'See a dawn',                                   tier: 0, done: deep(1) },
@@ -24,6 +24,11 @@ export const BADGES = {
   king:    { name: 'Kingslayer',        text: 'Lay the Hollow King to rest',                  tier: 1, done: ({ ev }) => any(ev, 'bossDown', (e) => e.ghost === 'king') },
   clean:   { name: 'Not a Scratch',     text: 'Finish night X or later without being caught', tier: 1, done: ({ ev }) => any(ev, 'dawn', (e) => e.unhurt && e.night >= 10) },
   n15:     { name: 'Fifteen Nights',    text: 'See the dawn after night XV',                  tier: 1, done: deep(15) },
+  ranks5:  { name: 'Captain\u2019s Bane',  text: `Sink the Bone Captain in ${ROOMS.ranks.name}`, tier: 2, done: room('ranks', 4) },
+  worm5:   { name: 'Worm Lord',         text: `Reach wave V in ${ROOMS.worm.name}`,           tier: 2, done: room('worm', 4) },
+  ossuary5: { name: 'Bone Mason',       text: `Reach wave V in ${ROOMS.ossuary.name}`,        tier: 2, done: room('ossuary', 4) },
+  lock5:   { name: 'Locksmith',         text: `Reach wave V in ${ROOMS.lock.name}`,           tier: 2, done: room('lock', 4) },
+  ferry5:  { name: 'Charon',            text: `Reach wave V in ${ROOMS.ferry.name}`,          tier: 2, done: room('ferry', 4) },
   holes:   { name: 'Down Every Hole',   text: 'Win in every room below',                  tier: 2, done: ({ keep }) => Object.keys(ROOMS).every((k) => keep.waves[k] >= 1) },
   n20:     { name: 'Twenty Nights',     text: 'See the dawn after night XX',                  tier: 2, done: deep(20) },
   n25:     { name: 'Twenty-five Nights', text: 'See the dawn after night XXV',                tier: 2, done: deep(25) },
@@ -39,6 +44,7 @@ export const BADGES = {
 export function closest(keep, s) {
   const lacks = (id) => !keep.badges.includes(id);
   for (const k of Object.keys(ROOMS)) if (lacks(k) && keep.waves[k] === 1) return { id: k, text: `One more wave cleared in ${ROOMS[k].name} for ${BADGES[k].name}` };
+  for (const k of Object.keys(ROOMS)) if (lacks(`${k}5`) && keep.waves[k] === 3) return { id: `${k}5`, text: `One more wave cleared in ${ROOMS[k].name} for ${BADGES[`${k}5`].name}` };
   for (const [id, n] of [['n15', 15], ['n20', 20], ['n25', 25], ['n30', 30], ['n40', 40], ['n50', 50]]) {
     const left = n - keep.deepest;
     if (lacks(id) && left > 0 && left <= 4) return { id, text: `${left} more night${left > 1 ? 's' : ''} for ${BADGES[id].name}` };

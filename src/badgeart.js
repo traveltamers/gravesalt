@@ -1,6 +1,7 @@
 // The badges, each a medal on two ribbon tails, drawn in a box one unit wide centred on the origin.
 import { BADGES } from './badges.js';
 import { drawGhost } from './sprites.js';
+import { hatShape } from './hats.js';
 
 const TAU = 6.2832;
 let g;
@@ -39,6 +40,9 @@ const GLYPH = {
   banshee() { drawGhost(g, 'banshee', 0, 0.04, 0.56, 0, { still: true, awake: true }); },
   full() { for (const [x, y, c] of [[-0.1, -0.08, '#c67d45'], [0.1, -0.08, '#aab4b6'], [-0.1, 0.12, '#e9b64a'], [0.1, 0.12, '#3d4a66']]) dot(x, y, 0.075, 0.075, c); },
 };
+// A room's second badge: its own mark, smaller, with the wave it took. The Captain's is the Captain.
+GLYPH.ranks5 = () => { drawGhost(g, 'shade', 0, 0.06, 0.5, 0, { still: true, awake: true }); g.translate(0, -0.12); g.scale(0.55, 0.55); hatShape(g, 'bicorne', '#15121a', '#b02a22'); };
+for (const k of ['worm', 'ossuary', 'lock', 'ferry']) GLYPH[`${k}5`] = () => { g.save(); g.translate(-0.04, -0.05); g.scale(0.8, 0.8); GLYPH[k](); g.restore(); g.translate(0.17, 0.17); word('V', 0.17, FLAME); };
 
 export function drawBadge(ctx, id, x, y, size) {
   g = ctx;

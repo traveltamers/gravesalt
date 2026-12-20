@@ -1165,6 +1165,9 @@ test('badges are earned once, from what happened or what was kept', () => {
   const s = newRun(3);
   s.chain = 40;
   assert.deepEqual(award([], s, keep), ['streak']);
+  keep.waves.ranks = 4; // the Captain sunk
+  keep.waves.ferry = 4;
+  assert.deepEqual(award([], null, keep), ['ferry', 'ranks5', 'ferry5']);
   assert.ok(Object.values(BADGES).every((b) => b.name && b.text && [0, 1, 2].includes(b.tier)));
 });
 
