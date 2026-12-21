@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The halves of a dread you have just split are only mist for a second and a half: they flicker, pale, and cannot catch you. Shooting something should never be what kills you
 - Power-ups in every room below, not just the Ossuary. The Ranks and the Worm shake them loose when you hit: Three shots, Quick sling, and Stones mended or Worm stills. The Ferry has them lying on the middle bank and verges to hop onto: Slow road and Grave goods. In the Bone Lock, a try with a bone in its right place may show you a bone of the answer or give you one more try
 - Every room below has a second, gold badge for reaching wave V: Captain's Bane (sink the Bone Captain), Worm Lord, Bone Mason, Locksmith and Charon
 - Every room below shows its own score: the big number at the top becomes the room's score while you are down there, with the room's best under it, and "New best!" the moment you pass it

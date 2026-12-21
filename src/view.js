@@ -133,7 +133,7 @@ export class View {
     for (const h of s.hunters) this.drawHunter(s, h, now);
     if (s.below) drawFalling(this, s, now); else this.drawKeeperAt(s, now, dt);
     this.drawShots(s);
-    for (const d of s.dreads) this.twice(d.x, d.r, (x) => { this.underHat(d, x, this.px(d.y)); drawDread(g, d, x, this.px(d.y), u, now, this.harmless(s, now)); this.hatOn(d, x, this.px(d.y - d.r * 0.8), 0.9 + d.r * 0.9); });
+    for (const d of s.dreads) this.twice(d.x, d.r, (x) => { this.underHat(d, x, this.px(d.y)); g.globalAlpha = s.time < (d.born || 0) ? 0.4 + 0.2 * Math.sin(now * 30) : 1; drawDread(g, d, x, this.px(d.y), u, now, this.harmless(s, now)); this.hatOn(d, x, this.px(d.y - d.r * 0.8), 0.9 + d.r * 0.9); g.globalAlpha = 1; });
     if (s.boss) this.drawBoss(s, now);
     this.drawSouls(s, now);
     this.drawLight(s, now);

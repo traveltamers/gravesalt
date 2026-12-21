@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fallIn, mark, FLOOR, piece, wormLeft, LID, lidOf, BANK, MOORED, MOORINGS, RIVER, under, captainWave, MIDDLE, SLOTS } from '../src/below.js';
-import { newRun, tick, takeCharm, unlock, keepVigil, at, waysOut, ammoMax, grainsPerShot, packSize, fearMax, DARKNESS, DT, feastAfter, lanterns, MAX_LIVES, isOpen, cleanPay } from '../src/engine.js';
+import { newRun, tick, takeCharm, unlock, keepVigil, at, waysOut, ammoMax, grainsPerShot, packSize, fearMax, DARKNESS, DT, feastAfter, lanterns, MAX_LIVES, isOpen, cleanPay, BORN } from '../src/engine.js';
 import { N, W, H, NEXT, START, UP, RIGHT, LEFT, cell, flood } from '../src/maze.js';
 import { choose } from '../src/ghosts.js';
 import { CHARMS, BONDS, bondsOf, wouldBind } from '../src/charms.js';
@@ -92,6 +92,22 @@ test('a dread splits in two, twice, then is gone: seven bursts in all', () => {
     bursts += has(tick(s, { dir: RIGHT, fire: true }), 'burst').length;
   }
   assert.equal(bursts, 7);
+});
+
+test('the halves of a dread you just split cannot catch you for a moment, then they can', () => {
+  const s = lane();
+  s.hp = 3;
+  s.player.want = s.player.dir = RIGHT;
+  s.dreads = [{ id: 1, size: 2, r: 0.8, x: 10.2, y: 9, vx: 0, vy: 0, hp: 1, flash: 0 }];
+  const ev = [...tick(s, { dir: RIGHT, fire: true })];
+  for (let i = 0; i < 60 && s.dreads.length < 2; i++) ev.push(...tick(s, { dir: 0, fire: false }));
+  assert.equal(has(ev, 'burst').length, 1);
+  assert.equal(s.dreads.length, 2);
+  const hold = () => { const [x, y] = at(s.player); s.dreads.forEach((d) => Object.assign(d, { x, y, vx: 0, vy: 0 })); };
+  for (let t = 0; t < BORN - 0.3; t += DT) { hold(); tick(s, { dir: 0, fire: false }); }
+  assert.equal(s.hp, 3); // sat right on top of you, and harmless
+  for (let t = 0; t < 0.6 && s.hp === 3; t += DT) { hold(); tick(s, { dir: 0, fire: false }); }
+  assert.equal(s.hp, 2);
 });
 
 test('a hallowed candle lets you devour hunters, each worth double the last', () => {

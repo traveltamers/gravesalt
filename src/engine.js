@@ -640,6 +640,7 @@ function shards(s, x, y) {
   if (count(s, 'shards') && !echo) for (let d = 0; d < 4; d++) if (openCell(s, tileAt(x, y))) shoot(s, Math.round(x), Math.round(y), d, false, bound(s, 'meal') ? 'ember' : null).why = 'shards';
 }
 
+export const BORN = 1.5;
 function splitDread(s, g, ev, dir) {
   s.dreads.splice(s.dreads.indexOf(g), 1);
   // What the Hollow King breathes out is thin stuff, so that sparing him is never the way to score.
@@ -651,6 +652,7 @@ function splitDread(s, g, ev, dir) {
     const a = Math.atan2(DY[dir], DX[dir]) + side * (0.7 + rand(s) * 0.7);
     const half = addDread(s, g.size - 1, g.x, g.y, a, false, Boolean(g.hat) && side < 0);
     if (g.hat && side < 0) half.hat = g.hat; // one half keeps it, down to the last wisp
+    if (half) half.born = s.time + BORN; // fresh halves are only mist for a moment: you shot it, you should not die of it
   }
 }
 
@@ -934,7 +936,7 @@ function touch(s, ev) {
     if (p.safe <= 0) return caught(s, g.type, ev);
   }
   for (const g of s.dreads.slice()) {
-    if (!near(g.x, g.y, px, py, g.r + 0.12)) continue; // forgiving: the edges of a dread are only mist
+    if (s.time < (g.born || 0) || !near(g.x, g.y, px, py, g.r + 0.12)) continue; // forgiving: the edges of a dread are only mist
     if (s.fear > 0) { g.hp = 1; wound(s, g, ev, p.dir); continue; }
     if (p.safe <= 0) return caught(s, 'dread', ev);
   }

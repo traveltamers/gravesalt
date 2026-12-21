@@ -30,7 +30,7 @@ const kill = (t, hp = 1) => {
   const s = quiet(t.game.s);
   s.hp = hp;
   s.player.safe = 0;
-  s.dreads = [{ id: 1e6, size: 3, r: 1.15, x: s.player.c % W, y: Math.floor(s.player.c / W), vx: 0, vy: 0, hp: 1, flash: 0 }];
+  s.dreads = [{ id: 1e6, size: 3, r: 1.15, x: s.player.c % W, y: Math.floor(s.player.c / W), vx: 0, vy: 0, hp: 99, flash: 0 }]; // too tough to split under fire: its halves would be harmless
 };
 const pickClean = (t) => { const s = quiet(t.game.s); s.grain.fill(0); s.left = 0; };
 // All Souls, after the third and seventh nights, runs its course before the charms.
