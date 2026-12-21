@@ -609,6 +609,8 @@ const REACT = {
   knock(e) { const c = e.what === 'coach' ? '#b493ff' : HUE[e.what] || '#cfa9a0'; this.burst(e.x, e.y, e.what === 'coach' ? 50 : 16, c, 6); this.say(String(e.points), e.x, e.y, 0.6, c); if (e.what === 'coach') { this.ring(e.x, e.y, 4, c); this.jolt(0.3); } },
   lid(e) { this.burst(e.x, e.y, 5, '#c79a63', 3, 0.8); },
   stone(e) { this.burst(e.x, e.y, 5, '#8a9a94', 2.5, 0.8); },
+  pushed() { this.say('Pushed back!', 8, 11, 1, '#f2a541', 1.6); },
+  brink() { this.say('Too low!', 8, 13.4, 0.8, '#d8503f', 1.2); },
   struck(e) { this.jolt(0.6); this.burst(e.x, e.y, 30, '#d8503f', 6); this.ring(e.x, e.y, 3, '#d8503f'); },
   turn() { this.jolt(0.12); },
   badge(e, s) { const [x, y] = s.below ? [8, 8] : at(s.player); this.ring(x, y, 6, ['#c67d45', '#e6ecec', '#f3c552'][e.tier]); this.ring(x, y, 9, '#f2a541'); this.burst(x, y, 40, ['#c67d45', '#e6ecec', '#f3c552'][e.tier], 7, 1.2); },

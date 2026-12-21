@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fairer rooms below, from a rooms review:
+  - The Bone Lock never drops below four tries. Instead the heap grows: seven bones on wave III, eight from wave IV, with two new bones (a jaw and a finger). The bones in play are shown under the rows. Before, waves IV and V were nearly pure luck.
+  - The Ranks has a red grave line that burns and drones as the dead near it. Crossing it costs your hat and pushes them back three rows; only a hatless keeper loses the room there. The dead no longer drop bones from point-blank.
+  - On the Ferry a step aside on a coffin is exactly one step. It used to snap to the grid and could tip you into the river.
+  - Late nights count half as much toward a room's difficulty, so wave I stays winnable on night X and beyond.
 - Fairer deaths, from a fairness review:
   - No grace runs out while you are standing inside the thing. A ghost on top of you when your safe time, a freeze or a fresh half's mist ends must part from you before it can catch you.
   - The Hollow King swells and hisses before he breathes, and his wisps are mist for a moment.

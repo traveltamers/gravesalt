@@ -1,16 +1,16 @@
 // Draws the rooms under the yard. Called with the View, which keeps the sparks, the shaking and the scale.
 import { W, H, xOf, yOf } from './maze.js';
-import { CAPTAIN, SQ, EDGE, FLOOR, SLOTS, BONES, FALL, LOW, LID, BRICK_W, BRICK_H, BANK, MIDDLE, MOORED, RIVER, ROAD, VERGES, MOORINGS, mark, piece, skullSize, lidOf } from './below.js';
+import { CAPTAIN, SQ, EDGE, FLOOR, REACH, SLOTS, BONES, FALL, LOW, LID, BRICK_W, BRICK_H, BANK, MIDDLE, MOORED, RIVER, ROAD, VERGES, MOORINGS, mark, piece, skullSize, lidOf } from './below.js';
 import { drawGhost, drawKeeper, drawHat } from './sprites.js';
 import { hatShape } from './hats.js';
 import { drawBadge } from './badgeart.js';
 
 const INK = '#0c0908', FLAME = '#f2a541', PALE = '#7fb4c9';
-const TINT = ['#efe7d2', '#dc5a48', '#7fc98a', '#f3c552', '#6fa8dc', '#b493ff'];
+const TINT = ['#efe7d2', '#dc5a48', '#7fc98a', '#f3c552', '#6fa8dc', '#b493ff', '#ff8fb8', '#4fd6c4'];
 const dot = (g, x, y, rx, ry = rx) => { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill(); };
 const speck = (c, i) => { const v = Math.sin(c * 91.7 + i * 47.3) * 43758.5453; return v - Math.floor(v); };
 
-// Six bones, told apart by shape as well as by colour.
+// Eight bones, told apart by shape as well as by colour.
 const SHAPE = [
   (g) => { g.rotate(-0.7); g.fillRect(-0.28, -0.07, 0.56, 0.14); for (const x of [-0.3, 0.3]) for (const y of [-0.09, 0.09]) dot(g, x, y, 0.11); }, // thigh bone
   (g) => { dot(g, 0, -0.07, 0.31, 0.28); g.fillRect(-0.17, 0.08, 0.34, 0.25); g.fillStyle = INK; dot(g, -0.12, -0.04, 0.08); dot(g, 0.12, -0.04, 0.08); g.fillRect(-0.02, 0.17, 0.04, 0.16); }, // skull
@@ -18,6 +18,8 @@ const SHAPE = [
   (g) => { g.beginPath(); g.moveTo(-0.26, -0.1); g.quadraticCurveTo(-0.24, -0.36, 0, -0.24); g.quadraticCurveTo(0.24, -0.36, 0.26, -0.1); g.quadraticCurveTo(0.24, 0.1, 0.15, 0.36); g.quadraticCurveTo(0.06, 0.12, 0, 0.1); g.quadraticCurveTo(-0.06, 0.12, -0.15, 0.36); g.quadraticCurveTo(-0.24, 0.1, -0.26, -0.1); g.fill(); }, // tooth
   (g) => { for (const a of [0, 2.094, 4.189]) { g.save(); g.rotate(a); dot(g, 0, -0.26, 0.1, 0.13); g.restore(); } dot(g, 0, 0, 0.21); g.fillStyle = INK; dot(g, 0, 0, 0.08); }, // a joint of the spine
   (g) => { g.beginPath(); g.moveTo(-0.3, 0.3); g.quadraticCurveTo(-0.22, -0.3, 0.34, -0.32); g.quadraticCurveTo(0.06, -0.1, 0.06, 0.3); g.fill(); }, // claw
+  (g) => { g.lineWidth = 0.13; g.lineCap = 'round'; g.beginPath(); g.arc(0, -0.08, 0.27, 0.15, Math.PI - 0.15); g.stroke(); for (const x of [-0.16, -0.05, 0.05, 0.16]) g.fillRect(x - 0.035, 0.02, 0.07, 0.1); }, // jaw
+  (g) => { g.rotate(-0.6); for (const [y, l] of [[-0.24, 0.16], [0, 0.2], [0.26, 0.17]]) { g.fillRect(-0.07, y - l / 2, 0.14, l); dot(g, 0, y - l / 2, 0.09, 0.06); dot(g, 0, y + l / 2, 0.09, 0.06); } }, // finger
 ];
 function drawBone(g, n, x, y, size, alpha = 1, color = TINT[n]) {
   g.save();
@@ -132,6 +134,10 @@ export function drawFalling(v, s, now) {
 
 function drawRanks(v, s, b, now, dt) {
   const { g, u } = v;
+  // The grave line: past it the dead have you. It burns when they come near it.
+  const hot = b.brink ? 0.55 + 0.45 * Math.sin(now * 10) : 0;
+  g.fillStyle = `rgba(216,80,63,${(0.22 + hot * 0.7).toFixed(2)})`;
+  g.fillRect(v.px(0.2), v.px(REACH + 0.55), 15.6 * u, u * (0.08 + hot * 0.1));
   for (const k of b.stones) { // what is left of each headstone
     g.fillStyle = `hsl(150 6% ${18 + k.hp * 6}%)`;
     const hgt = 0.3 + 0.15 * k.hp;
@@ -339,6 +345,9 @@ function drawLock(v, s, b, now) {
       if (b.at < SLOTS) for (const way of [-1, 1]) arrow(g, v.px(X(b.at)), v.px(Y(r) + way * (0.86 + (v.calm ? 0 : 0.05 * Math.sin(now * 6)))), u * 0.2, way);
     }
   }
+  // The bones this lock is made from, so a new one is never a surprise.
+  const n = b.bones || 6;
+  for (let i = 0; i < n; i++) drawBone(g, i, v.px(8 - (n - 1) * 0.8 + i * 1.6), v.px(14.05), u * 0.7, i >= 6 && b.wave <= 4 ? 0.65 + 0.35 * Math.sin(now * 5) : 0.85);
   // What the candles mean, said once for good at the foot.
   g.font = `italic ${0.62 * u}px Fell`;
   g.textAlign = 'left';

@@ -202,6 +202,8 @@ const VOICE = {
   knock: (e) => { if (e.what === 'coach') [5, 8, 10, 12].forEach((n, i) => bell(note(n), i * 0.05, 0.12, 1)); else { hiss({ len: 0.14, vol: 0.2, freq: 900, q: 0.6, to: 3000 }); bell(note(8), 0, 0.07, 0.4); } },
   lid: () => { tone(150, { len: 0.08, vol: 0.18, type: 'triangle', to: 90 }); hiss({ len: 0.04, vol: 0.12, freq: 700, q: 2 }); },
   stone: () => hiss({ len: 0.05, vol: 0.12, freq: 1200, q: 3 }),
+  brink: () => { tone(55, { len: 1.1, vol: 0.2, type: 'sawtooth', to: 52 }); tone(58, { len: 1.1, vol: 0.12, type: 'sawtooth', to: 55 }); },
+  pushed: () => hiss({ len: 0.6, vol: 0.2, freq: 300, to: 1600 }),
   struck: () => { tone(220, { len: 0.5, vol: 0.26, type: 'sawtooth', to: 50 }); hiss({ len: 0.3, vol: 0.25, freq: 600 }); },
   chiefHit: (e) => { tone(140 + 20 * e.left, { len: 0.12, vol: 0.22, type: 'square', to: 60 }); hiss({ len: 0.08, vol: 0.12, freq: 700 }); },
   volley: () => { hiss({ len: 0.35, vol: 0.18, freq: 400, q: 1.2, to: 1400 }); tone(90, { len: 0.3, vol: 0.2, type: 'sawtooth', to: 55 }); },

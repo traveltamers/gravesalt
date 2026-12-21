@@ -1,6 +1,6 @@
 import { DARES, PRIZES } from './dares.js';
 import { MOONS, moonLine, drawMoon } from './moons.js';
-import { ROOMS, LADDER, wormLeft, CAPTAIN, captainWave } from './below.js';
+import { ROOMS, LADDER, wormLeft, CAPTAIN, captainWave, lockSize } from './below.js';
 import { newRun, tick, takeCharm, holdStill, MAX_LIVES, worth, lateGift, needsRoom, isOpen, REWARDS, purse, CHARM_ROOM, unlock, keepVigil, bossFor, multOf, vigilMax, ammoMax, grainsPerShot, packSize, greatReady, unarmed, MAX_DARK, DARKNESS, SALTS, DT } from './engine.js';
 import { CHARMS, BONDS, count, bondsOf, wouldBind } from './charms.js';
 import { GHOSTS } from './ghosts.js';
@@ -84,7 +84,9 @@ function answer(ev, now) {
     if (e.type === 'fall' && e.how === 'gate') note('The gate leads below.');
     if (e.type === 'fall') view.banner = null;
     if (e.type === 'land') view.banner = { title: ROOMS[e.kind].name, sub: `${e.how === 'gate' ? 'Win: a full gun' : 'Win: an extra pick'}${keep.rooms[e.kind] ? ` · best ${fmt(keep.rooms[e.kind])}` : ''}` };
-    if (e.type === 'wave') view.banner = e.kind === 'ranks' && captainWave(e.n + 1) ? { title: CAPTAIN.name, sub: `Wave ${roman(e.n + 1)} · ${ladder(e)}` } : { title: `Wave ${roman(e.n + 1)}`, sub: ladder(e) };
+    if (e.type === 'wave') view.banner = e.kind === 'ranks' && captainWave(e.n + 1) ? { title: CAPTAIN.name, sub: `Wave ${roman(e.n + 1)} · ${ladder(e)}` }
+      : e.kind === 'lock' && lockSize(e.n + 1)[0] > lockSize(e.n)[0] ? { title: `Wave ${roman(e.n + 1)}`, sub: `${['', '', '', '', '', '', '', 'Seven', 'Eight'][lockSize(e.n + 1)[0]]} bones now · ${ladder(e)}` }
+      : { title: `Wave ${roman(e.n + 1)}`, sub: ladder(e) };
     if (e.type === 'waveOn') view.banner = null;
     if (e.type === 'roomOver') roomBest(e);
     if (e.type === 'climb') { controls.settle(); view.banner = null; }

@@ -14,8 +14,12 @@ export const ROOMS = {
 };
 export const FLOOR = 15.8;       // where the keeper stands in the ranks
 export const BONES = 6, SLOTS = 4, TRIES = 5;
+// Each lock is harder than the last, but never a lottery: four tries are always enough for a sharp eye.
+// What grows is the heap of bones to choose from. Bones and tries, by wave.
+export const lockSize = (wave) => [[6, 5], [6, 4], [7, 4]][wave - 1] || [8, 4];
 export const FALL = 0.6;         // seconds of falling before the room is there
-const REACH = 14.6;              // the dead have you when they come this low
+export const REACH = 14.6;       // the dead have you when they come this low
+const CLOSE = FLOOR - 4;         // dead this low drop nothing: a bone from that near could not be dodged
 const COLS = 8, ROWS = 4;
 
 // ---------------------------------------------------------------- the hole
@@ -62,8 +66,9 @@ export function fallIn(s, kind, ev, how = 'pit') {
   ev.push({ type: 'fall', kind, how });
 }
 
-// How hard a wave is: the night, then two steps more for each wave already cleared.
-const hardOf = (s, b) => Math.min(s.night, 12) + 2 * (b.wave - 1);
+// How hard a wave is: the night (past the fourth, only half of each), then two steps more for each wave
+// already cleared. The first wave is the prize: it must stay winnable on a late night.
+const hardOf = (s, b) => Math.min(s.night, 2 + s.night / 2, 8) + 2 * (b.wave - 1);
 
 // The wall, the ranks, the worm or the lock is gone: a breath, your hat back, then the next.
 function cleared(b, ev) {
@@ -196,9 +201,9 @@ function ranks(s, b, input, ev) {
     ev.push({ type: 'march', n: b.step++ });
   }
   if ((b.drip -= DT) <= 0 && b.foes.length && !b.chief) { // the lowest of a column lets go of a bone, half the time the one above you
-    const cols = [...new Set(b.foes.map((f) => f.col))], low = (c) => b.foes.filter((f) => f.col === c).at(-1);
-    const from = rand(s) < 0.5 ? cols.map(low).sort((p, q) => Math.abs(p.x - b.x) - Math.abs(q.x - b.x))[0] : low(pick(s, cols));
-    if (b.drops.length < 4) b.drops.push({ x: from.x, y: from.y + 0.5 });
+    const low = (c) => b.foes.filter((f) => f.col === c).at(-1), cols = [...new Set(b.foes.map((f) => f.col))].filter((c) => low(c).y < CLOSE);
+    const from = !cols.length ? null : rand(s) < 0.5 ? cols.map(low).sort((p, q) => Math.abs(p.x - b.x) - Math.abs(q.x - b.x))[0] : low(pick(s, cols));
+    if (from && b.drops.length < 4) b.drops.push({ x: from.x, y: from.y + 0.5 });
     b.drip = (0.55 + rand(s) * 0.9) * Math.max(0.3, 1 - 0.035 * hard);
   }
   if (b.chief) captain(s, b, ev);
@@ -246,8 +251,18 @@ function ranks(s, b, input, ev) {
   b.drops = b.drops.filter((d) => d.y < FLOOR + 1);
   b.stones = b.stones.filter((k) => k.hp > 0 && !b.foes.some((f) => close(f, k, 0.7)));
   b.drops = b.drops.filter((d) => d.x > -1 && d.x < 17);
+  const lowest = Math.max(-9, ...b.foes.map((f) => f.y));
+  if (lowest > REACH - 1.2 !== Boolean(b.brink)) { b.brink = !b.brink; if (b.brink) ev.push({ type: 'brink' }); } // the grave line flares as they near it
   if (!b.foes.length && !b.chief) cleared(b, ev);
-  else if (b.foes.some((f) => f.y > REACH)) finish(b, ev);
+  else if (lowest > REACH) { // over the grave line: your hat buys them back three rows; without it, you are done
+    ev.push({ type: 'struck', x: b.x, y: FLOOR, out: !b.hat });
+    if (!b.hat) { finish(b, ev); return; }
+    b.hat = false;
+    b.dazed = 1.5;
+    b.drops = [];
+    for (const f of b.foes) f.y -= 3;
+    ev.push({ type: 'pushed' });
+  }
 }
 
 function chip(b, stone, ev) { stone.hp--; ev.push({ type: 'stone', x: stone.x, y: stone.y }); }
@@ -479,7 +494,7 @@ function worm(s, b, input, ev) {
 // ---------------------------------------------------------------- the ferry
 
 // Hop, a square at a time, from the near bank over a road where hearses and wisps go by, rest on the
-// middle bank, then ride drifting coffins over the black river to one of four moorings. Fill all four.
+// middle bank, then ride drifting coffins over the black river to one of three moorings. Fill all three.
 // Struck on the road, or in the water, the first time costs your hat; the second, it is over.
 export const BANK = 15, MIDDLE = 8, MOORED = 1, RIVER = [2, 7], ROAD = [9, 14], VERGES = [10, 13]; // verges: quiet strips in the road
 export const MOORINGS = [3, 8, 13], MOOR_REACH = 1.4; // a mooring takes you if you land this near it
@@ -522,7 +537,8 @@ function ferry(s, b, press, ev) {
   if ((b.dazed -= DT) > 0) return;
   if (press.dir >= 0) {
     const [dx, dy] = [[0, -1], [1, 0], [0, 1], [-1, 0]][press.dir];
-    const y = Math.min(BANK, Math.max(MOORED, b.y + dy)), x = Math.min(15.5, Math.max(0.5, Math.round(b.x + dx - 0.5) + 0.5));
+    const afloat = b.y >= RIVER[0] && b.y <= RIVER[1]; // on a coffin a step aside is one step, never snapped to the bank's grid
+    const y = Math.min(BANK, Math.max(MOORED, b.y + dy)), x = Math.min(15.5, Math.max(0.5, afloat ? b.x + dx : Math.round(b.x + dx - 0.5) + 0.5));
     if (y !== b.y || x !== b.x) {
       b.x = dy ? ((y >= RIVER[0] && y <= RIVER[1]) || y === MOORED ? b.x : Math.round(b.x - 0.5) + 0.5) : x; // on a coffin, or off one into a mooring, you land where you are
       b.y = y;
@@ -562,11 +578,11 @@ function struck(s, b, ev, wet = false) {
 
 // ---------------------------------------------------------------- the bone lock
 
-// Four bones of six, no two alike. Every bone in a try gets its own mark, in the order they lie:
-// 2 for a bone in its place, 1 for a bone that belongs in another, 0 for a bone the lock has no use for.
-// Each lock after the first allows one try fewer.
+// Four bones of six (then seven, then eight), no two alike. Every bone in a try gets its own mark, in the
+// order they lie: 2 for a bone in its place, 1 for a bone that belongs in another, 0 for a bone the lock has no use for.
 function newLock(s, b) {
-  return { code: shuffle(s, [...Array(BONES).keys()]).slice(0, SLOTS), row: [...Array(SLOTS).keys()], at: 0, tries: [], most: Math.max(1, TRIES + 1 - b.wave), shown: [] };
+  const [bones, most] = lockSize(b.wave);
+  return { code: shuffle(s, [...Array(bones).keys()]).slice(0, SLOTS), row: [...Array(SLOTS).keys()], at: 0, tries: [], most, bones, shown: [] };
 }
 
 export const mark = (code, row) => row.map((b, i) => (b === code[i] ? 2 : code.includes(b) ? 1 : 0));
@@ -576,7 +592,8 @@ function lock(s, b, press, ev) {
     const to = Math.min(SLOTS, Math.max(0, b.at + (press.dir === RIGHT ? 1 : -1)));
     if (to !== b.at) { b.at = to; ev.push({ type: 'slot' }); }
   } else if ((press.dir === UP || press.dir === DOWN) && b.at < SLOTS) {
-    b.row[b.at] = (b.row[b.at] + (press.dir === UP ? 1 : BONES - 1)) % BONES;
+    const n = b.bones || BONES; // a lock left open in an older version has six
+    b.row[b.at] = (b.row[b.at] + (press.dir === UP ? 1 : n - 1)) % n;
     ev.push({ type: 'bone', n: b.row[b.at] });
   }
   if (!press.fire) return;

@@ -1588,3 +1588,39 @@ test('dreads turn back at the top and bottom of the yard rather than coming out 
   run(s, 1);
   assert.ok(s.dreads[0].vy < 0 && s.dreads[0].y > 15);
 });
+
+test('the bone lock never drops below four tries: it grows from six bones to seven, then eight', async () => {
+  const { lockSize } = await import('../src/below.js');
+  assert.deepEqual([1, 2, 3, 4, 9].map(lockSize), [[6, 5], [6, 4], [7, 4], [8, 4], [8, 4]]);
+  const s = fallen('lock'), b = s.below;
+  Object.assign(b, { wave: 3 });
+  for (let i = 0; i < 8; i++) { tick(s, { dir: UP, fire: false }); tick(s, STILL); }
+  assert.ok(b.row[0] < 6); // wave I still cycles six
+});
+
+test('the ranks: no bone from point-blank, and the grave line costs your hat before it costs the room', () => {
+  const s = fallen('ranks'), b = s.below;
+  tick(s, { dir: -1, fire: true });
+  b.stones = [];
+  b.beat = 99;
+  for (const f of b.foes) f.y = 12.5; // all of them low, short of the line
+  b.drip = 0;
+  b.drops = [];
+  tick(s, STILL);
+  assert.equal(b.drops.length, 0);
+  for (const f of b.foes) f.y = 14.7;
+  const ev = [...tick(s, STILL)];
+  assert.ok(has(ev, 'pushed').length && s.below && !b.hat);
+  assert.ok(b.foes.every((f) => f.y < 12));
+});
+
+test('on a coffin a step aside is exactly one step', () => {
+  const s = fallen('ferry'), b = s.below;
+  tick(s, { dir: -1, fire: true });
+  const lane = b.lanes.find((l) => l.r === RIVER[0]);
+  Object.assign(b, { y: RIVER[0], x: 7.3, dazed: 0 });
+  lane.items = [{ x: 5, len: 6 }];
+  lane.v = 0;
+  tick(s, { dir: RIGHT, fire: false });
+  assert.ok(Math.abs(b.x - 8.3) < 1e-9, `${b.x}`);
+});
