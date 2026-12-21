@@ -10,7 +10,7 @@ A maze chase that shoots back. Free, in your browser, on a phone or a desktop.<b
 
 ### [▶ Play now](https://traveltamers.github.io/gravesalt/)
 
-<img src="docs/night.jpg" width="560" alt="A keeper runs a hedge maze leaving a trail of burning salt, with ghosts closing in">
+<img src="docs/teaser.gif" width="560" alt="A keeper runs a hedge maze round a chapel, shooting salt at the dead; then the Bone Captain in the Ranks, and the Skull Wall in the Ossuary">
 
 </div>
 
