@@ -222,12 +222,17 @@ function drawOssuary(v, s, b, now, dt) {
   const { g, u } = v, W = lidOf(b), balls = b.balls || [];
   for (const q of b.bricks) {
     const x = v.px(q.x), y = v.px(q.y);
+    if (q.eye) { const glow = g.createRadialGradient(x, y, 0, x, y, u * 1.6); glow.addColorStop(0, `rgba(255,60,40,${0.5 + 0.2 * Math.sin(now * 6)})`); glow.addColorStop(1, 'rgba(255,60,40,0)'); g.fillStyle = glow; g.fillRect(x - u * 1.6, y - u * 1.6, u * 3.2, u * 3.2); }
     g.fillStyle = '#1a140e';
     g.fillRect(x - BRICK_W * u, y - BRICK_H * u, 2 * BRICK_W * u, 2 * BRICK_H * u);
-    g.fillStyle = ['#3a2f22', '#33291f', '#2c241b'][q.row];
+    g.fillStyle = q.flash > 0 ? '#ffffff' : q.eye ? '#6a1410' : q.jaw ? '#4a4034' : q.skull ? '#8c8270' : ['#3a2f22', '#33291f', '#2c241b'][q.row];
     g.fillRect(x - (BRICK_W - 0.05) * u, y - (BRICK_H - 0.05) * u, 2 * (BRICK_W - 0.05) * u, 2 * (BRICK_H - 0.05) * u);
-    for (const dx of [-0.45, 0.45]) drawBone(g, [3, 0, 4][q.row], x + dx * u, y, u * 0.78);
+    if (q.eye) { drawBone(g, 1, x, y, u * 0.9, 1, '#ff5a3c'); for (let i = 0; i < q.hp; i++) { g.fillStyle = '#ffd0c0'; g.fillRect(x + (i - 1) * u * 0.3 - u * 0.08, y + u * 0.3, u * 0.16, u * 0.08); } }
+    else if (q.jaw) for (const dx of [-0.6, -0.2, 0.2, 0.6]) drawBone(g, 3, x + dx * u, y, u * 0.55, 1, '#efe7d2');
+    else if (q.skull) for (const dx of [-0.45, 0.45]) drawBone(g, 0, x + dx * u, y, u * 0.7, 1, '#e8dfc8');
+    else for (const dx of [-0.45, 0.45]) drawBone(g, [3, 0, 4][q.row], x + dx * u, y, u * 0.78);
   }
+  for (const d of b.spits || []) { g.save(); g.translate(v.px(d.x), v.px(d.y)); g.rotate(now * 9); drawBone(g, 0, 0, 0, u * 0.9, 1, '#ff8a6a'); g.restore(); }
   for (const d of b.boons || []) drawBoon(v, d, now);
   const r = skullSize(b), burning = b.fire > 0;
   for (const k of balls) {
@@ -238,7 +243,7 @@ function drawOssuary(v, s, b, now, dt) {
   if (b.moving) v.walk += dt * 8;
   if (!balls.length && !b.over && !(b.rest > 0)) { g.save(); g.translate(v.px(b.x), v.px(LID - 0.5)); drawBone(g, 1, 0, 0, u * 0.96, 1, '#efe7d2'); g.restore(); } // waiting on the lid
   drawKeeper(g, v.px(b.x), v.px(FLOOR), u * 1.3, now, { who: s.who, dir: 0, walk: b.moving ? v.walk : 0 });
-  g.fillStyle = b.long > 0 && (b.long > 2 || Math.sin(now * 18) > 0) ? '#7a5634' : '#5a3f28'; // the lid, held up over the head; a long lid blinks before it shrinks
+  g.fillStyle = b.cracked > 0 ? (b.cracked > 1.5 || Math.sin(now * 18) > 0 ? '#3a2a1c' : '#5a3f28') : b.long > 0 && (b.long > 2 || Math.sin(now * 18) > 0) ? '#7a5634' : '#5a3f28'; // the lid, held up over the head; a long lid blinks before it shrinks
   g.beginPath();
   g.moveTo(v.px(b.x - W), v.px(LID)); g.lineTo(v.px(b.x - W + 0.3), v.px(LID - 0.2)); g.lineTo(v.px(b.x + W - 0.3), v.px(LID - 0.2));
   g.lineTo(v.px(b.x + W), v.px(LID)); g.lineTo(v.px(b.x + W - 0.3), v.px(LID + 0.2)); g.lineTo(v.px(b.x - W + 0.3), v.px(LID + 0.2)); g.fill();

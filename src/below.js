@@ -313,16 +313,52 @@ const ticking = (b, ...kinds) => { for (const k of kinds) b[k] = Math.max(0, (b[
 const sling = (b, x, y, fan) => { for (const vx of b.spread > 0 ? [-fan, 0, fan] : [0]) b.shots.push({ x, y, vx }); };
 
 // The skull swells as the bones thin out, so the last few are not a long hunt.
-export const skullSize = (b) => SKULL + 0.32 * (1 - b.bricks.length / (BRICK_ROWS * BRICK_COLS));
-export const lidOf = (b) => b.lid * (b.long > 0 ? 1.6 : 1);
+export const skullSize = (b) => SKULL + 0.32 * Math.max(0, 1 - b.bricks.length / (b.total || BRICK_ROWS * BRICK_COLS));
+export const lidOf = (b) => b.lid * (b.long > 0 ? 1.6 : 1) * (b.cracked > 0 ? 0.6 : 1);
+
+// Every fourth wave of the ossuary the bones are built into a great skull. Its eyes take three blows
+// each and pay well. Its jaw spits bones at your lid; one that lands cracks the lid short for a while.
+// Break the jaw and it spits no more.
+export const SKULL_WALL = { name: 'The Skull Wall', every: 4 };
+export const skullWave = (n) => n % SKULL_WALL.every === 0;
+const SKULL_ART = ['.XXXXXX.', 'XXXXXXXX', 'XXEXXEXX', 'XXXXXXXX', '.XX..XX.', '..JJJJ..'];
+function skullWall() {
+  const bricks = [];
+  SKULL_ART.forEach((line, r) => [...line].forEach((ch, i) => {
+    if (ch === '.') return;
+    bricks.push({ x: 1.1 + i * 1.97, y: 2.6 + r * 0.98, row: Math.min(2, r >> 1), ...(ch === 'E' ? { eye: true, hp: 3 } : ch === 'J' ? { jaw: true } : { skull: true }) });
+  }));
+  return bricks;
+}
 const skullsOf = (b) => (b.balls ??= b.ball ? [b.ball] : []); // a tab closed in an older version had one skull
 
 // The wall hangs well down from the top, so a skull that gets in behind it has room to rattle about.
 // Each wave the skull starts quicker and the lid is a little shorter.
 function newOssuary(s, b) {
-  const bricks = [], n = b.wave - 1;
-  for (let r = 0; r < BRICK_ROWS; r++) for (let i = 0; i < BRICK_COLS; i++) bricks.push({ x: 1.1 + i * 1.97, y: 4.4 + r * 1.04, row: r });
-  return { x: b.x ?? 8, hard: hardOf(s, b), lid: LID_W * Math.max(0.5, 1 - 0.1 * n), balls: [], boons: [], long: 0, fire: 0, slow: 0, serve: n ? 1 : 0.5, speed: 9.5 + 1.5 * n, top: 13.5 + 2 * n, since: 0, bricks };
+  let bricks = [];
+  const n = b.wave - 1, boss = skullWave(b.wave);
+  if (boss) bricks = skullWall();
+  else for (let r = 0; r < BRICK_ROWS; r++) for (let i = 0; i < BRICK_COLS; i++) bricks.push({ x: 1.1 + i * 1.97, y: 4.4 + r * 1.04, row: r });
+  const hard = hardOf(s, b);
+  return { x: b.x ?? 8, hard, lid: LID_W * Math.max(0.5, 1 - 0.1 * n), balls: [], boons: [], long: 0, fire: 0, slow: 0, serve: n ? 1 : 0.5, speed: 9.5 + 1.5 * n, top: 13.5 + 2 * n, since: 0, bricks, total: bricks.length,
+    spits: [], cracked: 0, spit: boss ? 3 : 0 };
+}
+
+// The skull wall's jaw spits a bone down at you now and then, while any of its jaw is left.
+function spitting(s, b, ev) {
+  b.spits ??= [];
+  b.cracked = Math.max(0, (b.cracked || 0) - DT);
+  if (b.spit && b.bricks.some((q) => q.jaw) && (b.spit -= DT) <= 0) {
+    const jaw = b.bricks.filter((q) => q.jaw);
+    b.spits.push({ x: pick(s, jaw).x + (rand(s) - 0.5), y: 8.2 });
+    b.spit = Math.max(1.6, 3.2 - 0.06 * b.hard);
+    ev.push({ type: 'spit', x: b.spits.at(-1).x, y: 8.2 });
+  }
+  for (const d of b.spits) {
+    d.y += 6 * DT;
+    if (Math.abs(d.y - LID) < 0.3 && Math.abs(d.x - b.x) < lidOf(b) + 0.2) { d.y = 99; b.cracked = 5; ev.push({ type: 'cracked', x: d.x, y: LID }); }
+  }
+  b.spits = b.spits.filter((d) => d.y < 16.6);
 }
 
 function letFall(s, b, { x, y }) {
@@ -361,6 +397,7 @@ function ossuary(s, b, input, ev) {
     if (d.y > LID - 0.4 && d.y < LID + 0.3 && Math.abs(d.x - b.x) < W + 0.3) { d.y = 99; boon(b, d.kind, ev); }
   }
   b.boons = b.boons.filter((d) => d.y < 16.6);
+  spitting(s, b, ev);
   const balls = b.balls; // read after the boons: three skulls may have just become nine
   if (!balls.length) { // the skull sits on the lid until you fire, or a moment passes
     if ((b.serve -= DT) > 0 && !input.fire) return;
@@ -380,8 +417,11 @@ function ossuary(s, b, input, ev) {
       if (b.fire > 0) { /* straight through */ }
       else if (BRICK_W + R - Math.abs(k.x - hit.x) < BRICK_H + R - Math.abs(k.y - hit.y)) k.vx = Math.sign(k.x - hit.x) * Math.abs(k.vx);
       else k.vy = Math.sign(k.y - hit.y) * Math.abs(k.vy);
+      if (hit.hp > 1 && !(b.fire > 0)) { hit.hp--; hit.flash = 0.15; ev.push({ type: 'eyeHit', x: hit.x, y: hit.y, left: hit.hp }); break; } // an eye takes three blows
       b.bricks.splice(b.bricks.indexOf(hit), 1);
-      gain(s, 10 * (BRICK_ROWS - hit.row) * s.night, hit, ev, 'bone');
+      if (hit.eye) { gain(s, 300 * s.night, hit, ev, 'eye'); ev.push({ type: 'eyeOut', x: hit.x, y: hit.y }); }
+      else gain(s, 10 * (BRICK_ROWS - hit.row) * s.night, hit, ev, 'bone');
+      if (hit.jaw && !b.bricks.some((q) => q.jaw)) ev.push({ type: 'jawBroken', x: 8, y: hit.y });
       letFall(s, b, hit);
       b.speed = Math.min(b.top, b.speed + 0.15);
       b.since = 0;
@@ -405,7 +445,8 @@ function ossuary(s, b, input, ev) {
     if (!b.hat) { finish(b, ev); return; }
     b.hat = false;
   }
-  if (!b.bricks.length) { b.balls = []; b.boons = []; cleared(b, ev); }
+  for (const q of b.bricks) if (q.flash) q.flash = Math.max(0, q.flash - DT);
+  if (!b.bricks.length) { b.balls = []; b.boons = []; b.spits = []; cleared(b, ev); }
 }
 
 // ---------------------------------------------------------------- the worm

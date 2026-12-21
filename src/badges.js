@@ -27,7 +27,7 @@ export const BADGES = {
   n15:     { name: 'Fifteen Nights',    text: 'See the dawn after night XV',                  tier: 1, done: deep(15) },
   ranks5:  { name: 'Captain\u2019s Bane',  text: `Sink the Bone Captain in ${ROOMS.ranks.name}`, tier: 2, done: room('ranks', 4) },
   worm5:   { name: 'Worm Lord',         text: `Reach wave V in ${ROOMS.worm.name}`,           tier: 2, done: room('worm', 4) },
-  ossuary5: { name: 'Bone Mason',       text: `Reach wave V in ${ROOMS.ossuary.name}`,        tier: 2, done: room('ossuary', 4) },
+  ossuary5: { name: 'Bone Mason',       text: `Break the Skull Wall in ${ROOMS.ossuary.name}`,        tier: 2, done: room('ossuary', 4) },
   lock5:   { name: 'Locksmith',         text: `Reach wave V in ${ROOMS.lock.name}`,           tier: 2, done: room('lock', 4) },
   ferry5:  { name: 'Charon',            text: `Reach wave V in ${ROOMS.ferry.name}`,          tier: 2, done: room('ferry', 4) },
   holes:   { name: 'Down Every Hole',   text: 'Win in every room below',                  tier: 2, done: ({ keep }) => Object.keys(ROOMS).every((k) => keep.waves[k] >= 1) },

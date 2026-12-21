@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The Skull Wall: every fourth wave of the Ossuary the bones are built into a great skull. Its red eyes take three blows each and pay well. Its jaw spits bones at your lid, and one that lands cracks the lid short for a few seconds; break the jaw and it stops. The Bone Mason badge is now for breaking it
 - Each named yard now asks something of you. Walk once all the way round the Chapel and you are blessed: the dead fear you as if you had lit a candle, and each side lights as you walk it. At the Crossroads a red sigil waits: step on it for double pay until dawn, but the dead run faster. The Ruin hides three times the strange salt. The banner says which, in a few words
 - Gilded dead turn up a little more often: about one night in two
 - For development: open the game with ?rooms=off to keep every sinkhole and gate shut, and ?rooms=on to open them again. The title says so while they are off

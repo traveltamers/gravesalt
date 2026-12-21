@@ -1690,3 +1690,33 @@ test('the named yards ask something: round the chapel to be blessed, a deal at t
   assert.ok(ru.grain.filter((g) => g > 2).length >= 8);
   assert.ok(YARDS.ruin.short);
 });
+
+test('every fourth wave of the ossuary is the skull wall: eyes take three blows, the jaw spits and cracks the lid', async () => {
+  const { skullWave, lidOf } = await import('../src/below.js');
+  assert.ok(skullWave(4) && !skullWave(3));
+  const s = fallen('ossuary'), b = s.below;
+  tick(s, { dir: -1, fire: true });
+  b.wave = 3; // the next wave is the fourth
+  b.rest = DT / 2;
+  until(s, STILL, () => b.bricks.some((q) => q.eye), 1);
+  const eyes = b.bricks.filter((q) => q.eye);
+  assert.equal(eyes.length, 2);
+  assert.ok(eyes.every((q) => q.hp === 3));
+  // A spat bone that lands on the lid cracks it short.
+  const before = lidOf(b);
+  b.spits = [{ x: b.x, y: LID - 0.2 }];
+  b.spit = 99;
+  const ev = [...tick(s, STILL)];
+  assert.equal(has(ev, 'cracked').length, 1);
+  assert.ok(lidOf(b) < before);
+  // Knock an eye three times.
+  b.balls = [];
+  let hits = 0;
+  for (let i = 0; i < 3; i++) {
+    const eye = b.bricks.find((q) => q.eye);
+    b.balls = [{ x: eye.x, y: eye.y + 0.9, vx: 0, vy: -1 }];
+    for (let t = 0; t < 30 && b.balls.length && b.balls[0].vy < 0; t++) for (const e of tick(s, STILL)) if (e.type === 'eyeHit' || e.type === 'eyeOut') hits++;
+  }
+  assert.equal(hits, 3);
+  assert.equal(b.bricks.filter((q) => q.eye).length, 1);
+});
