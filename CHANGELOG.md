@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Named yards: from night III, about one night in three the yard is another shape, and its name is on the night banner. The Chapel puts a stone chapel in the middle that everyone has to go round. Crossroads cuts two long roads through the yard. The Ruin has its hedges broken down
 - Fairer rooms below, from a rooms review:
   - The Bone Lock never drops below four tries. Instead the heap grows: seven bones on wave III, eight from wave IV, with two new bones (a jaw and a finger). The bones in play are shown under the rows. Before, waves IV and V were nearly pure luck.
   - The Ranks has a red grave line that burns and drones as the dead near it. Crossing it costs your hat and pushes them back three rows; only a hatless keeper loses the room there. The dead no longer drop bones from point-blank.

@@ -4,6 +4,7 @@ import { ROOMS, LADDER, wormLeft, CAPTAIN, captainWave, lockSize } from './below
 import { newRun, tick, takeCharm, holdStill, MAX_LIVES, worth, lateGift, needsRoom, isOpen, REWARDS, purse, CHARM_ROOM, unlock, keepVigil, bossFor, multOf, vigilMax, ammoMax, grainsPerShot, packSize, greatReady, unarmed, MAX_DARK, DARKNESS, SALTS, DT } from './engine.js';
 import { CHARMS, BONDS, count, bondsOf, wouldBind } from './charms.js';
 import { GHOSTS } from './ghosts.js';
+import { YARDS } from './maze.js';
 import { RELICS, WAKES } from './relics.js';
 import { KEEPERS, shelfOf, hired, known } from './keepers.js';
 import { DEEDS, deckFor, tally, nextDeed } from './deeds.js';
@@ -237,12 +238,14 @@ function announce() {
     return;
   }
   const boss = bossFor(s.night);
-  view.banner = { title: `Night ${roman(s.night)}`, sub: boss ? `${GHOSTS[boss].name} walks` : s.moon ? MOONS[s.moon].name : s.omen ? `Dared: ${lower(DARES[s.omen.id].name)}` : s.fog ? 'Fog' : run.daily && s.night === 1 ? 'Daily yard' : s.dark && s.night === 1 ? `Darkness ${roman(s.dark)}` : '', moon: !boss && s.moon };
+  const yard = s.yard && YARDS[s.yard].name;
+  view.banner = { title: `Night ${roman(s.night)}`, sub: boss ? `${GHOSTS[boss].name} walks` : s.moon ? (yard ? `${MOONS[s.moon].name} · ${yard}` : MOONS[s.moon].name) : yard || (s.omen ? `Dared: ${lower(DARES[s.omen.id].name)}` : s.fog ? 'Fog' : run.daily && s.night === 1 ? 'Daily yard' : s.dark && s.night === 1 ? `Darkness ${roman(s.dark)}` : ''), moon: !boss && s.moon };
   const firstMoon = s.moon && !keep.moons[s.moon] && !keep.seen.includes(`moon ${s.moon}`) && !run.daily;
   if (s.moon) tell(`moon ${s.moon}`, `${MOONS[s.moon].name}. ${MOONS[s.moon].text}`);
   if (firstMoon) earned({ kind: 'moon', id: s.moon, kicker: 'First time under', title: MOONS[s.moon].name, color: MOONS[s.moon].color });
   if (s.fog && s.omen?.id !== 'blind') s.dark >= 2 ? tell('fog2', 'Fog. They can see; you cannot.') : tell('fog', 'Fog. Nobody sees far.');
   if (boss) tell(boss, `${GHOSTS[boss].name}. ${GHOSTS[boss].hint}`);
+  if (s.yard) tell(`yard ${s.yard}`, YARDS[s.yard].hint);
 }
 
 // ---------------------------------------------------------------- things worth saying

@@ -67,3 +67,48 @@ export function flood(wall, goal, blocked) {
   }
   return d;
 }
+
+// ---------------------------------------------------------------- named yards
+// Some nights the yard itself is another shape, and has a name. Each is cut from the night's maze, then
+// mended: no dead ends, one piece, the start and the candles open. If it cannot be mended, the plain maze stands.
+export const YARDS = {
+  chapel: { name: 'The Chapel', hint: 'A chapel stands in the middle. The dead must go round it, and so must you.' },
+  cross: { name: 'Crossroads', hint: 'Two long roads cross the yard.' },
+  ruin: { name: 'The Ruin', hint: 'The hedges are broken down. Wide open.' },
+};
+export const CHAPEL = { x0: 6, x1: 10, y0: 7, y1: 11 };
+const inChapel = (x, y) => x >= CHAPEL.x0 && x <= CHAPEL.x1 && y >= CHAPEL.y0 && y <= CHAPEL.y1;
+
+export function shapeYard(base, kind, dice) {
+  const wall = base.slice(), set = (x, y, v) => { wall[cell(x, y)] = v; wall[cell(W - 1 - x, y)] = v; };
+  if (kind === 'chapel') {
+    for (let y = CHAPEL.y0 - 1; y <= CHAPEL.y1 + 1; y++) for (let x = CHAPEL.x0 - 1; x <= 8; x++) set(x, y, inChapel(x, y) ? 1 : 0);
+  } else if (kind === 'cross') {
+    for (let x = 1; x <= 8; x++) set(x, 9, 0);
+    for (let y = 1; y < H - 1; y++) set(8, y, 0);
+  } else if (kind === 'ruin') {
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x <= 8; x++) {
+      const c = cell(x, y), across = (!wall[cell(x - 1, y)] && !wall[cell(x + 1, y)]) || (!wall[cell(x, y - 1)] && !wall[cell(x, y + 1)]);
+      if (wall[c] && across && rand(dice) < 0.45) set(x, y, 0);
+    }
+  }
+  // Mend: open a way out of every dead end, never into the chapel or the yard's edge.
+  for (let pass = 0; pass < 6; pass++) {
+    let mended = false;
+    for (let c = 0; c < N; c++) {
+      if (wall[c] || NEXT[c].filter((n) => n >= 0 && !wall[n]).length >= 2) continue;
+      const x = xOf(c), y = yOf(c), ways = [0, 1, 2, 3].filter((d) => {
+        const nx = x + DX[d], ny = y + DY[d];
+        return nx > 0 && nx < W - 1 && ny > 0 && ny < H - 1 && wall[cell(nx, ny)] && !(kind === 'chapel' && inChapel(nx, ny));
+      });
+      if (!ways.length) continue;
+      const d = ways[0], nx = x + DX[d], ny = y + DY[d];
+      set(nx <= 8 ? nx : W - 1 - nx, ny, 0);
+      mended = true;
+    }
+    if (!mended) break;
+  }
+  const far = flood(wall, START);
+  const whole = wall.every((w, c) => w || far[c] >= 0) && NEXT.every((ns, c) => wall[c] || ns.filter((n) => n >= 0 && !wall[n]).length >= 2);
+  return whole && !wall[START] && CANDLES.every((c) => !wall[c]) ? wall : null;
+}

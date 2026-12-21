@@ -1,5 +1,5 @@
 // Draws the yard. Reads the game state; never changes it.
-import { W, H, N, NEXT, DX, DY, xOf, yOf, cell } from './maze.js';
+import { W, H, N, NEXT, DX, DY, xOf, yOf, cell, CHAPEL } from './maze.js';
 import { at, waysOut, lanterns, unarmed, SALTS, WIND, CRY_REACH, INHALE } from './engine.js';
 import { drawGhost, drawDread, drawKeeper, drawHat, HUE } from './sprites.js';
 import { Light } from './light.js';
@@ -188,6 +188,7 @@ export class View {
       for (let i = 0; i < 3; i++) if (speck(c, i) > 0.55) g.fillRect(x + (speck(c, i + 5) - 0.5) * u, y + (speck(c, i + 9) - 0.5) * u, u * 0.05, u * 0.035);
     }
     this.paintHedges(g, s, hue);
+    if (s.yard === 'chapel') this.paintChapel(g);
     this.ground = cv;
     this.groundWall = s.wall;
   }
@@ -224,6 +225,31 @@ export class View {
       }
       const alone = NEXT[c].every((n) => n < 0 || !s.wall[n]);
       if (alone) this.paintStone(g, x, y, c % 3);
+    }
+  }
+
+  // The chapel in the middle of the yard, seen from above: a slate roof, a tower with a cross, lit windows.
+  paintChapel(g) {
+    const { u } = this, x0 = this.px(CHAPEL.x0 - 0.45), y0 = this.px(CHAPEL.y0 - 0.45), w = (CHAPEL.x1 - CHAPEL.x0 + 0.9) * u, h = (CHAPEL.y1 - CHAPEL.y0 + 0.9) * u, mid = x0 + w / 2;
+    g.fillStyle = '#05090b';
+    g.fillRect(x0 + u * 0.12, y0 + u * 0.16, w, h);
+    g.fillStyle = '#6b6a66'; // the stone walls
+    g.fillRect(x0, y0, w, h);
+    g.fillStyle = '#34383f'; // the nave roof, two slopes
+    g.fillRect(x0 + u * 0.35, y0 + u * 1.5, w / 2 - u * 0.35, h - u * 1.85);
+    g.fillStyle = '#454a52';
+    g.fillRect(mid, y0 + u * 1.5, w / 2 - u * 0.35, h - u * 1.85);
+    g.strokeStyle = '#1c1f24'; g.lineWidth = u * 0.04;
+    for (let i = 1; i < 9; i++) { const y = y0 + u * 1.5 + i * (h - u * 1.85) / 9; g.beginPath(); g.moveTo(x0 + u * 0.35, y); g.lineTo(x0 + w - u * 0.35, y); g.stroke(); }
+    g.fillStyle = '#5a5955'; // the tower
+    g.fillRect(mid - u * 0.75, y0 + u * 0.1, u * 1.5, u * 1.5);
+    g.fillStyle = '#d9d2bf'; // its cross
+    g.fillRect(mid - u * 0.07, y0 + u * 0.35, u * 0.14, u * 1);
+    g.fillRect(mid - u * 0.35, y0 + u * 0.62, u * 0.7, u * 0.14);
+    for (const side of [0, 1]) for (let i = 0; i < 3; i++) { // candlelit windows down each side
+      const wx = side ? x0 + w - u * 0.24 : x0 + u * 0.08, wy = y0 + u * (2.1 + i * 1.05);
+      g.fillStyle = 'rgba(242,165,65,.35)'; g.fillRect(wx - u * 0.12, wy - u * 0.1, u * 0.4, u * 0.6);
+      g.fillStyle = '#f2c46a'; g.fillRect(wx, wy, u * 0.16, u * 0.4);
     }
   }
 

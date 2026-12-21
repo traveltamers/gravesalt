@@ -1,6 +1,6 @@
 // The rules of GRAVESALT. No drawing, no DOM: tick(state, input) advances 1/60 s and returns events.
 // Distances are in tiles, times in seconds. Same seed and same inputs give the same run.
-import { W, H, N, NEXT, DX, DY, START, CANDLES, xOf, yOf, growMaze, flood } from './maze.js';
+import { W, H, N, NEXT, DX, DY, START, CANDLES, xOf, yOf, growMaze, flood, YARDS, shapeYard } from './maze.js';
 import { hashSeed, rand, randInt, pick, shuffle } from './rng.js';
 import { GHOSTS, HUNTERS, DREAD, choose, sees, isGate } from './ghosts.js';
 import { CHARMS, count, bound, wouldBind } from './charms.js';
@@ -68,6 +68,8 @@ function startNight(s) {
   s.night++;
   reseed(s, 'night');
   s.wall = growMaze(s);
+  s.yard = yardFor(s);
+  if (s.yard) { const shaped = shapeYard(s.wall, s.yard, { rng: hashSeed(`${s.seed} yard shape ${s.night}`) | 0 }); if (shaped) s.wall = shaped; else s.yard = null; }
   s.grain = s.wall.map((w) => (w ? 0 : 1));
   for (const c of CANDLES) s.grain[c] = daring(s, 'snuffed') ? 1 : 2;
   s.grain[START] = 0;
@@ -112,6 +114,14 @@ function startNight(s) {
   s.daw = null;
   s.dawAt = jackdawAt(s);
   ready(s);
+}
+
+// From the third night, about one night in three the yard is a named one. Rolled apart from the night's dice.
+export const YARD_FROM = 3;
+function yardFor(s) {
+  if (s.night < YARD_FROM || bossFor(s.night)) return null;
+  const roll = hashSeed(`${s.seed} yard ${s.night}`) >>> 0, kinds = Object.keys(YARDS);
+  return roll % 3 ? null : kinds[Math.floor(roll / 3) % kinds.length];
 }
 
 // ---------------------------------------------------------------- the jackdaw
@@ -198,6 +208,7 @@ function moonFor(s) {
 function startFeast(s, ev) {
   reseed(s, 'feast');
   s.wall = s.wall.map((w, c) => (w && (xOf(c) % (W - 1) === 0 || yOf(c) % (H - 1) === 0) ? w : 0));
+  s.yard = null;
   Object.assign(s, { hunters: [], dreads: [], graves: [], shots: [], souls: [], relic: null, gift: {}, last: -1, fog: false, moon: null, sweep: 0, late: false, drift: 0.8 });
   s.grain.fill(0);
   s.left = 0;

@@ -1624,3 +1624,25 @@ test('on a coffin a step aside is exactly one step', () => {
   tick(s, { dir: RIGHT, fire: false });
   assert.ok(Math.abs(b.x - 8.3) < 1e-9, `${b.x}`);
 });
+
+test('named yards: about a night in three from night III, each one whole, the chapel walled in, never on a boss night', async () => {
+  const { YARDS, CHAPEL } = await import('../src/maze.js');
+  const seen = {};
+  let nights = 0, named = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const s = newRun(seed);
+    for (let n = 2; n <= 12; n++) {
+      s.phase = "charm"; s.offer = []; takeCharm(s, null); // the next night
+      nights++;
+      if (!s.yard) continue;
+      named++;
+      seen[s.yard] = (seen[s.yard] || 0) + 1;
+      assert.ok(s.night >= 3 && !s.boss && YARDS[s.yard]);
+      const far = flood(s.wall, START);
+      assert.ok(s.wall.every((w, c) => w || far[c] >= 0));
+      if (s.yard === 'chapel') assert.ok(s.wall[cell(8, 9)] && s.wall[cell(CHAPEL.x0, CHAPEL.y0)]);
+    }
+  }
+  assert.deepEqual(Object.keys(seen).sort(), Object.keys(YARDS).sort());
+  assert.ok(named / nights > 0.18 && named / nights < 0.4, `${named} of ${nights}`);
+});
