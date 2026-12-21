@@ -27,6 +27,7 @@ const CORNER = { hound: cell(15, 1), shade: cell(1, 1), gnawer: cell(1, 17), twi
 
 function aim(s, g) {
   const p = s.player, px = xOf(p.c), py = yOf(p.c);
+  if (g.gild) { const gx = xOf(g.c), gy = yOf(g.c); return clampCell(gx + 3 * (gx - px), gy + 3 * (gy - py)); } // gilded: away from you
   if (g.type !== 'gleaner' && s.last >= 0 && (s.watch || 0) % 14 < 8 && steps(p.c, s.last) > 5) return s.last; // they know which grain you need, but cannot sit still for long
   if (s.scatter) return CORNER[g.type];
   if (g.type === 'shade') return clampCell(px + 4 * DX[p.dir], py + 4 * DY[p.dir]);

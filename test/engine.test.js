@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fallIn, mark, FLOOR, piece, wormLeft, LID, lidOf, BANK, MOORED, MOORINGS, RIVER, under, captainWave, MIDDLE, SLOTS } from '../src/below.js';
-import { newRun, tick, takeCharm, unlock, keepVigil, at, waysOut, ammoMax, grainsPerShot, packSize, fearMax, DARKNESS, DT, feastAfter, lanterns, MAX_LIVES, isOpen, cleanPay, BORN } from '../src/engine.js';
+import { newRun, tick, takeCharm, unlock, keepVigil, at, waysOut, ammoMax, grainsPerShot, packSize, fearMax, DARKNESS, DT, feastAfter, lanterns, MAX_LIVES, isOpen, cleanPay, BORN, GILD } from '../src/engine.js';
 import { N, W, H, NEXT, START, UP, RIGHT, LEFT, cell, flood } from '../src/maze.js';
 import { choose } from '../src/ghosts.js';
 import { CHARMS, BONDS, bondsOf, wouldBind } from '../src/charms.js';
@@ -1517,4 +1517,36 @@ test('every room below has boons: caught in the ranks and the worm, hopped onto 
     for (const e of tick(l, { dir: -1, fire: true })) if (e.type === 'boon') shown += lb.shown.length;
   }
   assert.ok(shown > 0);
+});
+
+test('a gilded ghost flees, cannot hurt you, pays a fortune when caught, and sinks if left', () => {
+  const s = lane();
+  s.hp = 3;
+  s.hunters = [{ ...hunter('hound', cell(9, 9)), gild: GILD.t, hp: 1 }];
+  const ev = run(s, 1.5, { dir: RIGHT, fire: false });
+  assert.equal(s.hp, 3);
+  const gilt = has(ev, 'gilt');
+  assert.equal(gilt.length, 1);
+  assert.ok(gilt[0].wakes && has(ev, 'burst')[0].points >= 1000);
+  assert.equal(s.graves.length, 1); // it comes back as an ordinary hound
+  const t = lane();
+  t.hunters = [{ ...hunter('shade', cell(1, 1)), gild: 0.3, hp: 1 }];
+  t.player.c = cell(15, 17);
+  const gone = run(t, 0.5, { dir: 0, fire: false });
+  assert.equal(has(gone, 'gildGone').length, 1);
+  assert.equal(t.hunters.length, 0);
+});
+
+test('gilded ghosts turn up now and then: on some nights, never twice a night', () => {
+  let nights = 0, gilded = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    const s = newRun(seed);
+    s.night = 4;
+    let rises = 0;
+    for (let i = 0; i < 40; i++) { s.graves.push({ type: 'hound', wait: 0, c: -1, t: 0 }); for (const e of tick(s, { dir: 0, fire: false })) if (e.type === 'rise' && e.gild) rises++; s.hunters = []; s.phase = 'play'; s.player.safe = 9; }
+    nights++;
+    assert.ok(rises <= 1);
+    gilded += rises;
+  }
+  assert.ok(gilded >= 5 && gilded <= 25, `${gilded} of ${nights}`);
 });

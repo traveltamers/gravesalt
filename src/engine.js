@@ -4,7 +4,7 @@ import { W, H, N, NEXT, DX, DY, START, CANDLES, xOf, yOf, growMaze, flood } from
 import { hashSeed, rand, randInt, pick, shuffle } from './rng.js';
 import { GHOSTS, HUNTERS, DREAD, choose, sees, isGate } from './ghosts.js';
 import { CHARMS, count, bound, wouldBind } from './charms.js';
-import { RELICS } from './relics.js';
+import { RELICS, WAKES } from './relics.js';
 import { DARES, PRIZES, daring } from './dares.js';
 import { below, pitTonight, gateTonight, tendPit } from './below.js';
 import { KEEPERS } from './keepers.js';
@@ -624,6 +624,7 @@ function wound(s, g, ev, dir = 0) {
   if ('size' in g) return splitDread(s, g, ev, dir);
   const [x, y] = at(g);
   s.hunters.splice(s.hunters.indexOf(g), 1);
+  if (g.gild) return gilt(s, g, x, y, ev);
   reward(s, g.good ? 300 : 100, x, y, ev, { ghost: g.type, good: g.good });
   giveHat(s, g, x, y, ev);
   spill(s, x, y, 3 + Math.min(6, Math.ceil((g.ate || 0) / 4))); // what a gleaner ate comes back as souls
@@ -670,6 +671,15 @@ function giveHat(s, g, x, y, ev) {
   ev.push({ type: 'hat', x, y, who: g.hat });
 }
 
+function gilt(s, g, x, y, ev) {
+  const wakes = pick(s, Object.keys(WAKES));
+  reward(s, 1000, x, y, ev, { ghost: g.type, gild: true });
+  spill(s, x, y, 12);
+  ev.push({ type: 'gilt', x, y, wakes });
+  bury(s, g.type, returnIn(s));
+  wake(s, wakes, ev);
+}
+
 function burstAll(s, ev) {
   echoing(true, () => {
     for (const g of s.hunters.slice()) if (warded(g)) ev.push({ type: 'warded', x: at(g)[0], y: at(g)[1] }); else { g.hp = 1; wound(s, g, ev); }
@@ -711,8 +721,20 @@ function tendGraves(s, ev) {
     const h = s.hunters.at(-1);
     if (s.night > LAST_NIGHT && !GHOSTS[g.type].harmless && (s.moon === 'red' || rand(s) < Math.min(0.55, 0.2 + 0.04 * (s.night - LAST_NIGHT - 1)))) h.good = pick(s, GOODS);
     wearHat(s, h, g.type);
-    ev.push({ type: 'rise', c: g.c, ghost: g.type, good: h.good });
+    gild(s, h);
+    ev.push({ type: 'rise', c: g.c, ghost: g.type, good: h.good, gild: Boolean(h.gild) });
   }
+}
+
+// Now and then one of the dead rises gilded: it flees, it cannot hurt you, and it sinks again soon.
+// Catch it or shoot it for a fortune. Rolled on its own seed, so no yard changes because of it.
+export const GILD = { from: 2, odds: 30, t: 14 };
+function gild(s, h) {
+  if (h.good || h.hat || GHOSTS[h.type].harmless || h.type === 'watcher' || s.feast || s.boss || s.gildNight === s.night || s.night < GILD.from) return;
+  if ((hashSeed(`${s.seed} gild ${s.night} ${h.id}`) >>> 0) % GILD.odds) return;
+  s.gildNight = s.night;
+  h.gild = GILD.t;
+  h.hp = 1;
 }
 
 // Past the tenth night some of the dead rise wearing charms of their own. Warded: blasts, shards,
@@ -729,7 +751,7 @@ function moveHunters(s, ev) {
   const base = Math.min(5.6, 2.75 + 0.33 * s.night) * haste(s) * (daring(s, 'fleet') ? 1.15 : 1) * (s.moon === 'blood' ? 1.12 : 1), low = s.left < s.total * 0.25;
   for (const g of s.hunters) {
     g.flash = Math.max(0, g.flash - DT);
-    let v = base * GHOSTS[g.type].speed * (g.hat ? 1.08 : 1) * (g.good === 'swift' ? 1.2 : 1);
+    let v = base * GHOSTS[g.type].speed * (g.hat ? 1.08 : 1) * (g.good === 'swift' ? 1.2 : 1) * (g.gild ? 0.8 : 1);
     if (g.type === 'hound' && low) v *= 1.14;
     if (g.type === 'watcher') {
       const was = g.awake;
@@ -741,7 +763,18 @@ function moveHunters(s, ev) {
     if (s.slow > 0) v *= 0.6;
     if (isGate(g.c, g.dir)) v *= 0.7;
     run(s, g, v * DT, (a) => choose(s, a));
+    if (g.gild && (g.gild -= DT) <= 0) g.sunk = true;
     if (g.type === 'gleaner' && s.grain[g.c] === 1 && s.left > 1) { s.grain[g.c] = 0; s.left--; g.ate = (g.ate || 0) + 1; ev.push({ type: 'glean', c: g.c, n: g.ate }); } // never the last grain
+  }
+}
+
+// A gilded one not caught in time goes back into the ground, gold and all.
+function sinkGilded(s, ev) {
+  for (const g of s.hunters.filter((h) => h.sunk)) {
+    s.hunters.splice(s.hunters.indexOf(g), 1);
+    const [x, y] = at(g);
+    ev.push({ type: 'gildGone', x, y });
+    bury(s, g.type, returnIn(s));
   }
 }
 
@@ -931,7 +964,7 @@ function touch(s, ev) {
   for (const g of s.hunters.slice()) {
     const [x, y] = at(g);
     if (!near(x, y, px, py, 0.62)) continue;
-    if (GHOSTS[g.type].harmless) { g.hp = 1; wound(s, g, ev, p.dir); continue; } // caught by you, not you by it
+    if (GHOSTS[g.type].harmless || g.gild) { g.hp = 1; wound(s, g, ev, p.dir); continue; } // caught by you, not you by it
     if (s.fear > 0) { devour(s, g, x, y, ev); continue; }
     if (p.safe <= 0) return caught(s, g.type, ev);
   }
@@ -999,6 +1032,7 @@ export function tick(s, input) {
   for (const g in s.gift) s.gift[g] -= DT;
   if (!given(s, 'freeze')) {
     moveHunters(s, ev);
+    sinkGilded(s, ev);
     moveDreads(s);
     moveBoss(s, ev);
   }

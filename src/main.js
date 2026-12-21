@@ -95,6 +95,8 @@ function answer(ev, now) {
     if (e.type === 'packing') tell('packing', 'Pouch full. Spare salt packs a great shot.');
     if (e.type === 'great') tell(s.who === 'keeper' ? 'great' : `great ${s.who}`, `Great shot ready: it ${KEEPERS[s.who].great}.`);
     if (e.type === 'relicOut') note(`${RELICS[e.id].name}! Catch it.`);
+    if (e.type === 'rise' && e.gild) tell('gilded', 'Gilded! Catch it before it sinks.');
+    if (e.type === 'gilt' && !keep.seen.includes('gilt')) { keep.seen.push('gilt'); earned({ kind: 'ghost', id: 'hound', gold: true, kicker: 'Gilded dead', title: WAKES[e.wakes], color: '#f6c945' }); }
     if (e.type === 'rise' && e.good) tell(`good ${e.good}`, { ward: 'Warded dead! Blasts and sparks pass them by. Shoot them.', swift: 'Swift dead! They run faster.', shroud: 'Shrouded dead! Unseen until close. Watch for eyes.' }[e.good]);
     if (e.type === 'jackdaw') tell('jackdaw', 'A jackdaw! It steals your newest charm. Shoot it.');
     if (e.type === 'stolen') note(`${CHARMS[e.id].name} stolen! Shoot the jackdaw.`);
@@ -456,12 +458,12 @@ function earned(item) {
   if (inView()) view.toast({ ...item, paint: (g, x, y, size) => paintEarned(g, item, x, y, size) });
   else run.pending.push(item);
 }
-function paintEarned(g, { kind, id }, x, y, size) {
+function paintEarned(g, { kind, id, gold }, x, y, size) {
   if (kind === 'badge') drawBadge(g, id, x, y, size);
   else if (kind === 'relic') drawRelic(g, id, x, y, size * 0.95);
   else if (kind === 'charm') drawCharm(g, id, x, y, size * 0.9);
   else if (kind === 'bond') drawCharm(g, null, x, y, size * 0.9, BONDS[id].of);
-  else if (kind === 'ghost') drawGhost(g, id, x, y + size * 0.08, size * 0.8, 0, { still: true, awake: true });
+  else if (kind === 'ghost') drawGhost(g, id, x, y + size * 0.08, size * 0.8, 0, { still: true, awake: true, gold });
   else if (kind === 'moon') drawMoon(g, id, x, y, size * 0.32);
   else if (kind === 'keeper') drawKeeper(g, x, y + size * 0.08, size * 1.15, 0, { who: id, dir: 2 });
   else if (kind === 'hat') { const { felt, band } = KEEPERS[s?.who] || KEEPERS.keeper; g.save(); g.translate(x, y + size * 0.14); g.scale(size * 1.35, size * 1.35); hatShape(g, id, felt, band); g.restore(); }

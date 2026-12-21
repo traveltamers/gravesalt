@@ -17,6 +17,7 @@ const BONE = '#ece5d3', INK = '#1b1a18', FLAME = '#f2a541';
 
 const GLYPH = {
   dawn() { dot(0, 0.06, 0.13, 0.13, FLAME); for (let i = 0; i < 7; i++) { const a = Math.PI + (i * Math.PI) / 6; line(FLAME, 0.035, [Math.cos(a) * 0.17, 0.06 + Math.sin(a) * 0.17], [Math.cos(a) * 0.25, 0.06 + Math.sin(a) * 0.25]); } shape('#1d2422', [-0.3, 0.07], [0.3, 0.07], [0.3, 0.3], [-0.3, 0.3]); },
+  gilt() { drawGhost(g, 'hound', 0, 0.04, 0.6, 0.3, { still: true, awake: true, gold: true }); },
   thief() { drawGhost(g, 'gleaner', 0, 0.04, 0.62, 0, { still: true, awake: true }); },
   feast() { shape('#e7dcc0', [-0.07, -0.02], [0.07, -0.02], [0.07, 0.24], [-0.07, 0.24]); dot(0, -0.12, 0.06, 0.11, FLAME); dot(0, -0.09, 0.03, 0.05, '#fff1c8'); },
   dare() { shape('#b5432f', [0, -0.24], [0.21, 0.16], [-0.21, 0.16]); line(BONE, 0.05, [0, -0.08], [0, 0.04]); dot(0, 0.1, 0.028, 0.028, BONE); },

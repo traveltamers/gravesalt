@@ -118,8 +118,19 @@ export function drawGhost(g, type, x, y, size, t, o = {}) {
     g.fillRect(-0.62, -0.62, 1.24, 1.24);
     g.globalAlpha = 0.88;
   }
-  g.fillStyle = o.white ? '#ffffff' : o.lit ? LIT : HUE[type];
+  if (o.gold) { // gilded: it shines, and glints
+    const glow = g.createRadialGradient(0, 0, 0, 0, 0, 0.8);
+    glow.addColorStop(0, 'rgba(255,214,90,.75)');
+    glow.addColorStop(1, 'rgba(255,214,90,0)');
+    g.fillStyle = glow;
+    g.fillRect(-0.8, -0.8, 1.6, 1.6);
+  }
+  g.fillStyle = o.white ? '#ffffff' : o.gold ? '#f6c945' : o.lit ? LIT : HUE[type];
   DRAW[type](g, t + (o.seed || 0), o);
+  if (o.gold) { // a star of light runs over it
+    const a = (t * 2.3 + (o.seed || 0)) % 2.4;
+    if (a < 1) { g.fillStyle = '#fffbe8'; g.globalAlpha = Math.sin(a * Math.PI); g.save(); g.translate(-0.18 + a * 0.36, -0.2); g.rotate(0.785); g.fillRect(-0.03, -0.14, 0.06, 0.28); g.fillRect(-0.14, -0.03, 0.28, 0.06); g.restore(); g.globalAlpha = 1; }
+  }
   g.restore();
 }
 

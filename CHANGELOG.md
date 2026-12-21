@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Gilded dead: from night II, now and then one of the dead rises gold. It flees, it cannot hurt you, and it sinks back into the ground after 14 seconds. Catch it or shoot it for a fortune: 1,000 points, a shower of souls and a random relic power. New badge: Gold Digger
 - The halves of a dread you have just split are only mist for a second and a half: they flicker, pale, and cannot catch you. Shooting something should never be what kills you
 - Power-ups in every room below, not just the Ossuary. The Ranks and the Worm shake them loose when you hit: Three shots, Quick sling, and Stones mended or Worm stills. The Ferry has them lying on the middle bank and verges to hop onto: Slow road and Grave goods. In the Bone Lock, a try with a bone in its right place may show you a bone of the answer or give you one more try
 - Every room below has a second, gold badge for reaching wave V: Captain's Bane (sink the Bone Captain), Worm Lord, Bone Mason, Locksmith and Charon

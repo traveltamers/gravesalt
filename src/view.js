@@ -383,7 +383,7 @@ export class View {
       for (const o of [-0.2, 0, 0.2]) { g.beginPath(); g.moveTo(this.px(x - DX[h.dir] * 0.5 + DY[h.dir] * o), this.px(y - DY[h.dir] * 0.5 + DX[h.dir] * o)); g.lineTo(this.px(x - DX[h.dir] * 1.1 + DY[h.dir] * o), this.px(y - DY[h.dir] * 1.1 + DX[h.dir] * o)); g.stroke(); }
     }
     this.twice(x, 0.6, (sx) => { this.underHat(h, sx, this.px(y)); drawGhost(g, h.type, sx, this.px(y - 0.08), u * 1.22, now, {
-      seed: h.id, flip: h.dir === 3, white: h.flash > 0, lit: this.harmless(s, now), awake: h.awake || h.type !== 'watcher', dir: h.dir, ate: h.ate,
+      seed: h.id, flip: h.dir === 3, white: h.flash > 0, lit: !h.gild && this.harmless(s, now), gold: Boolean(h.gild), awake: h.awake || h.type !== 'watcher', dir: h.dir, ate: h.ate,
     }); this.hatOn(h, sx, this.px(y - 0.46), 1.3); });
     if (h.hp > 1 || h.type === 'gnawer') this.pips(x, y + 0.5, h.hp, '#ece5d3');
   }
@@ -688,8 +688,18 @@ const REACT = {
   stir(e) { this.burst(xOf(e.c), yOf(e.c), 8, '#5b6b54', 1.6); },
   rise(e) {
     this.burst(xOf(e.c), yOf(e.c), 16, HUE[e.ghost], 3);
+    if (e.gild) { const x = xOf(e.c), y = yOf(e.c); this.flash(x, y, 8, 0.7); for (const r of [1.5, 3, 5]) this.ring(x, y, r, '#f6c945'); this.burst(x, y, 40, '#f6c945', 5); this.say('GILDED!', x, y - 1, 1.1, '#f6c945', 2); }
     if (e.ghost === 'gleaner') { this.ring(xOf(e.c), yOf(e.c), 2.2, '#ffd98a'); this.say('catch it!', xOf(e.c), yOf(e.c) - 0.9, 0.6, '#ffd98a'); }
   },
+  gilt(e) {
+    this.flash(e.x, e.y, 16, 1.2);
+    this.jolt(0.5);
+    for (const r of [2, 5, 9]) this.ring(e.x, e.y, r, '#f6c945');
+    this.burst(e.x, e.y, 120, '#f6c945', 10, 1.4);
+    this.say('TREASURE!', e.x, e.y - 1.6, 1.2, '#f6c945', 2.2);
+    this.say(WAKES[e.wakes], e.x, e.y + 1.4, 0.85, '#fff3d0', 2.4);
+  },
+  gildGone(e) { this.burst(e.x, e.y, 24, '#8a7a3a', 3); this.say('gone to ground', e.x, e.y - 0.8, 0.6, '#b8a35a', 1.2); },
   glean(e) { this.burst(xOf(e.c), yOf(e.c), 4, '#ffd98a', 1.8, 0.7); },
   gleaned(e) { this.ring(e.x, e.y, 2.4, '#ffd98a'); this.burst(e.x, e.y, 30, '#ffd98a', 6); this.say(`${e.n} grains back`, e.x, e.y - 0.9, 0.7, '#ffd98a'); },
   spot(e) { this.say('!', xOf(e.c), yOf(e.c), 1.1, HUE.watcher); },

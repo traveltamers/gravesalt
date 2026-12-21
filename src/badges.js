@@ -14,6 +14,7 @@ export const BADGES = {
   thief:   { name: 'Thief Taker',       text: 'Catch the Gleaner',                            tier: 0, done: ({ ev }) => any(ev, 'gleaned') },
   feast:   { name: 'Feast Day',         text: 'Win a feast',                                  tier: 0, done: ({ ev }) => any(ev, 'feastWon') },
   daw:     { name: 'Jackdaw Catcher',   text: 'Shoot down a jackdaw and win back your charm', tier: 0, done: ({ ev }) => any(ev, 'recovered') },
+  gilt:    { name: 'Gold Digger',       text: 'Catch a gilded ghost',                         tier: 0, done: ({ ev }) => any(ev, 'gilt') },
   dare:    { name: 'Daredevil',         text: 'Win a dare',                                   tier: 0, done: ({ ev }) => any(ev, 'dawn', (e) => e.dare) },
   ranks:   { name: 'Rank Breaker',      text: `Reach wave III in ${ROOMS.ranks.name}`,        tier: 1, done: room('ranks') },
   worm:    { name: 'Worm Cutter',       text: `Reach wave III in ${ROOMS.worm.name}`,         tier: 1, done: room('worm') },
