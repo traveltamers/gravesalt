@@ -125,7 +125,7 @@ export function drawGhost(g, type, x, y, size, t, o = {}) {
     g.fillStyle = glow;
     g.fillRect(-0.8, -0.8, 1.6, 1.6);
   }
-  g.fillStyle = o.white ? '#ffffff' : o.gold ? '#f6c945' : o.lit ? LIT : HUE[type];
+  g.fillStyle = o.white ? '#ffffff' : o.gold ? '#f6c945' : o.frost ? '#bfe6f5' : o.lit ? LIT : HUE[type];
   DRAW[type](g, t + (o.seed || 0), o);
   if (o.gold) { // a star of light runs over it
     const a = (t * 2.3 + (o.seed || 0)) % 2.4;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fallIn, mark, FLOOR, piece, wormLeft, LID, lidOf, BANK, MOORED, MOORINGS, RIVER, under, captainWave, MIDDLE, SLOTS } from '../src/below.js';
-import { newRun, tick, takeCharm, unlock, keepVigil, at, waysOut, ammoMax, grainsPerShot, packSize, fearMax, DARKNESS, DT, feastAfter, lanterns, MAX_LIVES, isOpen, cleanPay, BORN, GILD } from '../src/engine.js';
+import { newRun, tick, takeCharm, unlock, keepVigil, at, waysOut, ammoMax, grainsPerShot, packSize, fearMax, DARKNESS, DT, feastAfter, lanterns, MAX_LIVES, isOpen, cleanPay, BORN, GILD, INHALE } from '../src/engine.js';
 import { N, W, H, NEXT, START, UP, RIGHT, LEFT, cell, flood } from '../src/maze.js';
 import { choose } from '../src/ghosts.js';
 import { CHARMS, BONDS, bondsOf, wouldBind } from '../src/charms.js';
@@ -106,8 +106,12 @@ test('the halves of a dread you just split cannot catch you for a moment, then t
   const hold = () => { const [x, y] = at(s.player); s.dreads.forEach((d) => Object.assign(d, { x, y, vx: 0, vy: 0 })); };
   for (let t = 0; t < BORN - 0.3; t += DT) { hold(); tick(s, { dir: 0, fire: false }); }
   assert.equal(s.hp, 3); // sat right on top of you, and harmless
-  for (let t = 0; t < 0.6 && s.hp === 3; t += DT) { hold(); tick(s, { dir: 0, fire: false }); }
-  assert.equal(s.hp, 2);
+  for (let t = 0; t < 0.6; t += DT) { hold(); tick(s, { dir: 0, fire: false }); }
+  assert.equal(s.hp, 3); // and still harmless while it never left you
+  s.dreads.forEach((d) => Object.assign(d, { x: 1, y: 1 }));
+  tick(s, { dir: 0, fire: false });
+  for (let t = 0; t < 0.3 && s.hp === 3; t += DT) { hold(); tick(s, { dir: 0, fire: false }); }
+  assert.equal(s.hp, 2); // once parted, it can have you
 });
 
 test('a hallowed candle lets you devour hunters, each worth double the last', () => {
@@ -1549,4 +1553,38 @@ test('gilded ghosts turn up now and then: on some nights, never twice a night', 
     gilded += rises;
   }
   assert.ok(gilded >= 5 && gilded <= 25, `${gilded} of ${nights}`);
+});
+
+test('no grace runs out with you inside the thing: safe time, a freeze, the King breath', () => {
+  // Safe time ends with a hound on top of you: it must leave you first.
+  const s = lane();
+  s.hp = 3;
+  s.player.safe = 0.2;
+  s.hunters = [hunter('hound', s.player.c)];
+  const pin = () => Object.assign(s.hunters[0], { c: s.player.c, p: s.player.p, dir: s.player.dir });
+  for (let t = 0; t < 1; t += DT) { pin(); tick(s, STILL); }
+  assert.equal(s.hp, 3);
+  // Frozen dead stand still and catch no one.
+  const f = lane();
+  f.hp = 3;
+  f.gift = { freeze: 2 };
+  f.hunters = [hunter('hound', cell(9, 9))];
+  f.dreads = [{ id: 7, size: 2, r: 0.8, ...Object.fromEntries([['x', at(f.player)[0] + 0.3], ['y', at(f.player)[1]]]), vx: 0, vy: 0, hp: 1, flash: 0 }];
+  run(f, 1.5, { dir: RIGHT, fire: false });
+  assert.equal(f.hp, 3);
+  // The Hollow King swells, then breathes wisps that are only mist for a moment.
+  const k = lane();
+  k.boss = { id: 99, boss: true, type: 'king', size: 4, r: 1.35, x: 2, y: 2, vx: 0, vy: 0, hp: 40, max: 40, flash: 0, act: INHALE + 0.1 };
+  const ev = run(k, 0.9);
+  assert.equal(has(ev, 'inhale').length, 1);
+  assert.ok(k.dreads.filter((d) => d.thin).every((d) => d.born > k.time));
+});
+
+test('dreads turn back at the top and bottom of the yard rather than coming out at the far side', () => {
+  const s = lane();
+  s.drift = 99;
+  s.dreads = [{ id: 7, size: 1, r: 0.5, x: 3, y: 17.5, vx: 0, vy: 2, hp: 1, flash: 0 }];
+  s.player.safe = 99;
+  run(s, 1);
+  assert.ok(s.dreads[0].vy < 0 && s.dreads[0].y > 15);
 });

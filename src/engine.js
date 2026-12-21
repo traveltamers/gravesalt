@@ -791,7 +791,8 @@ function moveDreads(s) {
     g.flash = Math.max(0, g.flash - DT);
     const k = s.fear > 0 ? 0.5 : 1;
     g.x = wrap(g.x + g.vx * DT * k, W);
-    g.y = wrap(g.y + g.vy * DT * k, H);
+    g.y += g.vy * DT * k; // the top and bottom are fence: a dread turns back there rather than coming out of nowhere at the far side
+    if ((g.y < 0 && g.vy < 0) || (g.y > H - 1 && g.vy > 0)) g.vy = -g.vy;
   }
 }
 const wrap = (v, size) => (v < -0.5 ? v + size : v >= size - 0.5 ? v - size : v);
@@ -803,6 +804,7 @@ function raiseBoss(s, type) {
   s.boss = { id: s.nextId++, boss: true, type, size: 4, r: 1.35, x: 8, y: 3, vx: 0, vy: 0, hp, max: hp, flash: 0, act: 4 };
 }
 
+export const INHALE = 0.7;
 function moveBoss(s, ev) {
   const b = s.boss;
   if (!b) return;
@@ -815,10 +817,11 @@ function moveBoss(s, ev) {
   if (v > top) { b.vx *= top / v; b.vy *= top / v; }
   b.x = Math.min(W - 1, Math.max(0, b.x + b.vx * DT));
   b.y = Math.min(H - 1, Math.max(0, b.y + b.vy * DT));
+  if (b.type === 'king' && b.act > INHALE && b.act - DT <= INHALE) ev.push({ type: 'inhale', x: b.x, y: b.y }); // he swells before he breathes
   if ((b.act -= DT) > 0) return;
   b.act = b.type === 'king' ? 3.6 : 6;
   if (b.type === 'sexton' && s.hunters.length + s.graves.length < 4) { bury(s, pick(s, ['hound', 'shade', 'gnawer']), 0); ev.push({ type: 'dig', x: b.x, y: b.y }); }
-  if (b.type === 'king') { for (let i = 0; i < 4; i++) addDread(s, 1, b.x, b.y, i * 1.571 + rand(s), true); ev.push({ type: 'breath', x: b.x, y: b.y }); }
+  if (b.type === 'king') { for (let i = 0; i < 4; i++) { const w = addDread(s, 1, b.x, b.y, i * 1.571 + rand(s), true); if (w) w.born = s.time + 0.6; } ev.push({ type: 'breath', x: b.x, y: b.y }); }
 }
 
 // She drifts after you, then stops to draw breath with her row and column lit, then wails down both:
@@ -961,19 +964,24 @@ function burnLanterns(s, ev) {
 function touch(s, ev) {
   const p = s.player, [px, py] = at(p);
   p.safe = Math.max(0, p.safe - DT);
+  // Whatever is on top of you while you cannot be caught must part from you before it can catch you:
+  // no grace runs out with you standing inside the thing.
+  const frozen = given(s, 'freeze');
   for (const g of s.hunters.slice()) {
     const [x, y] = at(g);
-    if (!near(x, y, px, py, 0.62)) continue;
+    if (!near(x, y, px, py, 0.62)) { g.spare = false; continue; }
     if (GHOSTS[g.type].harmless || g.gild) { g.hp = 1; wound(s, g, ev, p.dir); continue; } // caught by you, not you by it
     if (s.fear > 0) { devour(s, g, x, y, ev); continue; }
-    if (p.safe <= 0) return caught(s, g.type, ev);
+    if (p.safe > 0 || frozen || g.spare) { g.spare = true; continue; }
+    return caught(s, g.type, ev);
   }
   for (const g of s.dreads.slice()) {
-    if (s.time < (g.born || 0) || !near(g.x, g.y, px, py, g.r + 0.12)) continue; // forgiving: the edges of a dread are only mist
+    if (!near(g.x, g.y, px, py, g.r + 0.12)) { g.spare = false; continue; } // forgiving: the edges of a dread are only mist
     if (s.fear > 0) { g.hp = 1; wound(s, g, ev, p.dir); continue; }
-    if (p.safe <= 0) return caught(s, 'dread', ev);
+    if (p.safe > 0 || frozen || g.spare || s.time < (g.born || 0)) { g.spare = true; continue; }
+    return caught(s, 'dread', ev);
   }
-  if (s.boss && p.safe <= 0 && near(s.boss.x, s.boss.y, px, py, s.boss.r)) caught(s, s.boss.type, ev);
+  if (s.boss && p.safe <= 0 && !frozen && near(s.boss.x, s.boss.y, px, py, s.boss.r)) caught(s, s.boss.type, ev);
 }
 
 function devour(s, g, x, y, ev) {
@@ -1049,7 +1057,7 @@ export function tick(s, input) {
   regrow(s);
   scrape(s, ev);
   if (s.fear > 0 && (s.fear -= DT) <= 0) { s.fear = 0; ev.push({ type: 'fearOver' }); }
-  if (s.vigil > 0 && (s.vigil -= DT) <= 0) { s.vigil = 0; s.chain = 0; ev.push({ type: 'vigilOver' }); }
+  if (s.vigil > 0 && (s.vigil -= DT) <= 0) { const mult = multOf(s); s.vigil = 0; s.chain = 0; ev.push({ type: 'vigilOver', mult }); }
   if (s.extras < EXTRA.length && s.score >= worth(s, EXTRA[s.extras])) { s.extras++; ev.push({ type: 'extra' }); life(s, ev); }
   if (s.sweep > 0 && (s.sweep -= DT) <= 0) s.left = 0;
   if (s.last >= 0) s.watch = (s.watch || 0) + DT;

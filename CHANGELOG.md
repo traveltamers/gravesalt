@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Fairer deaths, from a fairness review:
+  - No grace runs out while you are standing inside the thing. A ghost on top of you when your safe time, a freeze or a fresh half's mist ends must part from you before it can catch you.
+  - The Hollow King swells and hisses before he breathes, and his wisps are mist for a moment.
+  - Frozen dead are frost-blue, blink before they thaw, and catch no one.
+  - Dreads turn back at the top and bottom of the yard instead of appearing out of nowhere at the far side.
+  - In fog and under the Black Moon, a dread's eyes always show, even behind a hedge.
+- Louder news: an extra life flashes +1 LIFE, a lost streak says ×N lost, and graves stir with a low sound
 - Gilded dead: from night II, now and then one of the dead rises gold. It flees, it cannot hurt you, and it sinks back into the ground after 14 seconds. Catch it or shoot it for a fortune: 1,000 points, a shower of souls and a random relic power. New badge: Gold Digger
 - The halves of a dread you have just split are only mist for a second and a half: they flicker, pale, and cannot catch you. Shooting something should never be what kills you
 - Power-ups in every room below, not just the Ossuary. The Ranks and the Worm shake them loose when you hit: Three shots, Quick sling, and Stones mended or Worm stills. The Ferry has them lying on the middle bank and verges to hop onto: Slow road and Grave goods. In the Bone Lock, a try with a bone in its right place may show you a bone of the answer or give you one more try

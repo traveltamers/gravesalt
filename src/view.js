@@ -1,6 +1,6 @@
 // Draws the yard. Reads the game state; never changes it.
 import { W, H, N, NEXT, DX, DY, xOf, yOf, cell } from './maze.js';
-import { at, waysOut, lanterns, unarmed, SALTS, WIND, CRY_REACH } from './engine.js';
+import { at, waysOut, lanterns, unarmed, SALTS, WIND, CRY_REACH, INHALE } from './engine.js';
 import { drawGhost, drawDread, drawKeeper, drawHat, HUE } from './sprites.js';
 import { Light } from './light.js';
 import { drawRelic } from './relicart.js';
@@ -133,7 +133,7 @@ export class View {
     for (const h of s.hunters) this.drawHunter(s, h, now);
     if (s.below) drawFalling(this, s, now); else this.drawKeeperAt(s, now, dt);
     this.drawShots(s);
-    for (const d of s.dreads) this.twice(d.x, d.r, (x) => { this.underHat(d, x, this.px(d.y)); g.globalAlpha = s.time < (d.born || 0) ? 0.4 + 0.2 * Math.sin(now * 30) : 1; drawDread(g, d, x, this.px(d.y), u, now, this.harmless(s, now)); this.hatOn(d, x, this.px(d.y - d.r * 0.8), 0.9 + d.r * 0.9); g.globalAlpha = 1; });
+    for (const d of s.dreads) this.twice(d.x, d.r, (x) => { this.underHat(d, x, this.px(d.y)); g.globalAlpha = s.time < (d.born || 0) ? 0.4 + 0.2 * Math.sin(now * (d.born - s.time < 0.5 ? 60 : 30)) : 1; drawDread(g, d, x, this.px(d.y), u, now, this.harmless(s, now)); this.hatOn(d, x, this.px(d.y - d.r * 0.8), 0.9 + d.r * 0.9); g.globalAlpha = 1; });
     if (s.boss) this.drawBoss(s, now);
     this.drawSouls(s, now);
     this.drawLight(s, now);
@@ -383,7 +383,7 @@ export class View {
       for (const o of [-0.2, 0, 0.2]) { g.beginPath(); g.moveTo(this.px(x - DX[h.dir] * 0.5 + DY[h.dir] * o), this.px(y - DY[h.dir] * 0.5 + DX[h.dir] * o)); g.lineTo(this.px(x - DX[h.dir] * 1.1 + DY[h.dir] * o), this.px(y - DY[h.dir] * 1.1 + DX[h.dir] * o)); g.stroke(); }
     }
     this.twice(x, 0.6, (sx) => { this.underHat(h, sx, this.px(y)); drawGhost(g, h.type, sx, this.px(y - 0.08), u * 1.22, now, {
-      seed: h.id, flip: h.dir === 3, white: h.flash > 0, lit: !h.gild && this.harmless(s, now), gold: Boolean(h.gild), awake: h.awake || h.type !== 'watcher', dir: h.dir, ate: h.ate,
+      seed: h.id, flip: h.dir === 3, white: h.flash > 0, lit: !h.gild && this.harmless(s, now), gold: Boolean(h.gild), frost: s.gift?.freeze > 0 && (s.gift.freeze > 1 || Math.sin(now * 20) > 0), awake: h.awake || h.type !== 'watcher', dir: h.dir, ate: h.ate,
     }); this.hatOn(h, sx, this.px(y - 0.46), 1.3); });
     if (h.hp > 1 || h.type === 'gnawer') this.pips(x, y + 0.5, h.hp, '#ece5d3');
   }
@@ -400,8 +400,9 @@ export class View {
 
   drawBoss(s, now) {
     const { g, u } = this, b = s.boss, x = this.px(b.x), y = this.px(b.y);
-    this.glow(x, y, u * 3, 'rgba(183,154,224,.22)');
-    drawGhost(g, b.type, x, y, u * 2.15, now, { white: b.flash > 0, awake: true, cry: b.cry > 0 });
+    const swell = b.type === 'king' && b.act < INHALE ? 1 - b.act / INHALE : 0; // he draws breath: a breath is coming
+    this.glow(x, y, u * (3 + swell * 2), swell ? `rgba(191,233,245,${(0.22 + swell * 0.4).toFixed(2)})` : 'rgba(183,154,224,.22)');
+    drawGhost(g, b.type, x, y, u * 2.15 * (1 + swell * 0.22), now, { white: b.flash > 0, awake: true, cry: b.cry > 0 });
     this.hatOn(b, x, y - u * 0.95, 2.2);
     const w = u * 3, p = b.hp / b.max, bx = Math.min(Math.max(x, w / 2 + u * 0.2), this.canvas.width - w / 2 - u * 0.2), by = Math.min(y + u * 1.42, this.canvas.height - u * 0.4);
     g.fillStyle = '#05090bcc';
@@ -478,14 +479,14 @@ export class View {
   drawLight(s, now) {
     const { g, u } = this;
     this.light.draw(g, s, now, this.canvas, this.harmless(s, now));
-    if (!s.fog || s.fear > 0) return;
+    if ((!s.fog && s.moon !== 'black') || s.fear > 0) return;
     const eyes = (x, y, gap, color) => { // all you see of them in the fog
       g.fillStyle = color;
       for (const side of [-1, 1]) { g.beginPath(); g.arc(this.px(x + side * gap), this.px(y - 0.1), u * 0.065, 0, 7); g.fill(); }
     };
     const [px, py] = at(s.player), hidden = (x, y) => Math.hypot(x - px, y - py) > 2.6;
     for (const h of s.hunters) { const [x, y] = at(h); if (hidden(x, y)) eyes(x, y, 0.1, HUE[h.type]); }
-    for (const d of s.dreads) if (hidden(d.x, d.y)) eyes(d.x, d.y, d.r * 0.2, HUE.dread);
+    for (const d of s.dreads) eyes(d.x, d.y, d.r * 0.2, HUE.dread); // they drift through hedges, where no light reaches: their eyes always show
   }
 
   drawParts(now, dt) {
@@ -712,7 +713,9 @@ const REACT = {
   wail(e) { this.flash(e.x, e.y, 10, 0.5); this.jolt(0.35); for (const r of [2, 5]) this.ring(e.x, e.y, r, '#e6f5fa'); },
   bossDown(e) { this.flash(e.x, e.y, 22, 2); for (const r of [3, 6, 10]) this.ring(e.x, e.y, r, '#f2a541'); this.burst(e.x, e.y, 120, HUE[e.ghost], 10, 1.6); this.jolt(0.9); },
   hat(e) { this.flash(e.x, e.y, 9, 0.7); for (const r of [1.6, 3]) this.ring(e.x, e.y, r, '#f2a541'); this.burst(e.x, e.y, 50, '#f2a541', 8, 1.3); this.say('your hat back: an extra life', e.x, e.y - 0.8, 0.6, '#f2a541'); },
-  extra(e, s) { const [x, y] = at(s.player); this.say('an extra life', x, y, 0.6, '#f2a541'); },
+  extra(e, s) { const [x, y] = at(s.player); this.flash(x, y, 9, 0.7); for (const r of [1.6, 3, 5]) this.ring(x, y, r, '#f2a541'); this.burst(x, y, 50, '#f2a541', 8, 1.3); this.say('+1 LIFE', x, y - 1, 1.15, '#f2a541', 2); },
+  vigilOver(e, s) { if (e.mult < 2) return; const [x, y] = at(s.player); this.say(`×${e.mult} lost`, x, y - 1.6, 0.8, '#d8503f', 1.4); },
+  inhale(e) { this.ring(e.x, e.y, 2.2, '#bfe9f5'); },
   caught(e, s) { const [x, y] = at(s.player); this.red = 1; this.jolt(0.7); this.burst(x, y, 44, '#d8503f', 7); this.ring(x, y, 4, '#d8503f'); },
   feast() { this.flash(8, 9, 20, 1); for (const r of [4, 9, 15]) this.ring(8, 9, r, '#7ae8aa'); this.burst(8, 9, 90, '#7ae8aa', 12, 1.4); },
   spare(e, s) { const [x, y] = at(s.player); this.say(`+${e.points}`, x, y - 0.6, 0.7, '#f2a541'); },
