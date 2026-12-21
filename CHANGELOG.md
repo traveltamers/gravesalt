@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Each named yard now asks something of you. Walk once all the way round the Chapel and you are blessed: the dead fear you as if you had lit a candle, and each side lights as you walk it. At the Crossroads a red sigil waits: step on it for double pay until dawn, but the dead run faster. The Ruin hides three times the strange salt. The banner says which, in a few words
 - Gilded dead turn up a little more often: about one night in two
 - For development: open the game with ?rooms=off to keep every sinkhole and gate shut, and ?rooms=on to open them again. The title says so while they are off
 - Carried up: the last power-up you caught in a room below comes up to the yard with you, shown big as you climb out. Three shots brings a great shot, a stilled worm or a slow road stills the dead, stones mended keeps you safe, grave goods pay double, and so on

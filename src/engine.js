@@ -1,6 +1,6 @@
 // The rules of GRAVESALT. No drawing, no DOM: tick(state, input) advances 1/60 s and returns events.
 // Distances are in tiles, times in seconds. Same seed and same inputs give the same run.
-import { W, H, N, NEXT, DX, DY, START, CANDLES, xOf, yOf, growMaze, flood, YARDS, shapeYard } from './maze.js';
+import { W, H, N, NEXT, DX, DY, START, CANDLES, xOf, yOf, growMaze, flood, YARDS, shapeYard, CHAPEL, CROSS } from './maze.js';
 import { hashSeed, rand, randInt, pick, shuffle } from './rng.js';
 import { GHOSTS, HUNTERS, DREAD, choose, sees, isGate } from './ghosts.js';
 import { CHARMS, count, bound, wouldBind } from './charms.js';
@@ -90,6 +90,9 @@ function startNight(s) {
   s.late = false;
   s.trail = []; // tiles still burning behind the keeper
   s.spared = false;
+  s.round = 0; // how far round the chapel you have walked
+  s.blessed = false;
+  s.dealt = false;
   s.bell = false;
   s.rung = false; // the Angelus rings once a night
   s.gift = {}; // what woken relics are doing, and for how many seconds more
@@ -241,7 +244,7 @@ function feast(s, input, ev) {
 function scatterStrange(s) {
   const kinds = Object.values(SALTS).slice(0, s.night), far = flood(s.wall, START);
   const spots = shuffle(s, s.grain.map((g, c) => (g === 1 && far[c] > 6 ? c : -1)).filter((c) => c >= 0));
-  for (let i = 0; i < 3; i++) s.grain[spots[i]] = i === 0 ? kinds.at(-1) : pick(s, kinds);
+  for (let i = 0; i < (s.yard === 'ruin' ? 9 : 3); i++) s.grain[spots[i]] = i === 0 ? kinds.at(-1) : pick(s, kinds);
 }
 
 // Fresh dreads keep blowing in over the fence, sooner on later nights.
@@ -348,6 +351,32 @@ function burnTrail(s, ev) {
   }
 }
 
+function frighten(s) {
+  s.fear = fearMax(s);
+  s.eaten = 0;
+  for (const g of s.hunters) if (g.p > 0) { g.c = NEXT[g.c][g.dir]; g.p = 1 - g.p; g.dir = (g.dir + 2) % 4; } // they turn and run
+}
+
+// Each named yard asks something of you. Once round the chapel, and you are blessed: the dead fear you
+// as if you had lit a candle. At the crossroads, a deal: double pay till dawn, and the dead run faster.
+const ROUND = { x0: CHAPEL.x0 - 1.4, x1: CHAPEL.x1 + 1.4, y0: CHAPEL.y0 - 1.4, y1: CHAPEL.y1 + 1.4 };
+function tendYard(s, ev) {
+  const [x, y] = at(s.player);
+  if (s.yard === 'chapel' && !s.blessed) {
+    if (x < ROUND.x0 || x > ROUND.x1 || y < ROUND.y0 || y > ROUND.y1) { if (s.round) ev.push({ type: 'roundLost' }); s.round = 0; return; } // stray from the path, and start again
+    const a = Math.atan2(y - 9, x - 8), side = Math.round(a / (Math.PI / 2) + 4) % 4, was = s.round || 0;
+    s.round = was | (1 << side);
+    if (s.round !== was) ev.push({ type: 'roundStep', n: [1, 2, 4, 8].filter((b) => s.round & b).length });
+    if (s.round === 15) { s.blessed = true; frighten(s); ev.push({ type: 'blessed', x: 8, y: 9 }); }
+  }
+  if (s.yard === 'cross' && !s.dealt && s.player.c === CROSS && s.player.p < 0.3) {
+    s.dealt = true;
+    s.gift ??= {};
+    s.gift.double = TILL_DAWN;
+    ev.push({ type: 'deal', x: 8, y: 9 });
+  }
+}
+
 function take(s, c, ev) {
   const what = s.grain[c];
   if (!what) return;
@@ -355,9 +384,7 @@ function take(s, c, ev) {
   if (what !== 2) s.left--;
   if (what === 2) {
     s.score += worth(s, 50);
-    s.fear = fearMax(s);
-    s.eaten = 0;
-    for (const g of s.hunters) if (g.p > 0) { g.c = NEXT[g.c][g.dir]; g.p = 1 - g.p; g.dir = (g.dir + 2) % 4; } // they turn and run
+    frighten(s);
     ev.push({ type: 'candle', c });
     if (count(s, 'wick')) helped(ev, 'wick');
     return;
@@ -762,7 +789,7 @@ function moveHunters(s, ev) {
   const base = Math.min(5.6, 2.75 + 0.33 * s.night) * haste(s) * (daring(s, 'fleet') ? 1.15 : 1) * (s.moon === 'blood' ? 1.12 : 1), low = s.left < s.total * 0.25;
   for (const g of s.hunters) {
     g.flash = Math.max(0, g.flash - DT);
-    let v = base * GHOSTS[g.type].speed * (g.hat ? 1.08 : 1) * (g.good === 'swift' ? 1.2 : 1) * (g.gild ? 0.8 : 1);
+    let v = base * GHOSTS[g.type].speed * (g.hat ? 1.08 : 1) * (g.good === 'swift' ? 1.2 : 1) * (g.gild ? 0.8 : 1) * (s.dealt ? 1.15 : 1);
     if (g.type === 'hound' && low) v *= 1.14;
     if (g.type === 'watcher') {
       const was = g.awake;
@@ -1052,6 +1079,7 @@ export function tick(s, input) {
   if (!given(s, 'freeze')) {
     moveHunters(s, ev);
     sinkGilded(s, ev);
+    if (s.yard) tendYard(s, ev);
     moveDreads(s);
     moveBoss(s, ev);
   }

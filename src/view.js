@@ -137,6 +137,7 @@ export class View {
     if (s.boss) this.drawBoss(s, now);
     this.drawSouls(s, now);
     this.drawLight(s, now);
+    if (s.yard) this.drawYard(s, now); // over the dark too: what the yard asks must always be seen
     if (s.daw) this.drawDaw(s.daw, now); // over the dark: it must always be seen
     if (s.boss?.type === 'banshee') this.drawWail(s.boss, now);
     this.drawParts(now, dt);
@@ -225,6 +226,31 @@ export class View {
       }
       const alone = NEXT[c].every((n) => n < 0 || !s.wall[n]);
       if (alone) this.paintStone(g, x, y, c % 3);
+    }
+  }
+
+  // What the named yard asks of you, drawn live: the chapel's sides light as you walk them; the sigil waits at the crossroads.
+  drawYard(s, now) {
+    const { g, u } = this;
+    if (s.yard === 'chapel') {
+      const x0 = this.px(CHAPEL.x0 - 0.45), y0 = this.px(CHAPEL.y0 - 0.45), x1 = this.px(CHAPEL.x1 + 0.45), y1 = this.px(CHAPEL.y1 + 0.45);
+      const sides = [[x1, y0, x1, y1], [x0, y1, x1, y1], [x0, y0, x0, y1], [x0, y0, x1, y0]]; // right, bottom, left, top
+      g.lineCap = 'round';
+      sides.forEach(([a, b, c, d], i) => {
+        const lit = s.blessed || (s.round & (1 << i));
+        g.strokeStyle = lit ? `rgba(255,214,120,${s.blessed ? 0.35 : 0.85})` : 'rgba(255,214,120,.12)';
+        g.lineWidth = u * (lit ? 0.16 : 0.08);
+        g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.stroke();
+      });
+    }
+    if (s.yard === 'cross' && !s.dealt) {
+      const x = this.px(8), y = this.px(9), r = u * (0.62 + 0.06 * Math.sin(now * 3));
+      this.glow(x, y, u * 1.6, 'rgba(216,80,63,.35)');
+      g.strokeStyle = '#e0574a'; g.lineWidth = u * 0.06;
+      g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.stroke();
+      g.beginPath();
+      for (let i = 0; i <= 5; i++) { const a = now * 0.4 - Math.PI / 2 + i * 2 * 2.5133; g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
+      g.stroke();
     }
   }
 
@@ -743,6 +769,10 @@ const REACT = {
   hat(e) { this.flash(e.x, e.y, 9, 0.7); for (const r of [1.6, 3]) this.ring(e.x, e.y, r, '#f2a541'); this.burst(e.x, e.y, 50, '#f2a541', 8, 1.3); this.say('your hat back: an extra life', e.x, e.y - 0.8, 0.6, '#f2a541'); },
   extra(e, s) { const [x, y] = at(s.player); this.flash(x, y, 9, 0.7); for (const r of [1.6, 3, 5]) this.ring(x, y, r, '#f2a541'); this.burst(x, y, 50, '#f2a541', 8, 1.3); this.say('+1 LIFE', x, y - 1, 1.15, '#f2a541', 2); },
   vigilOver(e, s) { if (e.mult < 2) return; const [x, y] = at(s.player); this.say(`×${e.mult} lost`, x, y - 1.6, 0.8, '#d8503f', 1.4); },
+  roundStep(e, s) { const [x, y] = at(s.player); if (e.n < 4) this.say(`${e.n} of 4`, x, y - 0.9, 0.6, '#ffd678', 0.9); },
+  roundLost(e, s) { const [x, y] = at(s.player); this.say('round broken', x, y - 0.9, 0.55, '#a79fb0', 0.9); },
+  blessed(e) { this.flash(e.x, e.y, 16, 1.2); for (const r of [3, 6, 10]) this.ring(e.x, e.y, r, '#ffd678'); this.burst(e.x, e.y, 90, '#ffd678', 9, 1.4); this.jolt(0.4); this.say('BLESSED!', e.x, e.y - 3.4, 1.2, '#ffd678', 2.2); },
+  deal(e) { this.flash(e.x, e.y, 14, 1); for (const r of [2, 5, 9]) this.ring(e.x, e.y, r, '#e0574a'); this.burst(e.x, e.y, 80, '#e0574a', 8, 1.2); this.jolt(0.5); this.say('A DEAL!', e.x, e.y - 1.6, 1.2, '#e0574a', 2.2); this.say('double pay · the dead run faster', e.x, e.y + 1.4, 0.6, '#f2d0c8', 2.4); },
   inhale(e) { this.ring(e.x, e.y, 2.2, '#bfe9f5'); },
   caught(e, s) { const [x, y] = at(s.player); this.red = 1; this.jolt(0.7); this.burst(x, y, 44, '#d8503f', 7); this.ring(x, y, 4, '#d8503f'); },
   feast() { this.flash(8, 9, 20, 1); for (const r of [4, 9, 15]) this.ring(8, 9, r, '#7ae8aa'); this.burst(8, 9, 90, '#7ae8aa', 12, 1.4); },

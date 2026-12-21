@@ -72,11 +72,11 @@ export function flood(wall, goal, blocked) {
 // Some nights the yard itself is another shape, and has a name. Each is cut from the night's maze, then
 // mended: no dead ends, one piece, the start and the candles open. If it cannot be mended, the plain maze stands.
 export const YARDS = {
-  chapel: { name: 'The Chapel', hint: 'A chapel stands in the middle. The dead must go round it, and so must you.' },
-  cross: { name: 'Crossroads', hint: 'Two long roads cross the yard.' },
-  ruin: { name: 'The Ruin', hint: 'The hedges are broken down. Wide open.' },
+  chapel: { name: 'The Chapel', short: 'walk round it', hint: 'Walk once all the way round the chapel to be blessed.' },
+  cross: { name: 'Crossroads', short: 'strike a deal', hint: 'Step on the sigil: double points till dawn, but the dead run faster.' },
+  ruin: { name: 'The Ruin', short: 'strange salt', hint: 'The broken hedges hide strange salt.' },
 };
-export const CHAPEL = { x0: 6, x1: 10, y0: 7, y1: 11 };
+export const CHAPEL = { x0: 6, x1: 10, y0: 7, y1: 11 }, CROSS = cell(8, 9);
 const inChapel = (x, y) => x >= CHAPEL.x0 && x <= CHAPEL.x1 && y >= CHAPEL.y0 && y <= CHAPEL.y1;
 
 export function shapeYard(base, kind, dice) {

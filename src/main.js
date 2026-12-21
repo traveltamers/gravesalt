@@ -242,7 +242,7 @@ function announce() {
     return;
   }
   const boss = bossFor(s.night);
-  const yard = s.yard && YARDS[s.yard].name;
+  const yard = s.yard && `${YARDS[s.yard].name} · ${YARDS[s.yard].short}`;
   view.banner = { title: `Night ${roman(s.night)}`, sub: boss ? `${GHOSTS[boss].name} walks` : s.moon ? (yard ? `${MOONS[s.moon].name} · ${yard}` : MOONS[s.moon].name) : yard || (s.omen ? `Dared: ${lower(DARES[s.omen.id].name)}` : s.fog ? 'Fog' : run.daily && s.night === 1 ? 'Daily yard' : s.dark && s.night === 1 ? `Darkness ${roman(s.dark)}` : ''), moon: !boss && s.moon };
   const firstMoon = s.moon && !keep.moons[s.moon] && !keep.seen.includes(`moon ${s.moon}`) && !run.daily;
   if (s.moon) tell(`moon ${s.moon}`, `${MOONS[s.moon].name}. ${MOONS[s.moon].text}`);

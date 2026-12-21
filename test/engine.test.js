@@ -1670,3 +1670,23 @@ test('with rooms switched off, no sinkhole opens and no gate leads below', () =>
   assert.equal(s.pit, null);
   assert.equal(s.below, null);
 });
+
+test('the named yards ask something: round the chapel to be blessed, a deal at the crossroads, strange salt in the ruin', async () => {
+  const { YARDS, CROSS, cell: c } = await import('../src/maze.js');
+  const find = (kind) => { for (let seed = 1; seed < 400; seed++) { const s = newRun(seed); for (let n = 1; n < 9; n++) { if (s.yard === kind) return s; s.phase = 'charm'; s.offer = []; takeCharm(s, null); } } };
+  const ch = find('chapel');
+  Object.assign(ch, { phase: 'play', hunters: [], dreads: [], graves: [], drift: 99 });
+  ch.player.safe = 99;
+  const ev = [];
+  for (const [x, y] of [[8, 6], [11, 9], [8, 12], [5, 9]]) { ch.player.c = c(x, y); ch.player.p = 0; ev.push(...tick(ch, { dir: -1, fire: false })); }
+  assert.equal(has(ev, 'blessed').length, 1);
+  assert.ok(ch.fear > 0 && ch.blessed);
+  const cr = find('cross');
+  Object.assign(cr, { phase: 'play', hunters: [], dreads: [], graves: [], drift: 99 });
+  cr.player.c = CROSS; cr.player.p = 0;
+  assert.equal(has(tick(cr, { dir: -1, fire: false }), 'deal').length, 1);
+  assert.ok(cr.gift.double > 0 && cr.dealt);
+  const ru = find('ruin');
+  assert.ok(ru.grain.filter((g) => g > 2).length >= 8);
+  assert.ok(YARDS.ruin.short);
+});
