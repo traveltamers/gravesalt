@@ -122,10 +122,12 @@ export class Bot {
     this.wait = this.k.react * 0.6;
     const bone = b.drops.filter((d) => d.y < FLOOR && d.y > FLOOR - 4.5 && Math.abs(d.x - b.x) < 0.75).sort((p, q) => q.y - p.y)[0];
     const mark = b.foes.slice().sort((p, q) => Math.abs(p.x - b.x) - 0.4 * p.y - Math.abs(q.x - b.x) + 0.4 * q.y)[0] || b.chief;
-    const lead = mark === b.chief && mark ? swayOf(mark, mark.t + (FLOOR - mark.y) / 17) - b.x : mark ? mark.x + b.dir * 0.4 - b.x : 0; // aim where he will be
+    const at = mark === b.chief && mark ? swayOf(mark, mark.t + (FLOOR - mark.y) / 17) : mark ? mark.x + b.dir * 0.4 : b.x; // aim where it will be
+    const blocked = (x) => b.stones.some((k) => Math.abs(k.x - x) < 0.42); // do not shoot your own headstones
+    const to = [0, -0.5, 0.5, -0.8, 0.8].map((o) => at + o).find((x) => !blocked(x)) ?? at, lead = to - b.x;
     let dir = Math.abs(lead) < 0.3 ? -1 : lead > 0 ? 1 : 3;
     if (bone && rand(this.dice) > this.k.slip) dir = (bone.x > b.x && b.x > 1.2) || b.x > 14.8 ? 3 : 1;
-    return (this.input = { dir, fire: b.wait ? b.was !== null && !b.held : true });
+    return (this.input = { dir, fire: b.wait ? b.was !== null && !b.held : !blocked(b.x) || dir !== -1 });
   }
 
   // Get under where the skull will come down, a little to one side so it heads back toward the bones.
@@ -208,15 +210,20 @@ export class Bot {
   pickLock(b) {
     if ((this.wait -= 1 / 60) > 0) return { dir: -1, fire: false };
     this.wait = 0.12;
-    const want = LOCKS.find((c) => b.tries.every((t) => `${mark(c, t.row)}` === `${mark(b.code, t.row)}`));
+    const want = locks(b.bones || BONES).find((c) => b.tries.every((t) => `${mark(c, t.row)}` === `${mark(b.code, t.row)}`));
     if (b.at < SLOTS && b.row[b.at] !== want[b.at]) return { dir: 0, fire: false };
     return { dir: -1, fire: true };
   }
 }
 
 // Every lock there could be, for the bot to rule out.
-const LOCKS = [];
-(function fill(row) { if (row.length === SLOTS) LOCKS.push(row); else for (let b = 0; b < BONES; b++) if (!row.includes(b)) fill([...row, b]); })([]);
+const LOCKS = {};
+function locks(n) {
+  if (LOCKS[n]) return LOCKS[n];
+  const all = LOCKS[n] = [];
+  (function fill(row) { if (row.length === SLOTS) all.push(row); else for (let b = 0; b < n; b++) if (!row.includes(b)) fill([...row, b]); })([]);
+  return all;
+}
 
 export function chooseCharm(s, skill, dice) {
   const open = s.offer.filter((id) => isOpen(s, id));
