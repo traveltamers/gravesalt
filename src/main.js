@@ -91,6 +91,7 @@ function answer(ev, now) {
     if (e.type === 'waveOn') view.banner = null;
     if (e.type === 'roomOver') roomBest(e);
     if (e.type === 'climb') { controls.settle(); view.banner = null; }
+    if (e.type === 'carried') view.banner = { title: 'Carried up!', sub: WAKES[e.wakes] };
     if (e.type === 'late') note('The dead quicken.');
     if (e.type === 'burst' && e.size === 3) meet('dread');
     if (e.type === 'bossDown') note(`${GHOSTS[e.ghost].name} is laid to rest.`);

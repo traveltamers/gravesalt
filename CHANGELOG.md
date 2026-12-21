@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Carried up: the last power-up you caught in a room below comes up to the yard with you, shown big as you climb out. Three shots brings a great shot, a stilled worm or a slow road stills the dead, stones mended keeps you safe, grave goods pay double, and so on
 - Named yards: from night III, about one night in three the yard is another shape, and its name is on the night banner. The Chapel puts a stone chapel in the middle that everyone has to go round. Crossroads cuts two long roads through the yard. The Ruin has its hedges broken down
 - Fairer rooms below, from a rooms review:
   - The Bone Lock never drops below four tries. Instead the heap grows: seven bones on wave III, eight from wave IV, with two new bones (a jaw and a finger). The bones in play are shown under the rows. Before, waves IV and V were nearly pure luck.

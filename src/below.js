@@ -3,7 +3,7 @@
 // wins the prize, the third a life, the fifth the prize again. The yard holds still until they climb out. Losing costs nothing.
 import { UP, RIGHT, DOWN, LEFT, xOf, yOf, flood } from './maze.js';
 import { rand, randInt, pick, shuffle } from './rng.js';
-import { DT, at, worth, holdStill, ammoMax, bossFor, life } from './engine.js';
+import { DT, at, worth, holdStill, ammoMax, bossFor, life, wake } from './engine.js';
 
 export const ROOMS = {
   ranks: { name: 'The Ranks', rule: 'Move, fire. Let none reach you.' },
@@ -122,7 +122,7 @@ function finish(b, ev, wait = 1.8) {
 export const LADDER = { 1: 'prize', 3: 'life', 5: 'prize' };
 
 function climb(s, ev) {
-  const { kind, over, how, wave } = s.below;
+  const { kind, over, how, wave, carry } = s.below;
   s.below = null;
   for (let n = 1; n < wave; n++) {
     if (LADDER[n] === 'life') life(s, ev);
@@ -134,6 +134,7 @@ function climb(s, ev) {
   holdStill(s);
   s.player.safe = 2.5;
   ev.push({ type: 'climb', kind, won: over.won });
+  if (carry) { ev.push({ type: 'carried', kind: carry, wakes: CARRY[carry] }); wake(s, CARRY[carry], ev); }
 }
 
 // ---------------------------------------------------------------- the ranks
@@ -329,7 +330,11 @@ function letFall(s, b, { x, y }) {
   b.boons.push({ x, y, kind });
 }
 
+// The last boon you caught down here comes up with you, as one of the powers a woken relic has.
+export const CARRY = { spread: 'great', three: 'great', rapid: 'fill', long: 'fill', still: 'freeze', calm: 'freeze', slow: 'freeze', mend: 'safe', goods: 'double', fire: 'strange', shown: 'strange', more: 'strange' };
+
 function boon(b, kind, ev, at = { x: b.x, y: LID }) {
+  if (CARRY[kind]) b.carry = kind;
   if (kind === 'three') b.balls = b.balls.flatMap((k) => [k, ...[-0.45, 0.45].map((a) => {
     const vx = k.vx * Math.cos(a) - k.vy * Math.sin(a), vy = k.vx * Math.sin(a) + k.vy * Math.cos(a);
     return { x: k.x, y: k.y, vx, vy: vy > -0.25 && vy < 0.25 ? -0.4 : vy };

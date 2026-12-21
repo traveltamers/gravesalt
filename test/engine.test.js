@@ -1646,3 +1646,16 @@ test('named yards: about a night in three from night III, each one whole, the ch
   assert.deepEqual(Object.keys(seen).sort(), Object.keys(YARDS).sort());
   assert.ok(named / nights > 0.18 && named / nights < 0.4, `${named} of ${nights}`);
 });
+
+test('the last boon caught below comes up to the yard as a woken power', () => {
+  const s = fallen('worm'), b = s.below;
+  tick(s, { dir: -1, fire: true });
+  b.boons = [{ x: b.x, y: b.y, kind: 'still' }];
+  tick(s, STILL);
+  assert.equal(b.carry, 'still');
+  b.over = { won: false };
+  b.clock = 0;
+  const ev = [...tick(s, STILL)];
+  assert.deepEqual(has(ev, 'carried').map((e) => e.wakes), ['freeze']);
+  assert.ok(!s.below && s.gift.freeze > 0);
+});

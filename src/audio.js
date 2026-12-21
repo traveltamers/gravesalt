@@ -195,6 +195,7 @@ const VOICE = {
   pit: () => { hiss({ len: 0.7, vol: 0.3, freq: 420, q: 0.5, to: 110 }); tone(70, { len: 0.7, vol: 0.25, to: 34 }); },
   fall: () => { tone(620, { len: 0.6, vol: 0.14, type: 'triangle', to: 70 }); hiss({ len: 0.6, vol: 0.12, freq: 2400, to: 300 }); },
   land: () => { tone(70, { len: 0.25, vol: 0.4, to: 36 }); hiss({ len: 0.18, vol: 0.2, freq: 500 }); },
+  carried: () => [10, 12, 15, 17, 20].forEach((n, i) => bell(note(n), 0.35 + i * 0.05, 0.1, 2)),
   climb: () => [0, 3, 7].forEach((n, i) => bell(note(n + 3), i * 0.07, 0.09, 0.8)),
   march: (e) => tone([98, 87.3, 77.8, 73.4][e.n % 4], { len: 0.11, vol: 0.2, type: 'square', to: 60 }),
   creep: (e) => hiss({ len: 0.05, vol: 0.07, freq: e.n % 2 ? 520 : 440, q: 3 }),

@@ -902,7 +902,7 @@ function gatherSouls(s, ev) {
 
 const given = (s, gift) => s.gift?.[gift] > 0;
 const TILL_DAWN = 9999;
-function wake(s, what, ev) {
+export function wake(s, what, ev) {
   s.gift ??= {};
   if (what === 'fill') s.ammo = Math.max(s.ammo, ammoMax(s));
   else if (what === 'great') s.packed = packSize(s);
