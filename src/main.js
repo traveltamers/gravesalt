@@ -37,6 +37,8 @@ const today = () => {
 const found = () => Object.keys(RELICS).filter((id) => keep.relics[id]);
 
 const keep = load();
+// For testing the yard alone: ?rooms=off keeps every sinkhole and gate shut until ?rooms=on.
+{ const rooms = new URLSearchParams(location.search).get('rooms'); if (rooms) { keep.noRooms = rooms === 'off'; save(keep); } }
 look.hat = HATS[keep.hat] && owned(keep).includes(keep.hat) ? keep.hat : 'topper';
 const view = new View($('yard'));
 let s = null;          // the run in hand, or null
@@ -222,6 +224,7 @@ function resume(where) {
 }
 
 function enter() {
+  s.noRooms = Boolean(keep.noRooms);
   audio.wake();
   clearTimeout(after);
   view.reset();
@@ -433,7 +436,8 @@ function title() {
       cast(),
       row(button(`Reliquary ${found().length}/${Object.keys(RELICS).length}`, () => reliquary(title)), el('button', { type: 'button', onclick: () => badges(title) }, `Badges ${keep.badges.length}/${Object.keys(BADGES).length}`, keep.unseen.length ? el('b', { className: 'new' }, 'new') : ''), button('Deeds', () => deeds(title)), button('The dead', () => spirits(title))),
       keep.darkest ? button('Change darkness', setup) : '',
-      keep.best ? el('p', {}, `Best ${fmt(keep.best)}, night ${roman(keep.bestNight)}`) : ''));
+      keep.best ? el('p', {}, `Best ${fmt(keep.best)}, night ${roman(keep.bestNight)}`) : '',
+      keep.noRooms ? el('p', { className: 'dev' }, 'Rooms below are off (?rooms=on)') : ''));
   $('panel').className = 'title';
 }
 

@@ -34,6 +34,7 @@ const ROOM_KINDS = Object.keys(ROOMS);
 const MAKE = { ranks: newRanks, worm: newWorm, ossuary: newOssuary, lock: newLock, ferry: newFerry }; // each room's next wave
 
 export function tendPit(s, ev) {
+  if (s.noRooms) { s.crossed = false; return; } // switched off for testing the yard alone
   if (s.crossed) {
     s.crossed = false;
     if (s.gateDue && !s.feast && --s.gateDue === 0) {

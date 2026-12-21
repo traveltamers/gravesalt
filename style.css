@@ -65,6 +65,7 @@ button:focus-visible { text-decoration: underline; text-underline-offset: 5px; }
 #panel h1 { font: 400 clamp(52px, 15vw, 104px)/.95 "Fell SC"; }
 #panel h2 { font: 400 38px/1.05 "Fell SC"; }
 #panel p { max-width: 34ch; color: var(--dim); }
+#panel p.dev { color: #d8503f; font-size: .85em; }
 #panel p.ahead { color: #9fd08a; }
 #panel p.behind { color: #d9876d; }
 #panel .big { font-size: 64px; line-height: 1; color: var(--bone); }
