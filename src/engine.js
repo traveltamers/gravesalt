@@ -739,7 +739,7 @@ function tendGraves(s, ev) {
 
 // Now and then one of the dead rises gilded: it flees, it cannot hurt you, and it sinks again soon.
 // Catch it or shoot it for a fortune. Rolled on its own seed, so no yard changes because of it.
-export const GILD = { from: 2, odds: 30, t: 14 };
+export const GILD = { from: 2, odds: 18, t: 14 };
 function gild(s, h) {
   if (h.good || h.hat || GHOSTS[h.type].harmless || h.type === 'watcher' || s.feast || s.boss || s.gildNight === s.night || s.night < GILD.from) return;
   if ((hashSeed(`${s.seed} gild ${s.night} ${h.id}`) >>> 0) % GILD.odds) return;

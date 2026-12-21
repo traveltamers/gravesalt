@@ -1547,7 +1547,7 @@ test('gilded ghosts turn up now and then: on some nights, never twice a night', 
     const s = newRun(seed);
     s.night = 4;
     let rises = 0;
-    for (let i = 0; i < 40; i++) { s.graves.push({ type: 'hound', wait: 0, c: -1, t: 0 }); for (const e of tick(s, { dir: 0, fire: false })) if (e.type === 'rise' && e.gild) rises++; s.hunters = []; s.phase = 'play'; s.player.safe = 9; }
+    for (let i = 0; i < 20; i++) { s.graves.push({ type: "hound", wait: 0, c: -1, t: 0 }); for (const e of tick(s, { dir: 0, fire: false })) if (e.type === 'rise' && e.gild) rises++; s.hunters = []; s.phase = 'play'; s.player.safe = 9; }
     nights++;
     assert.ok(rises <= 1);
     gilded += rises;
@@ -1658,4 +1658,15 @@ test('the last boon caught below comes up to the yard as a woken power', () => {
   const ev = [...tick(s, STILL)];
   assert.deepEqual(has(ev, 'carried').map((e) => e.wakes), ['freeze']);
   assert.ok(!s.below && s.gift.freeze > 0);
+});
+
+test('with rooms switched off, no sinkhole opens and no gate leads below', () => {
+  const s = lane();
+  Object.assign(s, { noRooms: true, pitDue: true, gateDue: 1, left: 100, total: 100 });
+  s.left = 60;
+  run(s, 3, { dir: RIGHT, fire: false });
+  s.crossed = true;
+  run(s, 0.1);
+  assert.equal(s.pit, null);
+  assert.equal(s.below, null);
 });
